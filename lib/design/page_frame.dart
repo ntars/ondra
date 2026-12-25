@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'text_i18n.dart';
 
-import '../app/i18n.dart';
+import 'i18n.dart';
 import 'primitives.dart';
 import 'skin.dart';
 import 'tokens.dart';
@@ -49,12 +49,11 @@ class OndraPage extends StatelessWidget {
     // 不再自己画左边界线：三栏的边界由侧栏的右缘与右栏的左缘各画一条，
     // 页面再画一条就会在同一个 x 上叠成 2px，左边那条看起来比右边粗一倍。
     return Container(
-      color: canvas ? s.interconnect : s.surface,
+      color: canvas ? s.canvasTint : s.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 48 与左栏表头 `h-12` 同高：两侧表头在同一条水平线上，下面才开始正文。
-          // 参考应用 mac 端不自绘标题栏（红绿灯浮在侧栏上），所以这条只负责拖窗与留白。
           const DragStrip(
             height: 48,
             padding: EdgeInsets.fromLTRB(16, 9, 16, 0),
@@ -74,7 +73,6 @@ class OndraPage extends StatelessWidget {
                         OndraI18nScope.translate(context, title),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        // 20/600/28 是参考应用的页面标题档（`text-[20px] font-semibold leading-7`）。
                         style: ondraText(
                           20,
                           weight: 600,

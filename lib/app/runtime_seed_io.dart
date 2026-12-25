@@ -3,8 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-import '../plugins/ondra-core/ondra-ui/ondra-plugins/ui/profile_plugins_io.dart'
-    show appendBundledPluginEntries;
+import 'profile_yaml.dart' show appendBundledPluginEntries;
 import 'legacy_plugin_hashes.dart';
 import 'profile_order_merge.dart';
 import 'profile_patch_merge.dart';

@@ -7,7 +7,7 @@ import 'tokens.dart';
 /// 页面与组件只通过 `OndraSkin.of(context)` 取色，不判断 brightness。
 ///
 /// 命名的依据是**用途**而不是色值：`shell` 是侧栏与标题栏那层 6% 灰，
-/// `content` 是正文白底，`rail` 是右助手栏，`interconnect` 是互联页底板。
+/// `content` 是正文白底，`rail` 是右助手栏，`canvasTint` 是浅灰内容底板。
 /// 四个面层颜色不同但都很浅，靠 1px 发丝线分层——这是原设计的核心手法。
 class OndraSkin {
   const OndraSkin._({
@@ -16,7 +16,7 @@ class OndraSkin {
     required this.surface,
     required this.shell,
     required this.rail,
-    required this.interconnect,
+    required this.canvasTint,
     required this.field,
     required this.ink,
     required this.inkStrong,
@@ -63,7 +63,7 @@ class OndraSkin {
   final Color rail;
 
   /// 互联页底板 `#fbfbfb`。
-  final Color interconnect;
+  final Color canvasTint;
 
   /// 输入框/搜索框底色。
   final Color field;
@@ -117,7 +117,7 @@ class OndraSkin {
   /// 与 surface 相反的那个色（气泡、反色按钮）。
   final Color inverse;
 
-  /// 用户气泡里的字。浅色下是纯黑（参考应用 `.xu-user-content{color:#000}`），
+  /// 用户气泡里的字。浅色下是纯黑，
   /// 深色下必须是亮的——气泡底是 10% 蓝，黑字压上去会完全读不出来。
   final Color bubbleInk;
 
@@ -133,7 +133,7 @@ class OndraSkin {
     surface: OndraColor.surface,
     shell: OndraColor.sidebar,
     rail: OndraColor.rail,
-    interconnect: OndraColor.interconnect,
+    canvasTint: OndraColor.canvasTint,
     field: OndraColor.surface,
     ink: OndraColor.ink,
     inkStrong: OndraColor.inkStrong,
@@ -176,7 +176,7 @@ class OndraSkin {
     surface: OndraColor.darkSurface,
     shell: OndraColor.darkSideGlass,
     rail: OndraColor.darkRail,
-    interconnect: OndraColor.darkCanvas,
+    canvasTint: OndraColor.darkCanvas,
     field: OndraColor.darkSurface,
     ink: OndraColor.darkInk,
     inkStrong: OndraColor.darkInk,

@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import '../plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
-import 'notifier.dart';
+import '../../../ondra-settings/ui/settings_client.dart';
+import '../../../../../../app/notifier.dart';
 
 /// Identifiers come from a committed kernel delivery, never a model prompt.
 /// The marker also coordinates desktop windows reading the same local profile.

@@ -36,6 +36,8 @@ jobs:
           python3 tool/check_relation_literals.py
           python3 tool/check_atomic_writes.py
           python3 tool/check_audit_refs.py
+          python3 tool/check_layer_boundaries.py
+          python3 tool/check_no_provenance_refs.py
 
       # §6.7.4 scope 隔离：群记忆不许出现在私聊注入面（F67 的真实缺陷，门禁守着）
       - name: scope isolation

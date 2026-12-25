@@ -7,7 +7,7 @@ import '../../../../../app/i18n.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import '../../ondra-chat/ui/relationship_builder.dart';
-import '../../ondra-chat/ui/relationship_reading.dart';
+import '../../contracts/relationship_reading_model.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'status_source.dart';
 import 'status_types.dart';
@@ -481,7 +481,7 @@ class _NoEmotion extends StatelessWidget {
       height: 96,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: s.interconnect,
+        color: s.canvasTint,
         borderRadius: BorderRadius.circular(OndraRadius.md),
         border: Border.all(color: s.lineFaint),
       ),

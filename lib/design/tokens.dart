@@ -7,8 +7,8 @@ import 'motion.dart';
 /// 分三层：**原始色**（这里）→ **角色名**（[OndraSkin] 里的 canvas / ink / line）
 /// → **组件内联**。组件只允许引用角色名，不得直接写死色值。
 ///
-/// 取值不是估的：`black/white` 八级黑度、面层四个灰（`#f6f6f6` 外壳 /
-/// `#ffffff` 内容 / `#fbfbfb` 右栏）都来自原设计令牌表，逐条对齐。
+/// 取值按界面明度层级固定：`black/white` 八级黑度、面层四个灰
+/// （`#f6f6f6` 外壳 / `#ffffff` 内容 / `#fbfbfb` 右栏）。
 ///
 /// **强调色是黑的，不是蓝的。** 空谷只有一种强调：由黑到灰的明度对比。
 /// 名字沿用了 `accent`，是为了让调用点读起来仍然是「强调」这件事，
@@ -55,8 +55,7 @@ class OndraColor {
   /// 叠在 `#f6f7fa` 与 `#fbfbfb` 上会得到两个值，同屏两条边界线一深一浅，
   /// 看起来就像一粗一细。绝对色与底色无关，两边永远同宽同深。
   ///
-  /// 取值对齐参考应用的 `--miclaw-color-border-light: #e9ebf0`（浅色）——
-  /// 它是偏冷的灰，比中性灰更贴近玻璃的色相。
+  /// 偏冷的浅灰，与玻璃侧栏的色相一致。
   static const divider = Color(0xFFE9EBF0);
 
   static const line = Color(0x1A000000); // 10% 标题栏下缘 / 分隔线
@@ -70,53 +69,33 @@ class OndraColor {
   static const fillSelected = Color(0x14000000); // 8% 菜单按压
   static const fillFaint = Color(0x0A000000); // 4% 设备卡底
 
-  /// 面层四灰 + 白。四个灰依次对齐参考应用的
-  /// `--miclaw-color-background/surface/surface-muted/surface-inset`。
+  /// 面层四灰 + 白。
   static const surface = Color(0xFFFFFFFF);
   static const page = Color(0xFFFFFFFF); // 内容区
-  static const sidebar = Color(
-    0xFFF6F7FA,
-  ); // 侧栏（Web 兜底）/ 参考 --miclaw-color-background
-  static const rail = Color(0xFFF4F7FA); // 右栏（对齐参考应用的 copilot 底色 #f4f7fa）
+  static const sidebar = Color(0xFFF6F7FA); // 侧栏（无原生玻璃时的实色兜底）
+  static const rail = Color(0xFFF4F7FA); // 右栏浅灰底
 
-  /// 侧栏毛玻璃的**边缘**（只此一条，没有叠色）。
-  ///
-  /// 来源：参考应用 `dist/assets/index-HGleJg-V.css`
-  /// `--miclaw-glass-edge: rgba(255,255,255,.42)`，用在
-  /// `.miclaw-shell-sidebar{border-right:1px solid var(--miclaw-glass-edge)}`。
-  ///
-  /// 注意这里**没有**「玻璃底色」这一档：参考应用虽然定义了
-  /// `--miclaw-glass-background: rgba(255,255,255,.1)`，但全文件没有任何规则
-  /// 引用它（唯一的消费者是 win32 的 `--miclaw-sidebar-fallback-tint` 兜底）。
-  /// 桌面端的通透感完全由窗口底下那层原生玻璃提供，Dart 侧再叠一层白就会发奶。
-  /// Web 没有原生玻璃，才退回不透明的 [sidebar] 实色。
+  /// 侧栏毛玻璃的边缘高光（42% 白，只此一条，没有叠色）。
+  /// 桌面通透感由窗口底下的原生玻璃提供，Dart 侧不再叠白，否则会发奶；
+  /// Web 没有原生玻璃，退回不透明的 [sidebar] 实色。
   static const glassEdge = Color(0x6BFFFFFF);
-  static const interconnect = Color(0xFFFBFBFB); // 设备互联 / 小米互传内容底
-  static const splash = Color(
-    0xFFF6F7FA,
-  ); // 启动屏兜底实色（参考 --miclaw-glass-background-solid）
+  static const canvasTint = Color(0xFFFBFBFB); // 浅灰内容底板
+  static const splash = Color(0xFFF6F7FA); // 启动屏兜底实色
 
-  /// 启动屏的玻璃层：参考 `--miclaw-splash-glass-background: rgba(246,246,246,.85)`
-  /// 叠 `blur(40px) saturate(1.2)`。Flutter 里没有 backdrop-filter，
-  /// 85% 白直接压在窗口那层原生玻璃上，观感等价（能透出一点桌面，又不至于花）。
+  /// 启动屏的玻璃层：85% 白压在原生玻璃上，透出一点桌面又不至于花。
   static const splashGlass = Color(0xD9F6F6F6);
 
-  /// 聊天栏里的两个专用色，来自参考应用 `.xu-*` 那套 CSS。
-  ///
-  /// 它们不进 [OndraSkin]：只有对话流用得到，塞进皮肤等于让每个页面都背着
-  /// 两个一辈子用不上一次的角色名。
+  /// 聊天栏专用色，不进 [OndraSkin]（只有对话流用得到）。
   ///
   /// [userBubble] 是 `#3482ff1a`（蓝 10%）：用户的话用淡蓝打底，和 TA 的白卡
-  /// 拉开一档，不必靠描边或箭头去区分谁在说。
-  /// [answerInk] 是 `#000000e0`（88% 黑）：比正文浅一点点，长段落看起来不发死。
+  /// 拉开一档；[answerInk] 是 `#000000e0`（88% 黑）：长段落看起来不发死。
   static const userBubble = Color(0x1A3482FF);
   static const answerInk = Color(0xE0000000);
 
   /// 输入框占位符 `#a6afbd`：偏冷的灰，比 `ink25` 更淡更蓝，压在纯白输入盒上不刺。
   static const placeholder = Color(0xFFA6AFBD);
 
-  /// 发送键的蓝。参考应用的投影是 `rgba(47,123,255,.28)`，
-  /// 反推主体就是这个色：`#2F7BFF`。
+  /// 发送键的蓝 `#2F7BFF`。
   ///
   /// 它**不**进 [accent]：空谷的强调色是黑的，整个应用只有这一处蓝——
   /// 因为「发送」是一个不可逆动作，值得用唯一的彩色去标记。再多一个蓝，
@@ -157,10 +136,7 @@ class OndraColor {
   ];
 }
 
-/// 圆角。只保留参考应用实际出现的档位：4 / 6 / 8 / 10 / 12 / 16 / 999。
-/// 外壳 8、卡片 12、面板 16 是原设计的原值；曾经有过的 14 / 18 两档
-/// 在参考实现的 `border-radius` 分布里不存在（其高频档是 8、16、999、12、10），
-/// 留着只会让相邻两张卡差 2px，看起来像没对齐。
+/// 圆角档位：4 / 6 / 8 / 10 / 12 / 16 / 26 / 999；外壳 8、卡片 12、面板 16。
 class OndraRadius {
   const OndraRadius._();
 
@@ -190,14 +166,10 @@ class OndraSpace {
   static const x8 = 64.0;
 }
 
-/// 字重：可变字体按「原设计的数值」直接给轴值，不做四舍五入到 100 的整数倍。
+/// 字重：可变字体直接按轴值给定，不做整数百位取整。
 ///
-/// 原设计的全局基准是 **330**（参考应用 `dist/assets/index-HGleJg-V.css` 里
-/// `body{font-family:MiSans,…;line-height:1.6;font-weight:330;font-synthesis:none;
-/// text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}`），
-/// 界面里 380 / 450 / 500 / 600 / 700 都是在它之上的分档。
-/// 静态字体会把 330 压平成 300 或 400，可变字体能原样保留——
-/// 这一档是「空谷的字看起来细而不虚」与「发挺、发硬」的分界。
+/// 全局基准 **330**，380 / 450 / 500 / 600 / 700 为语义分档；静态字体只能
+/// 回落到 300 或 400，可变字体才能保留细而不虚的观感。
 FontVariation ondraVariation(int w) => FontVariation('wght', w.toDouble());
 
 /// 静态兜底：桌面端没装上 MiSans 时按整数档取最近字重。
@@ -211,8 +183,7 @@ FontWeight ondraWeight(int w) {
 
 /// 字重阶梯，按语义取用，不写裸数字。
 ///
-/// 与参考应用的实际用法一一对应：正文 330、副标/说明 380、页面标题 450、
-/// 控件与列表项 500（`font-medium`，它的高频档）、强调 600。
+/// 正文 330、副标/说明 380、页面标题 450、控件与列表项 500、强调 600。
 class OndraWeight {
   const OndraWeight._();
 

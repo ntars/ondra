@@ -11,7 +11,7 @@ import '../../../../../../design/glyph.dart';
 import '../../../../../../design/motion.dart';
 import '../../../../../../design/tokens.dart';
 import '../backup_actions.dart';
-import '../backup_model.dart';
+import '../../../contracts/backup_model.dart';
 import 'timeline_card.dart';
 import 'star_field.dart';
 import 'timeline_rail.dart';
@@ -19,7 +19,7 @@ import 'timeline_palette.dart';
 
 /// 时间线：一整窗的星场，窗口从远到近堆叠，右侧一条时间轴。
 ///
-/// 复刻的是**交互模型**，不是像素：
+/// 交互模型：
 /// - 前方那扇窗是「被选中的那一刻」，白底、带一圈蓝光；
 /// - 比它新的版本在身后一档档缩小、变暗、往上退；
 /// - 右侧时间轴上滚轮 / 上下键穿梭，`⏎` 恢复，`esc` 退出；

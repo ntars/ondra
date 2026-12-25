@@ -73,8 +73,7 @@ void main() {
     expect(find.text(ondraPersonaName), findsWidgets);
     // 右栏是聊天窗口：标题固定是产品名，不随页面变成「状态助手」
     expect(find.text(ondraProductName), findsWidgets);
-    // 表头只有一行名字。曾经还有一句「内容由 AI 生成，仅供参考」压在人设名下面，
-    // 现在对齐参考应用去掉了：那行免责声明既不是信息，也不该常驻在每次对话顶端。
+    // 表头只有一行名字，不常驻免责声明。
     expect(find.text('内容由 AI 生成，仅供参考'), findsNothing);
   }, variant: desktopFormFactor);
 }

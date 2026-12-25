@@ -1,5 +1,5 @@
 import '../../../../../app/demo_flag.dart';
-import 'backup_model.dart';
+import '../../contracts/backup_model.dart';
 
 /// 浏览器预览里的引擎：不碰文件系统，一律如实说「读不到」。
 ///
@@ -7,7 +7,7 @@ import 'backup_model.dart';
 /// 用户就知道这不是「没有备份」，而是「这个环境看不到」。两者的区别
 /// 决定了他是该去建一份备份，还是该打开桌面版。
 class BackupEngine {
-  const BackupEngine();
+  const BackupEngine({String? home, DateTime Function()? now, bool? dataIsOffline});
 
   String get home => '';
   String get root => '';

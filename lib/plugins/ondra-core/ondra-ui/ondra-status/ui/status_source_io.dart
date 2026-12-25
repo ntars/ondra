@@ -4,7 +4,7 @@ import 'dart:io';
 import '../../../../../app/sqlite_cli.dart';
 import '../../ondra-backup/ui/backup_actions.dart' show backupOverviewLoader;
 import '../../ondra-chat/ui/chat_client.dart' show chatClient;
-import '../../ondra-memory/ui/memory_scope.dart' show memoryViewsSql;
+import '../../contracts/memory_sql.dart' show memoryViewsSql;
 import 'status_types.dart';
 import '../../../../../app/home_dir.dart';
 

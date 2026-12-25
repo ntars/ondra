@@ -1,4 +1,4 @@
-import 'backup_model.dart';
+import '../../contracts/backup_model.dart';
 
 /// 一份快照按「顶层目录」归并后的一行。
 ///

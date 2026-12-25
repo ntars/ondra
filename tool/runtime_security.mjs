@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // DeepSeek Harness 的 distribution 会给部分包应用 `[dsh-purge]` 补丁。多数是
 // 产品裁剪，但安全实现不能随包静默失效：被覆盖的 sandbox、approval 与权限
-// 文件都有同名 `.dshpurge.bak` 原实现。这里只恢复下列安全关键文件；其他
+// 文件都有同名 `.dshpurge.bak` 备份。这里只恢复下列安全关键文件；其他
 // purge 保留，避免把官方兼容/裁剪修复一并回滚。
 export const SECURITY_RESTORE_FILES = [
   'dsh-sandbox/lib/index.js',

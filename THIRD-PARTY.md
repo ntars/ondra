@@ -150,13 +150,7 @@ message-square / plug）
 
 品牌标记与自绘图标归星玖工作室所有，随代码许可一并授权。
 
-### 5.3 已移除的历史资源
-
-侧栏早期使用的 22×22 实心图标取自「小米互联服务」的渲染层。这些图形已在
-信息架构重构时**全部删除**（见 `lib/design/glyph.dart` 注释），现仓库内
-不含任何取自该应用的图形资源。
-
-### 5.4 为什么不用 Morphicons
+### 5.3 为什么不用 Morphicons
 
 [Morphicons](https://github.com/guillermolg00/morphicons)（MIT）是**形状变形引擎**，
 不是图标库：它只消费 Lucide / Tabler / Heroicons / Iconoir 等图标库的数据，

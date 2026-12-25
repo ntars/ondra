@@ -1,10 +1,7 @@
-import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
-
-/// 正在切换时，配置里的目标与正在工作的角色不同，暂不读取任何一方的私有记忆。
-String? get currentMemoryPersona =>
-    personaClient.pendingPackChange || personaClient.packs.isEmpty
-    ? null
-    : personaClient.active.id;
+/// 记忆可见集的纯 SQL 片段（不依赖任何插件状态）。
+///
+/// 星图、状态面板与导入导出页共用同一份 SQL，避免跨模块复制后漂移。
+library;
 
 /// 记忆星图和分享选择器用同一可见集，排序、计数和截断都在筛选之后。
 String activeMemorySql(String personaId) {

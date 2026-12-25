@@ -2,7 +2,9 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart' hide Text;
 
-import '../app/platform_capabilities.dart';
+import '../design/skin.dart';
+
+import 'platform_capabilities.dart';
 import 'avatar_stub.dart' if (dart.library.io) 'avatar_io.dart' as platform;
 
 /// 人设头像的唯一来源。
@@ -61,3 +63,59 @@ class AvatarStore extends ChangeNotifier {
 
 /// 全局单例：头像只有一个人，不需要作用域。
 final AvatarStore avatarStore = AvatarStore();
+
+/// 人设头像：圆形，内容是**一张图**，不是画出来的标记。
+///
+/// 为什么头像单独是圆的：它是「人」，不是「应用」。同一枚标记，
+/// 方的读作产品，圆的读作角色。
+///
+/// 默认图是 `assets/brand/avatar-default.png`（白底黑笔迹的 1024 方图），
+/// 用户可以在设置里换成本地图片，落盘 `~/.ondra/avatar.png`（见 [AvatarStore]）。
+///
+/// 底色**固定白**、不随主题反色：这是刻意的取舍。反色意味着默认图在深色下
+/// 要换成另一张（或现场再画一遍），用户自己上传的图又没法反色——「默认」和
+/// 「自定义」会变成两套观感。统一白底之后，头像在深色界面里是一枚亮的小圆，
+/// 反而更像一张台面上的人像卡。深色下的观感由 1px `lineCard` 描边收边。
+class OndraAvatar extends StatelessWidget {
+  const OndraAvatar({super.key, this.size = 28});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return AnimatedBuilder(
+      animation: avatarStore,
+      builder: (context, _) {
+        final custom = avatarStore.bytes;
+        return Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            // 图未解码完成时露出的底色：与默认图的白底同色，不会闪一下深圆。
+            color: const Color(0xFFFFFFFF),
+            border: Border.all(color: s.lineCard),
+          ),
+          child: ClipOval(
+            child: custom == null
+                ? Image.asset(
+                    AvatarStore.defaultAsset,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                  )
+                : Image.memory(
+                    custom,
+                    width: size,
+                    height: size,
+                    fit: BoxFit.cover,
+                    // 换图时不淡入淡出：头像是身份标记，中间态越少越好。
+                    gaplessPlayback: true,
+                  ),
+          ),
+        );
+      },
+    );
+  }
+}

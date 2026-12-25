@@ -6,7 +6,7 @@ import '../../../../../app/platform_actions.dart';
 import '../../../../../app/prefs.dart';
 import '../../../../../design/tokens.dart';
 import 'profile_config.dart';
-import './settings_spec.dart';
+import '../../contracts/settings_spec.dart';
 import './settings_targets.dart';
 
 enum SettingApplyState { unverified, applying, applied, restartRequired, error }

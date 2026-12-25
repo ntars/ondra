@@ -20,7 +20,7 @@ library;
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../ui/shell_state.dart';
-import '../../../../../../app/prefs.dart';
+import '../../../../../app/prefs.dart';
 import 'onboarding_wizard.dart';
 
 /// 首次启动标记在 prefs 里的键。

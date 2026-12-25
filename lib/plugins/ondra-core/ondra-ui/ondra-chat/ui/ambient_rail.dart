@@ -8,7 +8,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 
 import '../../../../../app/demo_flag.dart';
 import '../../../../../app/desktop_picker.dart';
-import '../../../../../app/debug_chat_probe.dart';
+import 'debug_chat_probe.dart';
 import '../../../../../app/independent_chat.dart';
 import '../../../../../app/model_warmup.dart';
 import '../../../../../app/platform_capabilities.dart';
@@ -70,10 +70,8 @@ class OndraAmbientRail extends StatelessWidget {
 
   /// 表头 48，与左栏 `h-12` 同高。
   ///
-  /// 参考应用这里是 44（`h-11`），但两侧表头差 4px 会在同一条水平线上留下
-  /// 一个能看出来的台阶：左栏第一项图标、中栏标题、右栏名字三者的基线
-  /// 只要差一点点，读起来就像三栏没对齐。**以左栏为准**，因为红绿灯和
-  /// 左栏表头是绑在一起的（系统就摆在 48 高的那格里）。
+  /// 两侧表头差 4px 会在同一条水平线上留下台阶；左栏第一项图标、
+  /// 中栏标题、右栏名字三者的基线必须齐平，所以统一以左栏 48 为准。
   static const double headerHeight = 48;
 
   /// 展开态的阅读宽度上限。720 是长文本的常见上限（一行约 40 个汉字），
@@ -121,7 +119,6 @@ class _RailBody extends StatelessWidget {
             // 右栏铺 `#f4f7fa`：不是为了「有底色」，而是为了让白底的输入盒浮起来。
             // 右栏和中栏现在同处一张白纸上，如果右栏也透明，输入盒就和纸一个颜色，
             // 那个 140 高的盒子会整个消失，只剩一颗加号和一个箭头飘着。
-            // 参考应用的 copilot 栏本来就是这层浅灰（`--miclaw-copilot-background`）。
             color: s.rail,
             // 分界线随沉浸程度淡出：铺满时它不是「第三栏」，左侧就不该有分界
             // ——它自己就是整页。硬切会在 280→整宽的过程中留下一条钉住的直线。
@@ -321,8 +318,7 @@ class _RailHeader extends StatelessWidget {
           // 和左栏第一项图标、中栏标题同一条水平线。
           children: [
             Expanded(
-              // 标题只有一行。上一版在名字下面还压了一句「内容由 AI 生成，仅供参考」，
-              // 那是把免责声明当副标题用：它既不是信息，也不该常驻在每一次对话的顶端。
+              // 标题只有一行，不常驻免责声明。
               child: AnimatedBuilder(
                 animation: personaClient,
                 builder: (context, _) => Text(
@@ -584,8 +580,7 @@ class _RailMenuLayer extends StatelessWidget {
             offset: const Offset(0, 6),
             // 入场：120ms 内从 95% 放大到 100% 并淡入，原点在右上角——
             // 也就是按钮那一侧。浮层要看起来是「从这颗按钮里长出来的」，
-            // 而不是凭空出现在按钮下方（参考实现 `motionPopover`：
-            // `initial {opacity:0, scale:.95, y:4}`，与 SPRING_SNAPPY 同族）。
+            // 而不是凭空出现在按钮下方。
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
               duration: OndraMotion.durationOf(context, OndraMotion.snap),
@@ -608,9 +603,7 @@ class _RailMenuLayer extends StatelessWidget {
                   // **双环**：浅色是「外环 1px 发丝线 + 两层弥散投影」，
                   // 深色把外环归零、改在**内侧**压 1px 10% 白——模拟实体
                   // 倒角在暗处接到的顶光。深色里黑描边等于没有，只靠投影
-                  // 会和背景糊成一块（参考实现 `--cds-ring-inner/outer`
-                  // 两套取值，`--cds-shadow-popover` 的浅 12%/8% 与深
-                  // 65%/45% 两档）。
+                  // 会和背景糊成一块。
                   border: Border.all(
                     color: skin.dark ? const Color(0x1AFFFFFF) : skin.lineCard,
                   ),
@@ -862,7 +855,6 @@ class _Bubble extends StatelessWidget {
                 ),
                 child: Text(
                   message.text,
-                  // 1.5 行高是参考应用 `.xu-user-content` 的原值。
                   style: ondraText(
                     16 * _scale,
                     color: s.bubbleInk,
@@ -912,8 +904,7 @@ class _Bubble extends StatelessWidget {
 
 /// 欢迎区：标记 + 20/600 招呼，整体压着输入条。
 ///
-/// 内距 `px-5 pb-3` + 内层 `px-2 pb-2` 是参考应用的写法（20 + 8 = 28 边距），
-/// 比上一版的 24 略宽：这一屏只有两行元素，边距宽一点才撑得住留白。
+/// 外层 20 + 内层 8 = 28 边距；这一屏只有两行元素，宽一点才撑得住留白。
 class _Welcome extends StatelessWidget {
   const _Welcome();
 
@@ -1408,8 +1399,7 @@ class _RailComposerState extends State<_RailComposer> {
       constraints: const BoxConstraints(minHeight: 70),
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        // 参考应用在 copilot 这一态下不画边框：白卡浮在 `#f4f7fa` 上已经够清楚，
-        // 再描一条线会让它显得又薄又硬。
+        // 白卡浮在浅灰底上已经够清楚，再描边会显得又薄又硬。
         color: s.surface,
         borderRadius: BorderRadius.circular(16),
       ),
@@ -1662,9 +1652,7 @@ class _InputIconButtonState extends State<_InputIconButton> {
 
 /// 发送键：36 圆。有内容时蓝底白箭头并带一层蓝投影，空内容时 6% 灰底淡箭头。
 ///
-/// 参考应用是 `h-10 w-10 rounded-full` 蓝底 + `shadow-[0_8px_20px_rgba(47,123,255,.28)]`。
-/// 这里 36 是因为输入盒内的按钮都统一到 36（辅助键也是 36），
-/// 40 会把右下角撑出去、和左边的辅助键不齐。
+/// 36 圆，与输入盒内其余辅助键同尺寸；更大就会撑出右下角、和左侧不齐。
 class _SendButton extends StatelessWidget {
   const _SendButton({required this.enabled, required this.onTap});
 
@@ -1818,9 +1806,7 @@ class _Stat extends StatelessWidget {
 
 /// token 总数上的那枚「三层圆盘」。
 ///
-/// 参考实现用的是图标字体里的一枚数据库字形；这里没有图标字体，用 1px 描边
-/// 现画——两个椭圆 + 两条竖线就是「账本/库」在全世界的通用形状，10px 下
-/// 仍能认出来，而且省掉一个只有 40 字节的 SVG 资产。
+/// 用 1px 描边现画两个椭圆 + 两条竖线，表达「账本/库」，10px 下仍可辨识。
 class _CylinderGlyph extends StatelessWidget {
   const _CylinderGlyph();
 

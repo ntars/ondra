@@ -5,10 +5,8 @@ import 'package:ondra/design/tokens.dart';
 
 /// 深色字重逆补偿的取值锁。
 ///
-/// 这几个数字不是调出来的手感值，是取证的规格：参考实现深色下把
-/// medium(500) 压到 `wght 465`、semibold(600) 压到 `wght 560`
-/// （open-claude-ui `code-examples/cds-theme.css`）。改了就会被这条测试拦住——
-/// 它是「深色文字会不会发胀」的唯一防线。
+/// 深色下的取值规格：medium(500) 压到 `wght 465`、semibold(600) 压到
+/// `wght 560`，避免深色背景上字重发胀。
 void main() {
   tearDown(() => OndraOptics.sync(dark: false));
 

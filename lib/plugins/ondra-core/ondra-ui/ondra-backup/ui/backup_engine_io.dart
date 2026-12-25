@@ -7,9 +7,9 @@ import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/sqlite_cli.dart';
-import 'backup_model.dart';
+import '../../contracts/backup_model.dart';
 import 'restore_consistency.dart';
-import '../../../../../../app/file_perms_io.dart';
+import '../../../../../app/file_perms_io.dart';
 
 /// 内容寻址的本机数据快照。先完整预检和捕获字节，最后发布清单。
 /// 不包含内核装配层、插件代码、凭据；清单不能授予额外的文件写入权限。

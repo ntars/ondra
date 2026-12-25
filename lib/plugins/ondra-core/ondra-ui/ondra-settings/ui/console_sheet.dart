@@ -12,12 +12,11 @@ import '../../../../../app/platform_capabilities.dart';
 import '../../../../../app/prefs.dart';
 import '../../../../../app/update_check.dart';
 import '../../../../../app/version.dart';
-import '../../../../../design/avatar.dart';
+import '../../../../../app/avatar.dart';
 import '../../../../../design/form_factor.dart';
-import '../../../../../design/brand.dart';
 import '../../../../../design/dialog.dart';
 import '../ondra-persona/ui/persona_client.dart';
-import '../ondra-persona/ui/persona_model.dart';
+import '../../contracts/persona_model.dart';
 import '../../ondra-browser/ui/browser_client.dart';
 import '../../ui/shell_state.dart';
 import './feedback.dart';
@@ -26,7 +25,7 @@ import '../../../../../app/model_api_connection_stub.dart'
 import '../../ondra-chat/ui/chat_client.dart';
 import './maintenance.dart';
 import './settings_client.dart';
-import './settings_spec.dart';
+import '../../contracts/settings_spec.dart';
 import './settings_targets.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
@@ -36,7 +35,7 @@ import '../../../../../design/tokens.dart';
 
 /// 设置面板：760 × 500、圆角 26、左栏 168。
 ///
-/// 数值全部来自原实现：左栏 `bg #F3F3F3`、`pt-10 px-3 pb-3`，导航项
+/// 数值固定为：左栏 `bg #F3F3F3`、`pt-10 px-3 pb-3`，导航项
 /// 32 高 / 圆角 8 / 左右 12，选中 6% 黑底；右栏顶条 40 高放关闭键，
 /// 标题 20/500，正文 `px-6 pt-2 pb-6`。分组卡圆角 12、4% 黑底，
 /// 行高至少 42、左右 16、行间 5% 发丝线，开关 36×16。
@@ -358,7 +357,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     }
   }
 
-  /// 由声明生成一行设置：文案、默认值、选项都取自 `settings_spec.dart`，
+  /// 由声明生成一行设置：文案、默认值、选项都来自 `settings_spec.dart`，
   /// 页面里不再逐条手写开关。
   ///
   /// 每行都带一句「这一项在内核里有没有落点」的说明（见 [settings_targets.dart]）。
@@ -1779,9 +1778,8 @@ class _ThemePicker extends StatelessWidget {
         children: [
           // 一块滑片，不是三块各自变色的底。
           //
-          // 逐格改色会在切换的一瞬间出现「旧的还在淡出、新的已经半亮」，
-          // 两个方块同时存在，读起来像闪了一下。参考实现用的是共享元素滑片
-          // （`layoutId`），这里用 120ms 的位移复刻：一个白块从 A 滑到 B。
+          // 逐格改色会让两个半亮块同时出现、像闪了一下；这里用 120ms 位移
+          // 让一个白块从 A 滑到 B。
           AnimatedPositioned(
             duration: OndraMotion.durationOf(context, OndraMotion.snap),
             curve: OndraMotion.curveOf(context, OndraMotion.expo),

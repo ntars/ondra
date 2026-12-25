@@ -29,7 +29,7 @@ import 'package:material_ui/material_ui.dart'
         TextOverflow, TextScaler, TextWidthBasis, TextStyle, StrutStyle,
         AnimatedBuilder, Widget;
 
-import '../app/i18n.dart';
+import 'i18n.dart';
 
 /// 与 `material_ui` 的 `Text` 同签名的包装：构建时才查语言包。
 class Text extends ui.StatelessWidget {

@@ -7,7 +7,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_engine_io.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/backup_model.dart';
 
 /// 备份引擎的验收：在临时目录里跑真实的读写。
 ///

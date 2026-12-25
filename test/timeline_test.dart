@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/timeline/timeline_card.dart';

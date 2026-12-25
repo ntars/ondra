@@ -11,7 +11,7 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import '../../ui/shell_state.dart';
 import 'backup_actions.dart';
-import 'backup_model.dart';
+import '../../contracts/backup_model.dart';
 import 'timeline/star_field.dart';
 import 'timeline/timeline_palette.dart';
 

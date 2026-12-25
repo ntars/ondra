@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ondra/app/scheduled_notifications_io.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/scheduled_notifications_io.dart';
 
 void main() {
   test('failed native submission is retried in order and accepted receipts survive restart', () async {

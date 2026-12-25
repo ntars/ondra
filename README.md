@@ -522,7 +522,7 @@ Ondra/
 
 | 项 | 结果 | 条件 |
 |---|---|---|
-| 门禁与回归 | 148 道门禁（126 JS + 21 Python + 1 shell）全绿 | 脚本见 `tool/` |
+| 门禁与回归 | 150 道门禁（126 JS + 23 Python + 1 shell）全绿 | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
 | 测试 | 924 通过 / 20 跳过 | `flutter test` |
@@ -650,6 +650,7 @@ Copyright © 2024-2026 星玖工作室 Ntarstudio. Licensed under the MIT Licens
 - 功能清单：[`docs/features.md`](./docs/features.md)
 - 设计札记：[`docs/design-notes.md`](./docs/design-notes.md)
 - 架构说明：[`docs/architecture.md`](./docs/architecture.md) · 命名规范：[`docs/naming.md`](./docs/naming.md)
+- 分层解耦报告：[`docs/layer-decoupling-report.md`](./docs/layer-decoupling-report.md)
 - 发布流程：[`docs/release.md`](./docs/release.md) · API 与模块参考：[`docs/api.md`](./docs/api.md)
 - 架构决策记录（D-001 起，共 10 条）：[`docs/decisions/D-001.md`](./docs/decisions/D-001.md)
 - 参与贡献：[`CONTRIBUTING.md`](./CONTRIBUTING.md) · 贡献者名单：[`CONTRIBUTORS.md`](./CONTRIBUTORS.md)

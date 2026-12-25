@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-beichen-api/ui/catalog.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_spec.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/settings_spec.dart';
 
 /// 设置键的回归测试。
 ///

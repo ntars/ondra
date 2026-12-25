@@ -7,7 +7,7 @@ import 'support/memory_views.dart';
 
 import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_source_io.dart';
 

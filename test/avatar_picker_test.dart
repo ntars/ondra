@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/home_dir.dart';
-import 'package:ondra/design/avatar_io.dart';
+import 'package:ondra/app/avatar_io.dart';
 
 void main() {
   test('头像路径与读取端共用数据根目录', () {

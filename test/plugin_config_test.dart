@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/app/keychain.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugin_config_catalog.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/plugin_config_catalog.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugin_config_dialog.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/profile_config_io.dart';
 

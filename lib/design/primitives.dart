@@ -1,4 +1,4 @@
-import '../app/i18n.dart';
+import 'i18n.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'text_i18n.dart';
 
@@ -290,11 +290,8 @@ class OndraSettingRow extends StatelessWidget {
 ///
 /// 选中块是**一块会滑的滑片**，不是逐格改色。
 ///
-/// 上一版给每一格单独做 180ms 的底色过渡，结果是「旧的那格淡出、新的那格
-/// 淡入」——两个方块在中间同时半亮，像两次闪烁。参考实现用的是单一滑片
-/// （Framer Motion 的 `layoutId` 共享元素）：一个白块从 A 滑到 B，中间没有
-/// 第二个亮块。这里用 [AnimatedAlign] 复刻同一件事：滑片只有一个，
-/// 位置在 120ms 内咬合过去。
+/// 逐格改色会让旧格淡出与新格淡入同时出现两个半亮块；这里用 [AnimatedAlign]
+/// 让单一滑片在 120ms 内滑到目标格，中间始终只有一个亮块。
 class OndraSegmented extends StatelessWidget {
   const OndraSegmented({
     super.key,
@@ -709,7 +706,7 @@ class OndraScroll extends StatefulWidget {
 
   /// 是否画滚动条。
   ///
-  /// 侧栏传 false：参考应用的侧栏是 `scrollbar-hide`，而且它是整块玻璃——
+  /// 侧栏传 false：它是整块玻璃——
   /// 一条 6px 的滚动条压上去，等于在通透的面上贴了一条实色贴纸。
   final bool showBar;
   final bool thumbVisibility;
@@ -778,11 +775,10 @@ class _FlatScrollBehavior extends ScrollBehavior {
 ///
 /// 渐隐的透明度**不是线性**的。线性渐变（`transparent → black`）在人眼里会先
 /// 显得「有一层灰膜」，再突然清晰——因为感知亮度与 α 大致是幂律关系。
-/// 参考实现取了 7 档非线性采样，曲线贴合 y≈x^1.5（出处：open-claude-ui
-/// `docs/v1` 第三篇「滚动边缘平滑渐变遮罩系统」，实测档位
-/// 15%→5.1%、30%→14.9%、45%→30.2%、60%→50.2%、75%→70.2%、87%→85.1%）。
+/// 采用 7 档非线性采样，曲线贴合 y≈x^1.5（15%→5.1%、30%→14.9%、
+/// 45%→30.2%、60%→50.2%、75%→70.2%、87%→85.1%）。
 ///
-/// 另两条规矩同样来自那份取证：
+/// 另有两条约束：
 /// - **触顶时顶端不淡出**（第一行必须完整可见），触底时底端不淡出；
 /// - 遮罩只作用在滚动内容上，不能盖住外层的底色，否则深色下会出现一块灰斑
 ///   ——这里用 `dstIn` 只改透明度，不改颜色。

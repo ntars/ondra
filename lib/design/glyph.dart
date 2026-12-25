@@ -5,11 +5,7 @@ import 'pressable.dart';
 
 /// 图标资源清单。
 ///
-/// 侧栏十项与通用小图标都取自 lucide 0.577（24 画布、2px 描边、圆角端点）。
-/// 统一一套几何是刻意的：侧栏原来的图标来自「小米互联服务」的 22×22 实心
-/// 手绘图形，语义全是小米那套（相册 / 笔记 / 查找设备）；信息架构换成空谷
-/// 自己的之后，那些图形既表不出意思，又会和新画的混成两种笔重。
-///
+/// 侧栏与通用小图标统一采用 lucide 0.577 的 24 画布、2px 描边、圆角端点几何，
 /// 导入时把 `currentColor` 换成 `#000000`，运行时靠 [BlendMode.srcIn] 上色。
 class Glyphs {
   const Glyphs._();
@@ -29,19 +25,14 @@ class Glyphs {
   static const String navGuide = 'assets/icons/nav_guide.svg';
   static const String navBrowser = 'assets/icons/nav_browser.svg';
 
-  /// 插件列表统一用的应用图标（白底圆角 + 空谷标记），取自插件包 icon.svg。
+  /// 插件列表统一用的应用图标（白底圆角 + 空谷标记），与插件包 icon.svg 一致。
   /// dsh 内核不用它：那边用 dsh 官方图标（`assets/icons/dsh.png`）。
   static const String plugin = 'assets/icons/plugin.svg';
 
   static const String railToggle = 'assets/icons/rail_toggle.svg';
   static const String arrowUp = 'assets/icons/arrow_up.svg';
 
-  /// 右栏折叠键的图标，**两态共用一枚**。
-  ///
-  /// 曾经这里有两枚：展开态用这个框、收起态用一枚蓝色四弧环（取自参考应用
-  /// 的两个组件）。但同一颗按钮在两种状态下换掉整个图形，等于让它看起来像
-  /// 两个不同的东西——用户得先认出「这是同一颗」，才能理解「我刚才是点了它」。
-  /// 一枚图标 + 一个位置，点一下就是切换，认知成本最低。
+  /// 右栏折叠键的图标，展开与收起两态共用一枚，保持按钮身份稳定。
   static const String railCollapse = 'assets/icons/rail_collapse.svg';
 
   /// 展开：四角向外。用在「让对话接管中栏」这颗键上，

@@ -2,14 +2,14 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart' hide Text;
 
-import '../../../../../../app/desktop_picker.dart';
-import '../../../../../../app/keychain.dart';
+import '../../../../../app/desktop_picker.dart';
+import '../../../../../app/keychain.dart';
 import '../../../../../design/dialog.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../ondra-settings/ui/profile_config.dart';
-import 'plugin_config_catalog.dart';
+import '../../contracts/plugin_config_catalog.dart';
 import 'plugin_config_files.dart';
 
 class PluginConfigDialog extends StatefulWidget {

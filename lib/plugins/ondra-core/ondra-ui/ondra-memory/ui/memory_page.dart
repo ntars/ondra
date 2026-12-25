@@ -10,7 +10,7 @@ import '../../../../../design/primitives.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'memory_history.dart';
 import 'memory_archive.dart';
-import 'memory_scope.dart';
+import '../../contracts/memory_current.dart';
 import 'memory_layout.dart';
 import 'memory_model.dart';
 import 'memory_source.dart';

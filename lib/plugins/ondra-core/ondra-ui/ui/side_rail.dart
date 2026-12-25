@@ -6,7 +6,7 @@ import './module.dart';
 import './registry.dart';
 import './shell_state.dart';
 import '../../../../app/i18n.dart';
-import '../../../../design/brand.dart';
+import '../../../../app/avatar.dart';
 import '../../../../design/glyph.dart';
 import '../../../../design/motion.dart';
 import '../../../../design/native_glass.dart';
@@ -17,8 +17,8 @@ import '../ondra-settings/ondra-persona/ui/persona_client.dart';
 
 /// 左侧导航：200 宽，折叠时宽度归零并淡出，不推挤内容之外的东西。
 ///
-/// 尺寸与间隙都取自原实现：表头 48（`h-12`，左右各 14）、菜单区左右 10、
-/// 顶部 6、项间 1px、菜单项 32 高、圆角 8、图标 18 见方。
+/// 表头 48（左右各 14）、菜单区左右 10、顶部 6、项间 1px、
+/// 菜单项 32 高、圆角 8、图标 18 见方。
 class OndraSideRail extends StatelessWidget {
   const OndraSideRail({super.key, this.onSelected});
 
@@ -74,13 +74,8 @@ class _SideBody extends StatelessWidget {
       width: OndraSideRail.width,
       decoration: BoxDecoration(
         // **有原生玻璃时这里必须是全透明。**
-        // 参考应用 `.miclaw-shell-surface` 是 `background:transparent` +
-        // `backdrop-filter:none`，`.miclaw-shell-sidebar{background:transparent}`，
-        // 也就是说侧栏本身**不画任何东西**，通透感 100% 来自窗口底下那层
-        // NSGlassEffectView / NSVisualEffectView。之前这里叠了
-        // `--miclaw-glass-background`(10% 白)——那个令牌在参考应用的 CSS 里
-        // 定义了却没有任何规则引用（唯一使用者是 win32 的 fallback tint），
-        // 叠上去会把 Liquid Glass 的折射压掉一层，看起来发奶、发闷。
+        // 侧栏本身不画底色，通透感完全来自窗口底下的 NSGlassEffectView /
+        // NSVisualEffectView；再叠一层白会压掉折射，看起来发奶、发闷。
         //
         // **没有玻璃时必须实色。** Windows / Linux 的 runner 是 Flutter 默认
         // 模板，底下没有那一层，画透明就露窗口底色：深色主题下侧栏本该是
@@ -120,7 +115,6 @@ class _SideBody extends StatelessWidget {
 ///
 /// 折叠键不在这里：它要随侧栏开合在「侧栏内右缘」与「内容区左缘」之间滑动，
 /// 放在侧栏里就会被裁掉。壳层用 `AnimatedPositioned` 统一放那一颗按钮，
-/// 参考应用也是这么做的（标题组 `translate-x` + 200ms ease-out）。
 class _SideHeader extends StatelessWidget {
   const _SideHeader();
 
@@ -145,10 +139,8 @@ class _SideHeader extends StatelessWidget {
 
 /// 折叠 / 展开键：32×32、圆角 8、hover 6% 黑底，图标 19。
 ///
-/// 取自参考应用的 `Pct()`（浮动折叠键）：
-/// `top-[15px] h-[32px] w-[32px] rounded-lg ... hover:bg-black/[0.06]
-/// transition-[left] duration-200`，`left` 展开 `160`、收起 `96`。
-/// 也就是说**动的是按钮，不是侧栏宽度**：`sidebar-transition{transition:none}`
+/// `top:15, 32×32, 圆角 8, hover 6% 黑`；展开 `left:160`、收起 `left:96`。
+/// **动的是按钮，不是侧栏宽度**：
 /// 让宽度瞬变，只有这颗按钮在 200ms 里滑过去，所以整组开合看起来是一次滑动。
 /// 位置由壳层决定（160 = 200 - 8 - 32，收起落到 96，正好避开 (24,24) 的红绿灯）。
 class OndraRailToggle extends StatefulWidget {
@@ -244,13 +236,8 @@ class _GroupBlock extends StatelessWidget {
 
 /// 菜单项：32 高 / 圆角 8 / 选中 6% 黑底 + 近黑字。
 ///
-/// 逐项对齐参考应用的 `Act` 串：
-/// `h-8 gap-[6px] rounded-lg pl-2 pr-2.5 text-[14px] font-medium leading-4 text-black/80`，
-/// 以及 `.miclaw-sidebar-menu-item:hover{background:#0000000f}`（6%）、
-/// `-selected{background:#3482ff14}`（选中只换底色与字色，**不改字重**）。
-///
-/// 图标比参考小 4px（18 而非 22，用户定的），所以间距补 4：8 + 18 + 10 = 36，
-/// 与参考 `8 + 22 + 6 = 36` 的文字起点完全一致，整列的左边线仍然对齐。
+/// 32 高、图标 18 见方、左内距 8、图标与文字间距 10，文字起点落在 36。
+/// 选中只换底色与字色，不改字重。
 class _MenuItem extends StatefulWidget {
   const _MenuItem({required this.module, this.onSelected});
 
@@ -269,7 +256,6 @@ class _MenuItemState extends State<_MenuItem> {
     final st = ShellScope.of(context);
     final s = OndraSkin.of(context);
     final selected = st.activeId == widget.module.id;
-    // 参考应用：hover 6% 黑、按下 4% 黑、选中 6% 黑——hover 与选中同深。
     final bg = selected ? s.accentWash : (_hover ? s.fill : Colors.transparent);
 
     return Padding(
@@ -309,7 +295,6 @@ class _MenuItemState extends State<_MenuItem> {
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
                       14,
-                      // 选中不加重：参考应用的 selected 只改底色与字色。
                       weight: 500,
                       color: selected ? s.ink : s.ink80,
                       height: 16 / 14,

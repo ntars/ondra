@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/tokens.dart';
-import '../backup_model.dart';
+import '../../../contracts/backup_model.dart';
 import '../snapshot_summary.dart';
 import 'timeline_palette.dart';
 

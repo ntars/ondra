@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel;
 
-import '../app/desktop_picker_io.dart';
-import '../app/home_dir.dart';
-import '../app/platform_capabilities.dart';
+import 'desktop_picker_io.dart';
+import 'home_dir.dart';
+import 'platform_capabilities.dart';
 
 /// 头像文件：`~/.ondra/avatar.png`。
 ///

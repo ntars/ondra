@@ -11,9 +11,9 @@ import '../../ondra-backup/ui/backup_actions.dart'
     show backupCreate, backupExport, backupImport, backupOverviewLoader;
 import 'transfer_model.dart';
 import 'shared_memory_file.dart';
-import '../../ondra-memory/ui/memory_scope.dart';
-import '../../ondra-settings/ui/maintenance_io.dart'
-    show maintenanceDataIsOffline, maintenanceOfflineHint;
+import '../../contracts/memory_current.dart';
+import '../../contracts/memory_sql.dart';
+import '../../../../../app/offline_data_guard.dart';
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/runtime_seed.dart';

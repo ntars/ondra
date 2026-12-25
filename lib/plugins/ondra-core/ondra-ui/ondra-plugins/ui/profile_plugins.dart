@@ -2,6 +2,9 @@ import 'profile_plugins_stub.dart'
     if (dart.library.io) 'profile_plugins_io.dart'
     as impl;
 
+export '../../../../../app/profile_yaml.dart' show profilePluginProtection;
+
+
 /// 一个插件「实际有没有跑起来」（W25）。
 ///
 /// 与 [ProfilePluginEntry.enabled] 是两件事，必须分开显示：
@@ -96,47 +99,6 @@ class ProfilePluginEntry {
   /// 两个数字会不会对不上——对不上时界面该提示「配置与运行不一致」。
   bool get mismatch =>
       enabled && (runtime == PluginRuntimeState.stopped || runtime == PluginRuntimeState.policyBlocked);
-}
-
-/// 既按 id 也按包名保护，避免更换装配 id 后绕过保护。
-String? profilePluginProtection(String id, String package) {
-  const foundations = {
-    'cordis',
-    'dsh-base',
-    'ondra-identity',
-    'ondra-path-layout',
-    'ondra-store',
-    'ondra-storage',
-    'ondra-store-sqlite',
-    'ondra-store-json',
-    'ondra-memory-core',
-    'ondra-persona',
-    'ondra-runtime',
-    'ondra-process-host',
-    'ondra-boot-settle',
-    'ondra-config-schema',
-    'ondra-privacy',
-    'magpie',
-    'ondra-dialogue',
-    'ondra-dialogue-protocol',
-  };
-  final packageId = package.startsWith('@ondra/cordis-plugin-')
-      ? package.substring('@ondra/cordis-plugin-'.length)
-      : package;
-  bool necessary(String value) =>
-      foundations.contains(value) ||
-      value.startsWith('ondra-persona-') ||
-      value.startsWith('ondra-runtime-') ||
-      value.startsWith('dsh-runtime') ||
-      value == '@deepseek-ai/dsh' ||
-      value.startsWith('@deepseek-ai/dsh-') ||
-      value.startsWith('@cordisjs/');
-  if (necessary(id) || necessary(packageId)) return '必要基础依赖，不允许在此启停';
-  // 真正的 profile 默认关闭此后端：启用会抢占 sqlite，导致记忆只留在内存。
-  if (id == 'ondra-store-memory' || packageId == 'ondra-store-memory') {
-    return '内存后端会与持久化存储冲突，不允许在此启用';
-  }
-  return null;
 }
 
 class ProfilePluginWriteResult {

@@ -6,7 +6,7 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
-import 'memory_scope.dart';
+import '../../contracts/memory_current.dart';
 
 typedef ArchiveRequest = Future<Map<String, dynamic>?> Function(
   Map<String, dynamic>,

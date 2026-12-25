@@ -5,7 +5,7 @@ import 'package:flutter/services.dart' show AssetBundle, rootBundle;
 import 'package:material_ui/material_ui.dart' show ChangeNotifier;
 
 import '../../ui/profile_config.dart';
-import 'persona_model.dart';
+import '../../../contracts/persona_model.dart';
 import 'persona_store.dart';
 
 typedef PersonaConfigWriter = FutureOr<bool> Function(

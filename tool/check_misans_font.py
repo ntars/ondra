@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import hashlib
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -216,7 +215,7 @@ if '随仓库分发' not in notice or 'subset_font' in notice:
     bad('THIRD-PARTY.md 第四节未切到「随仓库分发」口径')
 else:
     ok('THIRD-PARTY.md 第四节口径正确')
-for rp, badword in (('README.md', '字体不入库'), ('README_EN.md', 'Font not committed')):
+for rp, badword in (('README.md', '字体不入库'), ('README.en.md', 'Font not committed')):
     if badword in read(ROOT / rp) or 'subset_font' in read(ROOT / rp):
         bad(f'{rp} 仍有旧口径')
     else:

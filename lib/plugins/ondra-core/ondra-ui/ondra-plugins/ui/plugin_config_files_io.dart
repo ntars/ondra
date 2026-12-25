@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 
-import '../../../../../../app/home_dir.dart';
+import '../../../../../app/home_dir.dart';
 import '../../ondra-settings/ui/profile_config.dart';
 
 void validatePluginPath(String path, {bool directory = false}) {

@@ -5,9 +5,9 @@
 /// 同一个：`~/.ondra/user/ondra.db`（记忆）与 `~/.ondra/` 下的文本文件（人设、偏好）。
 library;
 
-import '../../ondra-backup/ui/backup_model.dart' show backupBytes;
+import '../../contracts/backup_model.dart' show backupBytes;
 
-export '../../ondra-backup/ui/backup_model.dart' show backupBytes;
+export '../../contracts/backup_model.dart' show backupBytes;
 
 /// 一次导出的格式。名字只用来决定扩展名与写法，不是另一套数据模型。
 enum TransferFormat {

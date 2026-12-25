@@ -124,7 +124,7 @@ class PluginsClient extends ChangeNotifier {
           group: bundled?.group ?? (protected ? 'core' : 'extensions'),
           layer: bundled?.layer ?? (protected ? '基础插件' : '扩展插件'),
           builtIn: bundled?.builtIn ?? false,
-          // 同名时保留清单的展示名，但状态必须取自真实装配层。
+          // 同名时保留清单的展示名，但状态以真实装配层为准。
           enabled: p.enabled,
           glyph: bundled?.glyph ?? '',
           desc: switch (p.id) {

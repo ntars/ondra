@@ -8,7 +8,7 @@ import '../../../../../../app/independent_chat.dart';
 import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/profile_patch_merge.dart';
 import '../../../../../../app/runtime_seed.dart';
-import '../../../../../../app/scheduled_notifications_io.dart';
+import 'scheduled_notifications_io.dart';
 import '../../../../../../app/login_shell_environment.dart';
 import '../chat_client.dart';
 import '../../../ondra-settings/ui/profile_config.dart';

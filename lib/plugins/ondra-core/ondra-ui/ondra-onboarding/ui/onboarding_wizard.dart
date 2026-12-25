@@ -3,16 +3,15 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide Text;
 
-import '../../../../../design/avatar.dart';
-import '../../../../../design/brand.dart';
+import '../../../../../app/avatar.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
 import '../../../../../app/i18n.dart' show t;
-import '../../ondra-plugins/ui/plugin_config_catalog.dart';
-import '../../ondra-settings/ondra-persona/ui/persona_model.dart';
+import '../../contracts/plugin_config_catalog.dart';
+import '../../contracts/persona_model.dart';
 import 'onboarding_actions.dart';
 import 'onboarding_model.dart';
 

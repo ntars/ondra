@@ -4,7 +4,7 @@ import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/ondra_app.dart';
 import 'package:ondra/app/platform_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-logs/ui/log_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-logs/ui/log_types.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';

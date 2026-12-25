@@ -3,7 +3,7 @@ import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/motion.dart';
 import '../../../../../../design/tokens.dart';
-import '../backup_model.dart';
+import '../../../contracts/backup_model.dart';
 import 'timeline_palette.dart';
 
 /// 右侧的时间轴：一条竖线，从上到下是从现在到更早。

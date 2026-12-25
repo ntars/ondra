@@ -11,10 +11,10 @@ import '../../../../../app/model_api_connection_stub.dart'
 import '../../../../../app/notifier.dart';
 import '../../../../../app/prefs.dart';
 import '../../../../../app/runtime_seed.dart';
-import '../../ondra-plugins/ui/plugin_config_catalog.dart';
+import '../../contracts/plugin_config_catalog.dart';
 import '../../ondra-plugins/ui/profile_plugins.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
-import '../../ondra-settings/ondra-persona/ui/persona_model.dart';
+import '../../contracts/persona_model.dart';
 import '../../ondra-settings/ui/maintenance.dart';
 import '../../ondra-settings/ui/profile_config.dart';
 import '../../ondra-settings/ui/settings_client.dart';

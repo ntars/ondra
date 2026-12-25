@@ -1,4 +1,4 @@
-import 'persona_model.dart';
+import '../../../contracts/persona_model.dart';
 
 /// Web 端的假实现：没有文件系统，装包与导出都如实失败。
 ///

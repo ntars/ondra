@@ -43,7 +43,7 @@ void main() {
   ///
   /// 不能用单次 `pump(150ms)` 量中间态：ticker 的第一次回调 elapsed 恒为 0，
   /// 一次长 pump 只落一帧、量到的还是起点。逐帧推进既绕开这个坑，也正好
-  /// 复刻真机上的采样方式——每 16ms 量一次。
+  /// 与真机采样一致——每 16ms 量一次。
   Future<List<double>> advance(WidgetTester tester, int ms) async {
     const step = 16;
     final samples = <double>[];
@@ -57,7 +57,7 @@ void main() {
     return samples;
   }
 
-  /// 纸的宽度：960 窗口 − 左栏 − 纸两侧各 4 的缝。常量直接取自两个组件，
+  /// 纸的宽度：960 窗口 − 左栏 − 纸两侧各 4 的缝。常量直接对齐两个组件，
   /// 不在这里抄数字——抄下来的数一旦和组件漂移，测试就会「通过但测错了」。
   const paperWidth = 960 - OndraSideRail.width - 8;
 

@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_archive.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_scope.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/memory_current.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/theme.dart';

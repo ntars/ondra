@@ -7,7 +7,7 @@ library;
 
 import '../../../../../app/data_maintenance.dart';
 import 'backup_engine.dart';
-import 'backup_model.dart';
+import '../../contracts/backup_model.dart';
 
 typedef BackupOverviewLoader = Future<BackupOverview> Function();
 

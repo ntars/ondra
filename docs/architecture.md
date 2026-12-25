@@ -29,10 +29,10 @@ Ondra 是本地优先的桌面（兼移动端）AI 陪伴体：Flutter 做界面
 
 | 模块 | 职责 | 边界 |
 |---|---|---|
-| `lib/app/` | 根组件、窗口能力、版本与调试端口 | 不直接访问内核协议 |
-| `lib/design/` | 设计令牌、主题、页框与基元 | 不含业务状态 |
-| `lib/plugins/*` | 以 Cordis 插件提供全部能力 | 插件间只通过 `inject` 声明依赖 |
-| `*_client.dart` | 界面与插件之间唯一投影层 | 页面不直接 import 插件内部 |
+| `lib/app/` | 宿主能力、平台 IO、版本与组合根 `ondra_app.dart` | 除组合根外不 import `lib/plugins/`；`MethodChannel` 收敛在 `*_io.dart` |
+| `lib/design/` | 设计令牌、主题、页框、基元与 `i18n` | 纯表现层：不 import `app/`、`plugins/`，不含 `dart:io` / `MethodChannel` / `Platform.is*` |
+| `lib/plugins/*` | 以 Cordis 插件提供全部能力 | 插件间只通过 `inject` 声明依赖；UI 跨模块只依赖 `ondra-ui/contracts/`、`*_client.dart` 与登记门面 |
+| `*_client.dart` | 界面与插件之间唯一投影层 | 页面不直接 import 插件内部；跨模块 `*_io.dart` 已清零 |
 | `shared/persona/` | 人格与记忆契约单源 | 被 Flutter 端与 `dsh-plugin/` 共同引用 |
 | `dsh-plugin/` | DeepSeek Harness 插件 `dsh-ondra`（人格 + 最小记忆） | 只用宿主注入的内存存储，不落盘 |
 | `web-extension/` | Ondra-web 侧边栏与新标签页扩展 | 对话由用户自填 OpenAI 兼容 API |
@@ -45,6 +45,20 @@ Ondra 是本地优先的桌面（兼移动端）AI 陪伴体：Flutter 做界面
 - **不从零重写**：内核包或 pub.dev 已有实现时一律挂载，功能登记见 [`features.md`](./features.md)。
 - **协议适配层薄**：改内核只动 `rpc_frames.dart` / `chat_client.dart`，不动页面。
 - **依赖许可**：禁止引入 copyleft（GPL / LGPL / AGPL / MPL）；第三方见 [`../THIRD-PARTY.md`](../THIRD-PARTY.md)。
+- **单向分层（机器门禁）**：`design` ← `app` ← `plugins`，组合根 `lib/main.dart` 与
+  `lib/app/ondra_app.dart` 负责装配全部层。`tool/check_layer_boundaries.py` 逐文件校验
+  import 方向、平台判定与原生通道收敛，并带负向探针；新增跨层依赖必须先在本文件登记理由。
+  相对 import 必须按 Dart package 根（`lib/`）计算深度，不得越级；IO 实现留在 `*_io.dart` 并配齐
+  `*_stub.dart` 条件导出。`ondra-ui/contracts/` 是共享纯契约层（设置规格、插件目录、
+  人设模型、备份模型、关系读数模型、记忆可见 SQL、当前角色归属），旧路径保留兼容重导出。
+  既有白名单：`design/form_factor.dart` 与 `design/native_glass.dart` 的两处纯展示平台判断、
+  3 处桌面宠物/语音 `MethodChannel` Bridge，以及 6 个跨模块服务门面
+  （`profile_config` / `notify` / `profile_plugins` / `maintenance` / `backup_actions` /
+  `relationship_builder`）；壳层 `ondra-ui/ui/` 是 UI 组合根，装配各页面。
+  跨模块 `*_io.dart` 依赖已清零，离线判定上提 `lib/app/offline_data_guard.dart`。
+- **兼容导出**：`lib/app/i18n.dart` 仅是 `lib/design/i18n.dart` 的重导出；头像状态与平台实现
+  (`AvatarStore` / `OndraAvatar` / `avatar_io.dart`)、聊天验收探针与定时提醒回执分别归属
+  `lib/app/avatar*.dart` 与 `lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/`，不改变任何公开行为。
 - **架构决策**：逐条记录于 [`decisions/`](./decisions/)（D-001 起）。
 
 ## 相关文件

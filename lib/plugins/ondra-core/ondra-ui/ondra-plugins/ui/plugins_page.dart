@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:ondra/plugins/ondra-extensions/ondra-daily-life/ui/daily_life_pane.dart';
 
-import '../../../../../../app/platform_capabilities.dart';
+import '../../../../../app/platform_capabilities.dart';
 import '../../../../../design/text_i18n.dart';
 
-import './plugin_config_catalog.dart';
+import '../../contracts/plugin_config_catalog.dart';
 import './plugin_config_dialog.dart';
 import './plugin_display_names.dart';
 import './plugins_client.dart';

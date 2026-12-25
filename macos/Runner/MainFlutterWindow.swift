@@ -7,21 +7,15 @@ import WebKit
 
 /// 主窗：**没有系统标题栏，内容按 960×600 铺满整窗，侧栏是一层毛玻璃**。
 ///
-/// 数值来源（只读源码，`/Applications/小米互联服务.app/Contents/Resources/app.asar`）：
-/// - `dist-electron/main.js` 主窗参数：`titleBarStyle:"hiddenInset"`、
-///   `trafficLightPosition:{x:24,y:24}`、mac 上 `transparent:true` + `backgroundColor:"#00000000"`；
-/// - `node_modules/electron-liquid-glass/src/glass_effect.mm` 的 `AddGlassEffectView()`：
-///   **首选 `NSClassFromString(@"NSGlassEffectView")`**（macOS 26+ 的 Liquid Glass），
-///   frame 铺满、插在 contentView 最底层；取不到这个类才回退
-///   `NSVisualEffectView` + `blendingMode = .behindWindow` +
-///   `material = .underWindowBackground` + `state = .active`；
-/// - 同文件 `ConfigureGlassView()`：默认不设 tint、不设圆角（整窗铺满，交给系统裁）。
+/// 窗口参数：无系统标题栏、`trafficLightPosition:{x:24,y:24}`、透明背景。
+/// 玻璃层首选 `NSClassFromString(@"NSGlassEffectView")`（macOS 26+ Liquid Glass），
+/// frame 铺满并插在 contentView 最底层；取不到则回退 `NSVisualEffectView` +
+/// `.behindWindow` + `.underWindowBackground` + `.active`，不设 tint 与圆角。
 ///
 /// 所以窗口是透明的、玻璃由 AppKit 画在内容下面，Dart 只负责「哪块透、哪块实」：
 /// 侧栏透出玻璃，内容区与右栏是实色。
 ///
-/// **通透感几乎全部来自这一层**：参考应用的侧栏 `.miclaw-shell-surface` 是
-/// `background:transparent` 且 `backdrop-filter:none`，Dart 侧不允许再叠任何白色。
+/// **通透感几乎全部来自这一层**：侧栏保持全透明，Dart 侧不再叠任何白色。
 class MainFlutterWindow: NSWindow {
   private let contentSize = NSSize(width: 960, height: 600)
   private var flutterController: FlutterViewController?
@@ -318,7 +312,7 @@ class MainFlutterWindow: NSWindow {
       titlebarSeparatorStyle = .none
     }
 
-    // 透明窗口 + 背后的 vibrancy：这是参考应用的做法，玻璃只在侧栏露出来。
+    // 透明窗口 + 背后的 vibrancy：玻璃只在侧栏露出来。
     isOpaque = false
     backgroundColor = .clear
     hasShadow = true
@@ -330,8 +324,7 @@ class MainFlutterWindow: NSWindow {
 
   private func installGlass() {
     guard let content = contentView else { return }
-    // 玻璃挂在 contentView 的最底层、铺满整窗——与参考应用一致
-    // （`glass_effect.mm` 把 NSGlassEffectView 加到 contentView 的 below）。
+    // 玻璃挂在 contentView 的最底层、铺满整窗。
     //
     // 前提是**这一层要真的被判成透明**：`FlutterViewController.backgroundColor = .clear`
     // 之外，还要把 `view.layer.isOpaque` 关掉（见 awakeFromNib）。少了这一步，
@@ -367,11 +360,9 @@ class MainFlutterWindow: NSWindow {
 
   /// 玻璃层：Liquid Glass 优先，回退到窗口背景材质。
   ///
-  /// 两条路都来自参考应用的原生模块（见类注释），不是凭观感挑的材质。
-  /// 之前用的 `.menu` 来自 `main.js` 的 `D3t()`——那是 **addon 加载失败之后的第三层
-  /// 兜底**，不是参考实现的真实路径，材质档位也不一样。
+  /// Liquid Glass 优先、窗口背景材质兜底，两者均保持侧栏通透。
   private static func makeGlassView(frame: NSRect) -> NSView {
-    // 默认走 Liquid Glass（与参考应用主路径一致，实测通透度差一档：
+    // 默认走 Liquid Glass（实测通透度比兜底材质高出一档：
     // 同一侧栏位置 Liquid Glass 是 rgb 173,166,207，壁纸的紫/蓝/红都分得出来；
     // 回退材质被洗成 217,216,228，几乎看不出壁纸颜色）。
     // 排障 / 对照：`defaults write cn.ondra.ondra OndraGlass legacy` 切回窗口背景材质。
@@ -388,7 +379,7 @@ class MainFlutterWindow: NSWindow {
     let visual = NSVisualEffectView(frame: frame)
     visual.autoresizingMask = [.width, .height]
     visual.blendingMode = .behindWindow
-    // 参考模块的回退材质是 underWindowBackground，不是 menu。
+    // 回退材质选 underWindowBackground。
     visual.material = .underWindowBackground
     visual.state = .active
     // **不锁 appearance。** 早先这里写死了 `.aqua`（当时只做浅色皮肤），

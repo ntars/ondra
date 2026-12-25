@@ -7,7 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:yaml/yaml.dart';
 
 import '../../../../../../app/home_dir.dart';
-import 'persona_model.dart';
+import '../../../contracts/persona_model.dart';
 
 /// 旧目录继续供 UI/备份读取，标准 ZIP 供内核 user/personas 扫描。
 /// 两份都准备、验证完才发布；失败逆序回滚，绝不复用用户的残留目录。

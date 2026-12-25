@@ -3,7 +3,8 @@ import 'dart:io';
 
 import '../../../../../app/sqlite_cli.dart';
 import 'memory_types.dart';
-import 'memory_scope.dart';
+import '../../contracts/memory_current.dart';
+import '../../contracts/memory_sql.dart';
 import '../../../../../app/home_dir.dart';
 
 /// 本机的 `sqlite3` 命令行。解析交给 `app/sqlite_cli.dart`：

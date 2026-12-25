@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import '../plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
-import 'platform_env.dart';
+import 'chat_client.dart';
+import '../../../../../app/platform_env.dart';
 
 /// 显式指定的自动发送文本；未设置时普通启动完全不受影响。
 String debugChatInputText() => ondraPlatformEnv('ONDRA_SEND_TEXT') ?? '';

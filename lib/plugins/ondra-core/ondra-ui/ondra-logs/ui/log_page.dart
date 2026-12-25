@@ -9,7 +9,7 @@ import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
-import '../../ondra-settings/ui/settings_spec.dart';
+import '../../contracts/settings_spec.dart';
 
 /// 取数入口。默认读 `~/.ondra/logs`；测试里换成空实现——
 /// 理由同记忆星图：在 fake_async 的时间轴上起子进程会留下悬空定时器。

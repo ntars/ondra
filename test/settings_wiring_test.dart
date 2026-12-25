@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/dsh_settings.dart';
-import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_spec.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/settings_spec.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_targets.dart';
 
 /// 「开关拨了到底生不生效」的验收。

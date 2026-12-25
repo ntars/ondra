@@ -182,7 +182,7 @@ const pluginConfigCatalog = <String, PluginConfigSpec>{
     PluginField.flag('habit-enabled', '使用口癖', true),
     PluginField.flag('particles-enabled', '使用语气词', true),
     PluginField.flag('incomplete-enabled', '允许未完句', true),
-  ], help: '口癖取自当前人设已有的口头禅池。'),
+  ], help: '口癖沿用当前人设已有的口头禅池。'),
   'ondra-memory-prospective': PluginConfigSpec('承诺与待办', [
     PluginField.number('remind-ahead-hours', '提前提醒（小时）', 24, 0, 240),
     PluginField.number('expire-grace-days', '宽限结束后保留（天）', 3, 0, 90),

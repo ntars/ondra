@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 import '../plugins/ondra-core/ondra-ui/ui/registry.dart';
 import '../plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 import '../plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
-import '../design/avatar.dart';
+import 'avatar.dart';
 import '../design/form_factor.dart';
 import '../design/theme.dart';
 import '../design/motion.dart';
