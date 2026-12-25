@@ -1,15 +1,13 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/ondra_app.dart';
 import 'package:ondra/app/platform_actions.dart';
-import 'package:ondra/app/prefs.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/chassis.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 
 import 'support/form_factor.dart';
+import 'support/shell_prefs.dart';
 
 /// 手机尺寸下的**渲染守卫**：每个尺寸都要求「渲染这一帧不抛异常」。
 ///
@@ -28,11 +26,7 @@ import 'support/form_factor.dart';
 /// 三档覆盖 dp 宽度 360–412，是布局最容易崩的区间。
 void main() {
   setUp(() {
-    final prefsHome = Directory.systemTemp.createTempSync('ondra-render-');
-    addTearDown(() => prefsHome.deleteSync(recursive: true));
-    setPrefHome(prefsHome.path);
-    addTearDown(() => setPrefHome(null));
-    writePref('onboardingDone', '1');
+    useReturningUserPrefs();
     Keychain.existsProbe = (_) async => false;
     PlatformActions.probe = const PlatformActionsProbe();
   });

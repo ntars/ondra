@@ -261,6 +261,14 @@ class BackupSnapshot {
 
   int get fileCount => files.length;
 
+  String confirmation({bool deleting = false}) {
+    final summary = '${backupWhen(createdAt)} · ${t('$fileCount 个文件')}';
+    final effect = deleting
+        ? t('删除后无法撤销，当前资料会保留。')
+        : t('恢复时会暂停对话，先备份当前资料，再覆盖同名文件。其他文件会保留。');
+    return '$summary\n$effect';
+  }
+
   /// 这份快照替对象库省下的字节数。
   int get savedBytes => sourceBytes - newBytes;
 

@@ -71,10 +71,10 @@ core.contextFor({ text: '我住在哪？' });  // 与 systemPrompt.context 相�
 
 ## 发布资产与版本
 
-- 版本真源唯一：仓根 `pubspec.yaml` 的前三段（当前 `1.0.6`），`package.json.version` 与
+- 版本真源唯一：仓根 `pubspec.yaml` 的前三段（当前 `1.1.0`），`package.json.version` 与
   `CHANGELOG.md` 顶节保持一致。
 - 插件名 / 包名恒为 `dsh-ondra`（无 npm scope）；发布资产文件名固定为
-  `dsh-ondra-1.0.6.tgz`，不使用其它前缀。
+  `dsh-ondra-1.1.0.tgz`，不使用其它前缀。
 - 门禁：`node tool/check_dsh_plugin.mjs`，通过时输出
   `OK dsh 插件门禁通过（N 项断言）`。
 

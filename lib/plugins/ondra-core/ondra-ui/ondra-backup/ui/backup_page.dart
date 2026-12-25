@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
+
+import 'package:ondra/app/android_native.dart';
+import 'package:ondra/app/i18n.dart';
+import 'package:ondra/app/background_startup.dart';
 import 'package:ondra/app/platform_capabilities.dart';
 
 import '../../../../../design/dialog.dart';
+import '../../../../../design/form_factor.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
@@ -14,6 +20,9 @@ import 'backup_actions.dart';
 import '../../contracts/backup_model.dart';
 import 'timeline/star_field.dart';
 import 'timeline/timeline_palette.dart';
+
+bool _compactBackup(BuildContext context) =>
+    ondraIsMobile && MediaQuery.sizeOf(context).width < 600;
 
 /// 备份还原：本机快照的清单、容量，以及进「时间线」的那扇门。
 ///
@@ -71,10 +80,10 @@ class _BackupPageState extends State<BackupPage> {
 
   /// 所有动作都走这一个壳：先置忙、做完重新读一遍总览、把引擎的原文案显示出来。
   Future<void> _run(
-    Future<BackupOpResult> Function() action, {
+    Future<BackupOpResult?> Function() action, {
     Future<bool> Function()? confirm,
   }) async {
-    if (_busy) return;
+    if (!_ready()) return;
     setState(() {
       _busy = true;
       _message = '';
@@ -83,7 +92,7 @@ class _BackupPageState extends State<BackupPage> {
       if (confirm != null && !await confirm()) return;
       if (!mounted) return;
       final result = await action();
-      if (!mounted) return;
+      if (!mounted || result == null) return;
       setState(() {
         _message = result.message;
         _messageOk = result.ok;
@@ -110,9 +119,7 @@ class _BackupPageState extends State<BackupPage> {
           context,
           OndraDialog(
             title: deleting ? '删除这份备份？' : '恢复这份备份？',
-            body:
-                '${backupWhen(snapshot.createdAt)} · ${snapshot.fileCount} 个文件。'
-                '${deleting ? '删除后不可撤销；不会删除当前数据。' : '将覆盖同名数据，快照外文件保留；恢复前会先存底。SQLite 恢复尚需维护模式，当前会拒绝。'}',
+            body: snapshot.confirmation(deleting: deleting),
             actions: [
               const OndraDialogButton(label: '取消', value: false),
               OndraDialogButton(
@@ -153,6 +160,19 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _export(String id) async {
+    if (ondraCapabilities.androidDocuments) {
+      return _run(
+        () => exportAndroidDocument((dir) async {
+          final result = await backupExport(id, dir);
+          return (
+            result: result.ok
+                ? const BackupOpResult(ok: true, message: '备份已保存到所选位置')
+                : result,
+            path: result.ok ? dir : null,
+          );
+        }, archiveName: 'Ondra-backup.zip'),
+      );
+    }
     if (!ondraCapabilities.filePicker) {
       OndraToast.show(context, '这台系统还没有接入文件选择面板', ok: false);
       return;
@@ -167,6 +187,9 @@ class _BackupPageState extends State<BackupPage> {
   }
 
   Future<void> _import() async {
+    if (ondraCapabilities.androidDocuments) {
+      return _run(() => importAndroidArchive(backupImport));
+    }
     if (!ondraCapabilities.filePicker) {
       OndraToast.show(context, '这台系统还没有接入文件选择面板', ok: false);
       return;
@@ -180,7 +203,16 @@ class _BackupPageState extends State<BackupPage> {
     });
   }
 
-  void _openTimeline() => ShellScope.of(context).timelineOpen = true;
+  bool _ready() {
+    if (_busy) return false;
+    if (!mobileStartupPending.value) return true;
+    OndraToast.show(context, '正在准备本机资料，请稍后重试。');
+    return false;
+  }
+
+  void _openTimeline() {
+    if (_ready()) ShellScope.of(context).timelineOpen = true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,43 +295,50 @@ class _BackupPageState extends State<BackupPage> {
               Expanded(
                 child: OndraSmallButton(
                   label: '立即备份',
-                  height: 34,
+                  height: ondraCapabilities.androidDocuments ? 48 : 34,
                   onTap: _busy ? null : () => _run(backupCreate),
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OndraSmallButton(
-                  label: '打开备份目录',
-                  filled: false,
-                  height: 34,
-                  onTap: () async {
-                    if (!ondraCapabilities.filePicker) {
-                      OndraToast.show(
-                        context,
-                        '这台系统还没有文件管理面板：备份目录在应用数据文件夹里。',
-                        ok: false,
-                      );
-                      return;
-                    }
-                    await _run(backupReveal);
-                  },
+              if (!ondraCapabilities.androidDocuments) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OndraSmallButton(
+                    label: '打开备份目录',
+                    filled: false,
+                    height: 34,
+                    onTap: () async {
+                      if (!ondraCapabilities.filePicker) {
+                        OndraToast.show(
+                          context,
+                          '这台系统还没有文件管理面板：备份目录在应用数据文件夹里。',
+                          ok: false,
+                        );
+                        return;
+                      }
+                      await _run(backupReveal);
+                    },
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
           OndraSmallButton(
-            label: '从目录导入一份备份',
+            label: ondraCapabilities.androidDocuments
+                ? '从 ZIP 文件导入备份'
+                : '从目录导入一份备份',
             filled: false,
-            height: 34,
+            height: ondraCapabilities.androidDocuments ? 48 : 34,
             onTap: _busy ? null : _import,
           ),
           const SizedBox(height: 10),
           Text(
-            '备份内容：人设与资料、记忆库、真实会话存档、模型目录、网页白名单、头像与偏好。'
-            '不含插件代码、内核装配层与密钥。SQLite 使用一致性副本；恢复须接入暂停内核的维护流程，当前拒绝。',
-            style: ondraText(10.5, color: s.ink25, height: 15 / 10.5),
+            '备份包括人设、记忆、对话和偏好，不含插件代码与密钥。恢复时会暂停对话，先备份当前资料，再写入所选快照。快照之外的文件会保留。',
+            style: ondraText(
+              ondraCapabilities.androidDocuments ? 13 : 10.5,
+              color: s.ink60,
+              height: 1.5,
+            ),
           ),
         ],
       ),
@@ -641,6 +680,35 @@ class _StoragePanel extends StatelessWidget {
         ? 0.0
         : (stored / source).clamp(0.02, 1.0).toDouble();
 
+    final compact = _compactBackup(context);
+    final stats = <Widget>[
+      Text(
+        backupBytes(stored),
+        style: ondraText(
+          22,
+          weight: 600,
+          color: s.ink,
+          height: 28 / 22,
+        ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+      ),
+      const SizedBox(width: 6),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(
+          '实际占用',
+          style: ondraText(11, color: s.ink40, height: 14 / 11),
+        ),
+      ),
+      if (!compact) const Spacer(),
+      if (saved > 0)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            '去重省下 ${backupBytes(saved)}',
+            style: ondraText(11, color: s.ink45, height: 14 / 11),
+          ),
+        ),
+    ];
     return OndraPanel(
       title: '存储占用',
       meta: o == null
@@ -649,37 +717,14 @@ class _StoragePanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                backupBytes(stored),
-                style: ondraText(
-                  22,
-                  weight: 600,
-                  color: s.ink,
-                  height: 28 / 22,
-                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-              ),
-              const SizedBox(width: 6),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                  '实际占用',
-                  style: ondraText(11, color: s.ink40, height: 14 / 11),
-                ),
-              ),
-              const Spacer(),
-              if (saved > 0)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(
-                    '去重省下 ${backupBytes(saved)}',
-                    style: ondraText(11, color: s.ink45, height: 14 / 11),
-                  ),
-                ),
-            ],
-          ),
+          if (compact)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: 4,
+              children: stats,
+            )
+          else
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: stats),
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
@@ -785,6 +830,85 @@ class _SnapshotRowState extends State<_SnapshotRow> {
     final s = OndraSkin.of(context);
     final b = widget.snapshot;
 
+    final compact = _compactBackup(context);
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 4,
+          children: [
+            Text(
+              backupWhen(b.createdAt),
+              style: ondraText(
+                compact ? 15 : 13,
+                weight: 500,
+                color: s.ink,
+                height: 18 / 13,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Container(
+              constraints: const BoxConstraints(minHeight: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+
+              decoration: BoxDecoration(
+                color: s.fill,
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text(
+                b.trigger.label,
+                style: ondraText(10, color: s.ink45, height: 16 / 10),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '${b.fileCount} 个文件 · ${backupBytes(b.sourceBytes)}'
+          '${b.newFiles == 0 ? ' · 全部去重' : ' · 新增 ${backupBytes(b.newBytes)}'}',
+          style: ondraText(
+            compact ? 13 : 11,
+            color: compact ? s.ink60 : s.ink45,
+            height: 15 / 11,
+          ),
+        ),
+      ],
+    );
+    // 动作常显：备份是低频操作，藏在 hover 里等于让人猜。
+    Widget action(Widget button) => compact ? Expanded(child: button) : button;
+    final actions = Row(
+      mainAxisSize: compact ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        action(
+          _RowAction(
+            label: '恢复',
+            enabled: !widget.busy,
+            primary: true,
+            onTap: widget.onRestore,
+          ),
+        ),
+        action(
+          _RowAction(
+            label: '导出',
+            enabled: !widget.busy,
+            onTap: widget.onExport,
+          ),
+        ),
+        SizedBox(width: compact ? 24 : 2),
+        GlyphButton(
+          glyph: Glyphs.trash,
+          size: 24,
+          hitSize: compact ? 48 : 44,
+          glyphSize: compact ? 18 : 14,
+          color: _hover ? OndraColor.ink45 : s.ink30,
+          tooltip: t('删除这份备份'),
+          // 忙时真禁用（null）而不是空函数：空函数会留下点击
+          // 光标与 hover 高亮，点了没反应像坏了。
+          onTap: widget.busy ? null : widget.onDelete,
+        ),
+      ],
+    );
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
@@ -795,78 +919,17 @@ class _SnapshotRowState extends State<_SnapshotRow> {
           color: _hover ? s.fillHover : Colors.transparent,
           borderRadius: BorderRadius.circular(OndraRadius.md),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        child: compact
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [info, const SizedBox(height: 4), actions],
+              )
+            : Row(
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        backupWhen(b.createdAt),
-                        style: ondraText(
-                          13,
-                          weight: 500,
-                          color: s.ink,
-                          height: 18 / 13,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        height: 16,
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: s.fill,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          b.trigger.label,
-                          style: ondraText(10, color: s.ink45, height: 16 / 10),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${b.fileCount} 个文件 · ${backupBytes(b.sourceBytes)}'
-                    '${b.newFiles == 0 ? ' · 全部去重' : ' · 新增 ${backupBytes(b.newBytes)}'}',
-                    style: ondraText(11, color: s.ink45, height: 15 / 11),
-                  ),
+                  Expanded(child: info),
+                  actions,
                 ],
               ),
-            ),
-            // 动作常显：备份是低频操作，藏在 hover 里等于让人猜。
-            Row(
-              children: [
-                _RowAction(
-                  label: '恢复',
-                  enabled: !widget.busy,
-                  primary: true,
-                  onTap: widget.onRestore,
-                ),
-                _RowAction(
-                  label: '导出',
-                  enabled: !widget.busy,
-                  onTap: widget.onExport,
-                ),
-                const SizedBox(width: 2),
-                GlyphButton(
-                  glyph: Glyphs.trash,
-                  size: 24,
-                  hitSize: 44,
-                  glyphSize: 14,
-                  color: _hover ? OndraColor.ink45 : s.ink30,
-                  tooltip: '删除这份备份',
-                  // 忙时真禁用（null）而不是空函数：空函数会留下点击
-                  // 光标与 hover 高亮，点了没反应像坏了。
-                  onTap: widget.busy ? null : widget.onDelete,
-                ),
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -888,16 +951,23 @@ class _RowAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    final compact = _compactBackup(context);
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: GestureDetector(
         onTap: enabled ? onTap : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          constraints: compact ? const BoxConstraints(minHeight: 48) : null,
+          alignment: compact ? Alignment.center : null,
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 10 : 5,
+            vertical: 4,
+          ),
           child: Text(
             label,
             style: ondraText(
-              12,
+              compact ? 14 : 12,
               color: !enabled
                   ? s.ink20
                   : primary

@@ -1,8 +1,11 @@
+import '../../../../../../app/kernel_status.dart';
 import '../chat_client.dart';
 import '../chat_history.dart';
 
 /// 浏览器里没有子进程，如实说明即可——不假装能连。
 class StdioDshTransport implements DshTransport, ResumableDshTransport {
+  static const supportsDesktopSessions = false;
+
   @override
   String? get modelConfigError => null;
 
@@ -16,6 +19,9 @@ class StdioDshTransport implements DshTransport, ResumableDshTransport {
     this.modelId = 'group/ntars',
     this.provider = 'magpie',
     String? binary,
+    String? Function()? boundPersonaId,
+    KernelStatus? statusEvents,
+    void Function(DshTransport, String)? onDisconnected,
     void Function(StdioDshTransport, int)? onReady,
     Map<String, String>? environment,
     List<String> binaryArgs = const [],
@@ -38,6 +44,7 @@ class StdioDshTransport implements DshTransport, ResumableDshTransport {
   final String provider;
 
   String? get chatPersonaId => null;
+  Set<String> ownedSessions() => const {};
   ChatHistoryStore? preparePersona(String fallbackId, {bool reload = false}) =>
       null;
 

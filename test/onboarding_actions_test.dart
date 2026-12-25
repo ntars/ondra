@@ -1,10 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/app/bundled_runtime.dart';
 import 'package:ondra/app/data_maintenance.dart';
 import 'package:ondra/app/keychain.dart';
 import 'package:ondra/app/model_api_connection_io.dart';
 import 'package:ondra/app/prefs.dart';
+import 'package:ondra/app/runtime_seed.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-onboarding/ui/onboarding_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-onboarding/ui/onboarding_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/profile_plugins.dart';
@@ -48,25 +50,48 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
   late File patch;
+  late Directory profileSeed;
   late DefaultOnboardingActions actions;
+
+  const qqConnection = OnboardingConnection(
+    channelId: 'bot-qq',
+    modelMode: 'custom',
+    baseUrl: 'https://api.example.com/v1',
+    modelId: 'ondra-test-model',
+    apiKey: 'sk-test',
+    channelValues: {'httpBase': 'http://127.0.0.1:5700', 'selfId': '12345'},
+    channelSecrets: {'accessTokenRef': 'qq-token'},
+  );
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('ondra_onboarding_actions_');
-    patch = File('${tmp.path}/cordis.patch.yml')..writeAsStringSync(_fixture);
+    final dshHome = '${tmp.path}/dsh';
+    // 源码检出时不一定有随包内核。入口文件只供探测，配置仍走首次铺设，
+    // 后续引导、通道回滚与偏好读取都使用这份临时档案。
+    final runtime = '${tmp.path}/runtime/${Platform.operatingSystem}-test';
+    File('$runtime/node').createSync(recursive: true);
+    File('$runtime/dsh/lib/bin.js').createSync(recursive: true);
+    profileSeed = Directory('$runtime/profile')..createSync();
+    File('${profileSeed.path}/cordis.patch.yml').writeAsStringSync(_fixture);
+    debugResetBundledRuntime();
+    final seed = IOOverrides.runZoned(
+      () => seedRuntimeProfile(dshHome: dshHome),
+      getCurrentDirectory: () => tmp,
+    );
+    expect(seed.outcome, RuntimeSeedOutcome.seeded, reason: seed.error);
+    patch = File('${seed.targetPath}/cordis.patch.yml');
     setPrefHome(tmp.path);
-    Keychain.debugDshHomeOverride = '${tmp.path}/dsh';
+    Keychain.debugDshHomeOverride = dshHome;
     debugProfileConfigFileOverride = patch.path;
     debugProfileFileOverride = patch.path;
     dataMaintenance.pause = () async {};
     dataMaintenance.resume = () async {};
     dataMaintenance.reload = () async {};
-    actions = DefaultOnboardingActions(
-      seedHome: '${tmp.path}/dsh',
-      dshHome: '${tmp.path}/dsh',
-    );
+    actions = DefaultOnboardingActions(seedHome: dshHome, dshHome: dshHome);
   });
 
   tearDown(() {
+    debugResetBundledRuntime();
     setPrefHome(null);
     Keychain.debugDshHomeOverride = null;
     debugProfileConfigFileOverride = null;
@@ -117,17 +142,7 @@ void main() {
     expect(readPref('onboarding.channel'), 'bot-qq');
     expect(readPref('onboarding.step'), '3');
 
-    final connection = await actions.saveConnection(
-      const OnboardingConnection(
-        channelId: 'bot-qq',
-        modelMode: 'custom',
-        baseUrl: 'https://api.example.com/v1',
-        modelId: 'ondra-test-model',
-        apiKey: 'sk-test',
-        channelValues: {'httpBase': 'http://127.0.0.1:5700', 'selfId': '12345'},
-        channelSecrets: {'accessTokenRef': 'qq-token'},
-      ),
-    );
+    final connection = await actions.saveConnection(qqConnection);
     expect(connection.ok, isTrue, reason: connection.message);
     expect(readPref('onboarding.step'), '4');
     expect(readPref('onboarding.pending-apply'), '0');
@@ -155,6 +170,28 @@ void main() {
     expect(done.ok, isTrue);
     expect(readPref('onboarding.permission-consent'), '1');
     expect(readPref('onboarding.step'), '0');
+  });
+
+  test('随包配置缺失时保留当前步骤且不写入凭据，恢复后可重试', () async {
+    final channel = await actions.selectChannel('bot-qq');
+    expect(channel.ok, isTrue, reason: channel.message);
+    final before = patch.readAsStringSync();
+    // 用户档案仍在，只移开临时运行时中的配置种子。
+    final offline = profileSeed.renameSync('${tmp.path}/offline-profile');
+    final rejected = await actions.saveConnection(qqConnection);
+    expect(rejected.ok, isFalse);
+    expect(rejected.message, contains('本机内核配置尚未就绪'));
+    expect(readPref('onboarding.step'), '3');
+    expect(patch.readAsStringSync(), before);
+    expect(File('${tmp.path}/dsh/.credentials.yaml').existsSync(), isFalse);
+    expect(ModelApiConnection.load('${tmp.path}/dsh'), isNull);
+
+    offline.renameSync(profileSeed.path);
+    final saved = await actions.saveConnection(qqConnection);
+    expect(saved.ok, isTrue, reason: saved.message);
+    expect(readPref('onboarding.step'), '4');
+    final ref = readPluginConfigField('bot-qq', 'accessTokenRef');
+    expect(await Keychain.read(ref!), 'qq-token');
   });
 
   test('模型保存失败时回滚通道配置与钥匙串引用', () async {
@@ -186,6 +223,31 @@ void main() {
     if (credentials.existsSync()) {
       expect(credentials.readAsStringSync(), isNot(contains('ONDRA_PLUGIN_')));
     }
+  });
+
+  test('续接引导时从整条切回分条，保留连发等待和消息间隔', () async {
+    writePluginConfigFields('ondra-rhythm', {
+      'maxMessages': 1,
+      'replyWait': 'patient',
+      'charsPerSecond': 12,
+    });
+    final before = await actions.loadDefaults();
+    expect(before.splitMessages, isFalse);
+    final result = await actions.saveDetails(
+      const OnboardingDetails(
+        toneLevel: 50,
+        replyLength: '1',
+        emotionLevel: 'subtle',
+        splitMessages: true,
+      ),
+    );
+    expect(result.ok, isTrue, reason: result.message);
+    final resumed = await actions.loadDefaults();
+    expect(resumed.initialStep, 2);
+    expect(resumed.splitMessages, isTrue);
+    expect(readPluginConfigField('ondra-rhythm', 'maxMessages'), '3');
+    expect(readPluginConfigField('ondra-rhythm', 'replyWait'), 'patient');
+    expect(readPluginConfigField('ondra-rhythm', 'charsPerSecond'), '12');
   });
 
   test('跳过完成时补刷新此前保存的人设设置', () async {

@@ -24,6 +24,9 @@ void main() {
       expect(android.embeddedBrowser, isTrue);
       expect(android.credentialStore, isTrue);
       expect(android.filePicker, isFalse);
+      expect(android.androidDocuments, isTrue);
+      expect(android.documentPicker, isTrue);
+      expect(android.modelApi, isTrue);
       expect(android.avatarPicker, isTrue);
       expect(android.nativeNotifications, isTrue);
       expect(android.localSubprocess, isTrue);
@@ -34,6 +37,8 @@ void main() {
       expect(ios.embeddedBrowser, isFalse);
       expect(ios.credentialStore, isTrue);
       expect(ios.filePicker, isFalse);
+      expect(ios.documentPicker, isFalse);
+      expect(ios.modelApi, isFalse);
       expect(ios.avatarPicker, isFalse);
       expect(ios.localSubprocess, isFalse);
       expect(ios.localModel, isFalse);

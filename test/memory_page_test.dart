@@ -1,19 +1,39 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_archive.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/memory_current.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ondra/app/kernel_status.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_types.dart';
 
-/// 星图停留时的自动重读：新增记忆即使页面一直开着，也会在下一轮点亮。
+import 'support/form_factor.dart';
+
+ChatClient _role(String id) {
+  final client = ChatClient(
+    desktopScope: (
+      id: id,
+      database: 'test.db',
+      emotionDatabase: 'test-emotion.db',
+      original: false,
+      sessions: () => <String>{},
+    ),
+  );
+  addTearDown(client.dispose);
+  return client;
+}
+
+/// 桌面保留定时重读，安卓只在记忆变化后更新。
 void main() {
   MemorySnapshot first = const MemorySnapshot(
     facts: [
@@ -59,6 +79,105 @@ void main() {
 
   tearDown(() => memorySnapshotLoader = originalLoader);
 
+  testWidgets('手机记忆跟随绑定的聊天，固定人设与偏好不同时也不显示其他人的记忆', (tester) async {
+    await tester.runAsync(personaClient.load);
+    kernelStatus.setAvailable(true);
+    addTearDown(() => kernelStatus.setAvailable(false));
+    final previous = chatClient;
+    final client = ChatClient(history: MemoryChatHistoryStore());
+    foregroundChat.value = client;
+    addTearDown(() {
+      foregroundChat.value = previous;
+      client.dispose();
+    });
+    final selected = personaClient.active.id;
+    const pinned = 'fixed-role';
+    expect(selected, isNot(pinned));
+    final lateRead = Completer<MemorySnapshot>();
+    memorySnapshotLoader = () async {
+      calls++;
+      if (currentMemoryPersona == pinned) return lateRead.future;
+      return MemorySnapshot(facts: [second.facts.last], links: const []);
+    };
+    await client.usePersonaHistory(MemoryChatHistoryStore(), personaId: pinned);
+    expect(currentMemoryPersona, pinned);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Material(child: MemoryPage()),
+      ),
+    );
+    await tester.pump();
+    expect(calls, 1);
+    await client.usePersonaHistory(MemoryChatHistoryStore(), personaId: selected);
+    expect(currentMemoryPersona, selected);
+    lateRead.complete(first);
+    await tester.pump();
+    await tester.pump();
+    expect(calls, 2);
+    expect(find.text('旧记忆。'), findsNothing);
+    expect(find.text('刚新增的记忆。'), findsWidgets);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
+
+  testWidgets('桌面恢复未绑定时隐藏旧记忆，切换会话关闭来源且不接收迟到的结果', (tester) async {
+    await tester.runAsync(personaClient.load);
+    expect(personaClient.packs, isNotEmpty, reason: personaClient.error);
+    final placeholder = chatClient;
+    expect(currentMemoryPersona, isNull);
+    final a = _role('role-a');
+    final b = _role('role-b');
+    final history = memoryHistoryLoader;
+    addTearDown(() {
+      foregroundChat.value = placeholder;
+      memoryHistoryLoader = history;
+    });
+    final lateRead = Completer<MemorySnapshot>();
+    var reads = 0;
+    memoryHistoryLoader = (_) async => const [];
+    memorySnapshotLoader = () async {
+      switch (currentMemoryPersona) {
+        case 'role-a':
+          return ++reads == 1 ? first : lateRead.future;
+        case 'role-b':
+          return MemorySnapshot(facts: [second.facts.last], links: const []);
+        default:
+          return const MemorySnapshot(facts: [], links: []);
+      }
+    };
+    foregroundChat.value = a;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Material(child: MemoryPage()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('旧记忆。'), findsWidgets);
+    await tester.tap(find.text('来源与变更'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 12));
+    expect(reads, 2);
+    expect(find.byType(MemoryHistoryDialog), findsOneWidget);
+
+    foregroundChat.value = placeholder;
+    expect(currentMemoryPersona, isNull);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.byType(MemoryHistoryDialog), findsNothing);
+    expect(find.text('旧记忆。'), findsNothing);
+
+    foregroundChat.value = b;
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('刚新增的记忆。'), findsWidgets);
+    lateRead.complete(first);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('旧记忆。'), findsNothing);
+    expect(find.text('刚新增的记忆。'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  }, variant: desktopFormFactor);
+
   testWidgets('定时读取后新增高分记忆，保留原来的选中项', (tester) async {
     tester.view.physicalSize = const Size(960, 660);
     tester.view.devicePixelRatio = 1;
@@ -88,7 +207,7 @@ void main() {
     expect(find.text('2 个记忆点'), findsOneWidget);
     expect(find.textContaining('旧记忆'), findsWidgets);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: desktopFormFactor);
 
   testWidgets('来源与变更显示每次修改和原话时间，窄窗口也可返回', (tester) async {
     final originalHistory = memoryHistoryLoader;
@@ -216,7 +335,7 @@ void main() {
     await tester.tap(find.text('关闭'));
     await tester.pump();
     expect(find.text('首次记录'), findsNothing);
-  });
+  }, variant: desktopFormFactor);
 
   testWidgets('无活跃记忆也可查看归档，过往情绪只读，逐条恢复要确认并核对原版本', (tester) async {
     final original = memoryArchiveRequest;
@@ -236,6 +355,9 @@ void main() {
         await font.load();
       }
     });
+    final saved = chatClient;
+    foregroundChat.value = _role('archive-role');
+    addTearDown(() => foregroundChat.value = saved);
     final owner = currentMemoryPersona;
     expect(owner, isNotNull, reason: personaClient.error);
     final writes = <Map<String, dynamic>>[];
@@ -334,7 +456,47 @@ void main() {
     tester.view.physicalSize = const Size(320, 480);
     await tester.pump();
     expect(tester.takeException(), isNull);
-    await tap('关闭');
+    foregroundChat.value = saved;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('记忆归档'), findsNothing);
   });
+
+  testWidgets('安卓星图空闲和情绪变化时不读库，记忆提交后才读一次', (tester) async {
+    kernelStatus.setAvailable(true);
+    addTearDown(() => kernelStatus.setAvailable(false));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Material(child: MemoryPage()),
+      ),
+    );
+    await tester.pump();
+    expect(calls, 1);
+    kernelStatus.receive(['emotion', 'relationship']);
+    await tester.pump(const Duration(minutes: 1));
+    expect(calls, 1);
+    kernelStatus.receive(['memory']);
+    kernelStatus.receive(['memory']);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump();
+    expect(calls, 2);
+    // 和桌面一样，新增分数更高的记忆时不把正在查看的卡片换走。
+    expect(find.text('2 个记忆点'), findsOneWidget);
+    expect(find.textContaining('旧记忆'), findsWidgets);
+    final lifecycle = tester.binding.handleAppLifecycleStateChanged;
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.paused);
+    kernelStatus.receive(['memory']);
+    kernelStatus.receive(['memory']);
+    await tester.pump(const Duration(seconds: 30));
+    expect(calls, 2);
+    lifecycle(AppLifecycleState.hidden);
+    lifecycle(AppLifecycleState.inactive);
+    lifecycle(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(calls, 3);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

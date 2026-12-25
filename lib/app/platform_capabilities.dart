@@ -16,6 +16,7 @@ class OndraPlatformCapabilities {
     required this.nativeNotifications,
     required this.localSubprocess,
     required this.localModel,
+    this.androidDocuments = false,
   });
 
   factory OndraPlatformCapabilities.current() {
@@ -51,6 +52,7 @@ class OndraPlatformCapabilities {
       localSubprocess:
           desktop || (!kIsWeb && platform == TargetPlatform.android),
       localModel: desktop,
+      androidDocuments: !kIsWeb && platform == TargetPlatform.android,
     );
   }
 
@@ -61,6 +63,12 @@ class OndraPlatformCapabilities {
   final bool nativeNotifications;
   final bool localSubprocess;
   final bool localModel;
+  // A remote API uses the transport and credential store, not llama.cpp.
+  bool get modelApi => credentialStore && localSubprocess;
+
+  // Access to a document URI does not imply arbitrary directory access.
+  final bool androidDocuments;
+  bool get documentPicker => filePicker || androidDocuments;
 }
 
 OndraPlatformCapabilities get ondraCapabilities =>

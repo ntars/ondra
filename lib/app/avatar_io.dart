@@ -1,5 +1,6 @@
 import 'dart:convert' show Encoding, utf8;
-import 'dart:io' show File, Platform, Process, ProcessResult;
+import 'dart:io'
+    show File, FileSystemEntity, Platform, Process, ProcessResult, pid;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show MethodChannel;
@@ -8,9 +9,7 @@ import 'desktop_picker_io.dart';
 import 'home_dir.dart';
 import 'platform_capabilities.dart';
 
-/// 头像文件：`~/.ondra/avatar.png`。
-///
-///  macOS / Android 的写入由原生侧完成（居中裁方 + 缩到 512 + 编码 PNG）；
+///  macOS 返回裁切后的 PNG，由 Dart 写入绑定的目录。Android 仍由原生侧写入。
 ///  Windows 走系统文件面板选图，再用 PowerShell + System.Drawing 原地做同一件事。
 ///  这里负责读与删。读用同步：文件最多几十 KB，且启动首帧就要显示头像，异步会闪一下默认图。
 const MethodChannel _channel = MethodChannel('ondra/avatar');
@@ -26,9 +25,8 @@ const Set<String> _sourceExtensions = {
   '.tiff',
 };
 
-File get _file {
-  return File(avatarTargetPath());
-}
+bool get requiresAvatarRole =>
+    Platform.isWindows || Platform.isLinux || Platform.isMacOS;
 
 /// 头像落盘位置。公开出来是为了让 Windows 转换脚本与读取端共用同一个路径，
 /// 免得选图写了 A 文件、启动读 B 文件。
@@ -138,10 +136,10 @@ Future<bool> convertWindowsAvatar(String source, {String? target}) async {
   }
 }
 
-Uint8List? readAvatarBytes() {
+Uint8List? readAvatarBytes([String? directory]) {
   try {
-    final f = _file;
-    if (!f.existsSync()) return null;
+    final f = File(avatarTargetPath(directory));
+    if (!f.existsSync() || FileSystemEntity.isLinkSync(f.path)) return null;
     final bytes = f.readAsBytesSync();
     // 0 字节说明上次写到一半被杀掉了：当没有，回默认图。
     return bytes.isEmpty ? null : bytes;
@@ -156,15 +154,33 @@ bool get avatarPickerSupported => ondraCapabilities.avatarPicker;
 
 /// 弹系统选图面板。原生侧负责裁切、缩放、落盘，返回是否真的换了图。
 /// [avatarPickerSupported] 为 false 时不会真正调用。
-Future<bool> pickAvatar() async {
+Future<bool> pickAvatar([String? directory]) async {
   if (!avatarPickerSupported) return false;
+  final file = File(avatarTargetPath(directory));
+  if (FileSystemEntity.isLinkSync(file.path)) return false;
   if (Platform.isWindows) {
     final source = await DesktopPicker.pickFile(prompt: _pickerPrompt);
     if (source == null || source.isEmpty) return false;
-    return convertWindowsAvatar(source);
+    if (FileSystemEntity.isLinkSync('${file.path}.tmp.png')) return false;
+    return convertWindowsAvatar(source, target: file.path);
   }
   try {
-    final changed = await _channel.invokeMethod<bool>('pick');
+    if (Platform.isMacOS) {
+      final bytes = await _channel.invokeMethod<Uint8List>('pickPng');
+      if (bytes == null || bytes.isEmpty) return false;
+      file.parent.createSync(recursive: true);
+      final tmp = File('${file.path}.$pid.tmp')..createSync(exclusive: true);
+      try {
+        tmp.writeAsBytesSync(bytes, flush: true);
+        tmp.renameSync(file.path);
+      } finally {
+        if (tmp.existsSync()) tmp.deleteSync();
+      }
+      return true;
+    }
+    final changed = await _channel.invokeMethod<bool>('pick', {
+      if (Platform.isAndroid) 'directory': ondraUserDataRoot,
+    });
     return changed ?? false;
   } catch (_) {
     // 通道建好但仍失败（面板被系统策略拒绝等）：同上，false 即取消/失败。
@@ -172,10 +188,10 @@ Future<bool> pickAvatar() async {
   }
 }
 
-void clearAvatar() {
+void clearAvatar([String? directory]) {
   try {
-    final f = _file;
-    if (f.existsSync()) f.deleteSync();
+    final f = File(avatarTargetPath(directory));
+    if (f.existsSync() && !FileSystemEntity.isLinkSync(f.path)) f.deleteSync();
   } catch (_) {
     // 删不掉（权限、占用）时下次启动还会读回来：用户会看到「恢复默认」没生效。
     // 不做重试，也不静默改写到别处——文件系统异常不该由界面来圆。

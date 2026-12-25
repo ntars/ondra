@@ -81,6 +81,9 @@ final Map<String, List<OndraSettingTarget>> ondraSettingTargets = {
   'dialog.citeMemory': [
     const OndraSettingTarget(section: 'memory-recall', key: 'enable'),
   ],
+  'memory.assistedRecall': [
+    const OndraSettingTarget(section: 'memory-recall', key: 'assisted-recall'),
+  ],
   // 「从记忆里推断偏好」比「记住」更窄：只关掉偏好的沉淀，事实照记。
   // 内核没有单独的偏好段，最接近的是梦境归纳（`memory-dream`）——
   // 它负责在夜巡时把零散对话收成卡片。关掉它，事实仍由 extract 落地，
@@ -244,13 +247,13 @@ const Set<String> _platformWiredKeys = {
   // 界面自身：更新通道会被「检查更新」直接读走（`UpdateChecker.check`
   // 的 channel 参数），选了就查哪条线，不需要经过内核。
   'about.channel',
+  'about.developerMode',
   // 界面自身：语言决定 `OndraI18n` 载入哪份语言包，字号改的是会话正文的
   // 排版系数（`_Bubble._scale`）。两者都不进 `settings.json`，但拨了就
   // 立刻看得见变化——不在这里算上，界面会在它们下面写「只影响界面」。
   'general.language',
   'general.fontSize',
   'general.fontFamily',
-  'dialog.busySend',
   'dialog.enterSend',
   'logs.usageDetail',
 };

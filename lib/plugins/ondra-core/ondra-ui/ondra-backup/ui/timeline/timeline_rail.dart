@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/motion.dart';
@@ -96,7 +97,7 @@ class TimelineRail extends StatelessWidget {
 
   Widget _buildHorizontal(List<_Item> items) {
     return SizedBox(
-      height: 44,
+      height: 48,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -120,9 +121,8 @@ class TimelineRail extends StatelessWidget {
                   : Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 3),
                       child: _HoverTick(
-                        // 横排的命中块：44 宽 × 44 高（触控标准），
-                        // 点与标签横着排。
-                        height: 44,
+                        // 横排随时间文本扩展，大字模式仍能点到整个刻度。
+                        height: 48,
                         label: item.label,
                         selected: item.snapshotIndex == selected,
                         onTap: () => onSelect(item.snapshotIndex!),
@@ -206,8 +206,9 @@ class _HoverTickState extends State<_HoverTick> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
           child: Container(
-            width: 44,
-            height: 44,
+            constraints: const BoxConstraints(minWidth: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            height: widget.height,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: active

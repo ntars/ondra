@@ -131,8 +131,15 @@ void main() {
         find.descendant(of: settings, matching: find.text(name));
     expect(inSettings('关系身份'), findsOneWidget);
     expect(inSettings('我的界面昵称'), findsOneWidget);
+    expect(inSettings('回车发送'), findsOneWidget);
+    expect(inSettings('关掉后用 ⌘/Ctrl Enter 发送，回车换行'), findsOneWidget);
+    expect(inSettings('繁忙时的发送行为'), findsNothing);
     expect(inSettings('相处进展'), findsNothing);
     expect(inSettings('日常互动'), findsNothing);
+    expect(inSettings('自主回忆'), findsOneWidget);
+    expect(inSettings('仅记忆'), findsOneWidget);
+    expect(inSettings('不补查'), findsOneWidget);
+    expect(inSettings('含原话'), findsNothing);
     await tester.tap(inSettings('我的界面昵称'));
     await tester.pumpAndSettle();
     expect(find.text('保存'), findsOneWidget);

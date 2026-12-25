@@ -221,3 +221,36 @@ test('共用自动补充设置跨角色生效，退出共用后恢复各自选�
     assert.equal(reopened.week(other).autoSupplement, true);
     assert.equal(open().week(other).supplementShared, false);
 });
+
+test('补登记只允许本角色近七天已执行的待确认事项，不按同名、错过或暂停的计划猜结果', async t => {
+    const { life, move, open } = fixture(t);
+    const other = 'other';
+    const rules = [rule('问水情', '08:00', '08:10', { needsResult: true }),
+        rule('问水情', '09:00', '09:10', { needsResult: true })];
+    for (const id of [personaId, other]) life.save(id, { revision: 0, enable: true, rules });
+    for (const time of ['08:00', '08:05', '08:10']) {
+        move(time);
+        for (const id of [personaId, other]) await life.tick(id);
+    }
+    const [first, missed] = life.view(personaId).items;
+    const foreign = life.view(other).items[0];
+    move('08:00', '2026-12-16');
+    const next = open();
+    await next.tick(personaId);
+    const report = ref => next.change(personaId, { resultFor: ref, text: '没有回音', success: false },
+        { id: 'report-' + ref, source: 'user' });
+    assert.throws(() => report(foreign.id), /未执行/u);
+    assert.throws(() => report(missed.id), /未执行/u);
+    assert.throws(() => report('问水情'), /未执行/u);
+    const view = report(first.id);
+    assert.equal(view.items[0].status, 'active');
+    assert.equal(view.previousResult.status, 'postponed');
+    assert.equal(next.view(other, wednesday).items[0].status, 'awaiting-result');
+    move('08:00', '2026-12-17');
+    assert.throws(() => next.change(other, { resultFor: foreign.id, text: '迟到的结果', success: true },
+        { id: 'late', source: 'user' }), /未执行/u);
+    assert.equal(next.week(other, wednesday).days[2].items[0].canReportResult, undefined);
+    next.setEnabled(personaId, { revision: view.revision, enabled: false });
+    assert.throws(() => report(view.items[0].id), /开启/u);
+    assert.equal(next.context(personaId), '');
+});

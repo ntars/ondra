@@ -1,12 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/ondra_app.dart';
-import 'package:ondra/app/version.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/role_picker.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/module.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/registry.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ui/side_rail.dart';
 
 import 'support/form_factor.dart';
+import 'support/shell_prefs.dart';
 
 void main() {
   test('装配表完整：10 个模块，三组都非空，id 唯一', () {
@@ -57,6 +59,11 @@ void main() {
   });
 
   testWidgets('主窗能起：启动屏 → 三栏外壳', (tester) async {
+    useReturningUserPrefs();
+    // 使用与产品名不同的会话身份，避免未加载人设时两条断言命中同一标题。
+    const roleName = '测试角色甲';
+    personaClient.bindChat(roleName, identifyUnlisted: true);
+    addTearDown(() => personaClient.bindChat(null));
     tester.view.physicalSize = const Size(960, 660);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -69,10 +76,13 @@ void main() {
     expect(find.text('记忆星图'), findsWidgets);
     expect(find.text('日志'), findsOneWidget);
     expect(find.text('空谷生命'), findsOneWidget);
-    // 身份行显示的是人设包名，不是账号
-    expect(find.text(ondraPersonaName), findsWidgets);
-    // 右栏是聊天窗口：标题固定是产品名，不随页面变成「状态助手」
-    expect(find.text(ondraProductName), findsWidgets);
+    // 多角色版的侧栏与聊天标题都应显示当前会话的角色。
+    for (final area in [OndraSideRail, ChatRoleTitle]) {
+      expect(
+        find.descendant(of: find.byType(area), matching: find.text(roleName)),
+        findsOneWidget,
+      );
+    }
     // 表头只有一行名字，不常驻免责声明。
     expect(find.text('内容由 AI 生成，仅供参考'), findsNothing);
   }, variant: desktopFormFactor);

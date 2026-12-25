@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -34,15 +35,19 @@ import java.util.Locale
  * - ondra/native        内核运行时位置（libnode.so 的 nativeLibraryDir）
  * - ondra/avatar        换头像：系统选图 → 居中裁方 → 缩 512 → PNG 落盘
  * - ondra/notify        系统通知（API 33+ 需要 POST_NOTIFICATIONS 运行时授权）
- * - ondra/platform      阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）
+ * - ondra/platform      应用信息、阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）
  *
  * 通道名与 Dart 侧 *_io.dart 的常量一一对应，改一边必须改另一边。
  */
 class MainActivity : FlutterActivity() {
+    private val documents by lazy { OndraDocuments(this) }
     private var notificationPermissionCallback: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ondra/documents")
+            .setMethodCallHandler(documents)
+        documents.pruneExpired()
 
         // ── 内嵌浏览器（安卓系统 WebView，与 macOS WKWebView 同协议）────
         flutterEngine.platformViewsController.registry
@@ -84,10 +89,13 @@ class MainActivity : FlutterActivity() {
         // Flutter 的 rootBundle 只映射 flutter_assets/，安卓内核闭包则是
         // 按原生 asset 打进 APK 根的 assets/ondra-dsh.zip。不在 pubspec
         // 声明它，避免桌面/Web 构建多打一份 15MB；用 AssetManager 读取。
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            "ondra/assets",
-        ).setMethodCallHandler { call, result ->
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        // 状态面板沿用原有视图与 SELECT，在独立的串行队列上读取。
+        MethodChannel(messenger, "ondra/readings", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).setMethodCallHandler(OndraReadings(applicationInfo.dataDir))
+
+        MethodChannel(messenger, "ondra/assets", io.flutter.plugin.common.StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue()).setMethodCallHandler { call, result ->
             if (call.method != "read") {
                 result.notImplemented()
                 return@setMethodCallHandler
@@ -123,7 +131,7 @@ class MainActivity : FlutterActivity() {
             "ondra/avatar",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "pick" -> pickAvatarImage(result)
+                "pick" -> pickAvatarImage(call.argument<String>("directory"), result)
                 else -> result.notImplemented()
             }
         }
@@ -169,6 +177,20 @@ class MainActivity : FlutterActivity() {
             "ondra/platform",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "openAppSettings" -> {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", packageName, null),
+                    )
+                    try {
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: ActivityNotFoundException) {
+                        result.success(false)
+                    } catch (_: SecurityException) {
+                        result.success(false)
+                    }
+                }
                 // FLAG_KEEP_SCREEN_ON 只在窗口可见时生效，不需要权限，
                 // 也从不失效——离开前台系统自动恢复正常睡眠策略。
                 "beginPreventSleep" -> {
@@ -325,7 +347,13 @@ class MainActivity : FlutterActivity() {
 
     // ── 头像：选图 → 裁方 → 缩 512 → PNG ────────────────────────────────
 
-    private fun pickAvatarImage(result: MethodChannel.Result) {
+    private fun pickAvatarImage(directory: String?, result: MethodChannel.Result) {
+        val root = directory?.let { File(it).canonicalFile } ?: File(filesDir, ".ondra")
+        if (root.name != ".ondra" || !root.startsWith(dataDir.canonicalFile)) {
+            result.error("avatar", "无法确定头像目录", null)
+            return
+        }
+        pendingAvatarDirectory = root
         // 保存回调，onActivityResult 里把结果送回 Dart。
         pendingAvatarResult = result
         val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -339,13 +367,20 @@ class MainActivity : FlutterActivity() {
     }
 
     private var pendingAvatarResult: MethodChannel.Result? = null
+    private var pendingAvatarDirectory: File? = null
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OndraDocuments.REQUEST) {
+            documents.finish(resultCode, data)
+            return
+        }
         if (requestCode != REQUEST_PICK_AVATAR) return
         val result = pendingAvatarResult
+        val directory = pendingAvatarDirectory
+        pendingAvatarDirectory = null
         pendingAvatarResult = null
-        if (result == null) return
+        if (result == null || directory == null) return
         if (resultCode != RESULT_OK || data?.data == null) {
             result.success(false) // 用户取消：不是失败，UI 不提示
             return
@@ -370,9 +405,8 @@ class MainActivity : FlutterActivity() {
             } else {
                 square
             }
-            // 与 Dart 侧 readAvatarBytes 的路径严格一致：ondraUserHome
-            // 在安卓 = 应用私有 files 目录，即 filesDir/.ondra/avatar.png。
-            val out = File(File(filesDir, ".ondra"), "avatar.png")
+            // path_provider 的 documents 目录不一定是 filesDir。
+            val out = File(directory, "avatar.png")
             out.parentFile?.mkdirs()
             FileOutputStream(out).use { s -> scaled.compress(Bitmap.CompressFormat.PNG, 100, s) }
             result.success(true)
@@ -410,12 +444,20 @@ class MainActivity : FlutterActivity() {
                 NotificationChannel(CHANNEL_ID, "任务提醒", NotificationManager.IMPORTANCE_DEFAULT),
             )
         }
-        // API 33+ 需要 POST_NOTIFICATIONS 运行时授权：没授权就先请求并
-        // 挂起 result，授权回调里再真正发送。
+        // 回复通知不能反复打断聊天。已拒绝时交给系统设置管理，后续授权
+        // 后会直接走下面的发送分支。并发回复也不能覆盖待处理的回调。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
         ) {
+            if (notificationPermissionCallback != null ||
+                ActivityCompat.shouldShowRequestPermissionRationale(
+                    this, Manifest.permission.POST_NOTIFICATIONS,
+                )
+            ) {
+                result.error("notify", "通知权限未授予，通知不会显示", null)
+                return
+            }
             notificationPermissionCallback = result
             ActivityCompat.requestPermissions(
                 this,

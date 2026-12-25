@@ -78,9 +78,10 @@ const log = { info() {}, warn() {}, debug() {}, error() {} };
 // ── §3 正常轮次不受影响 ────────────────────────────────────────────────
 {
   const seen = [];
+  const pledge = '我答应你明晚发练习录音';
   const prospective = {
     available: true,
-    detect: () => [{ kind: 'promise', text: '明晚提醒我练习', dueAt: DUE }],
+    detect: () => [{ kind: 'promise', explicit: true, text: pledge, dueAt: DUE }],
     remember(text, options) {
       seen.push(options);
       return { id: 'p-1' };
@@ -89,7 +90,7 @@ const log = { info() {}, warn() {}, debug() {}, error() {} };
       return {};
     },
   };
-  const out = catchPromises(prospective, [{ role: 'user', text: '明晚提醒我练习' }], log, AT);
+  const out = catchPromises(prospective, [{ role: 'user', text: pledge }], log, AT);
   check('正常轮不传 rehearsal', seen.length === 1 && seen[0]?.rehearsal === undefined, JSON.stringify(seen));
   check('正常轮照旧记成承诺', out.promises === 1 && out.drafts === 0, JSON.stringify(out));
 }

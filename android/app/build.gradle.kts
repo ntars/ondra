@@ -17,8 +17,19 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "cn.ntars.ai"
+        // A locally signed build must coexist with the official release.
+        val preview = providers.gradleProperty("ondraPreview").orNull == "true"
+        if (preview) applicationIdSuffix = ".mobilepreview"
+        manifestPlaceholders["ondraLabel"] = if (preview) "空谷 · 体验版" else "空谷 Ondra"
+        // A transitive JNI dependency also supplies x86_64 and ARMv7. Do not
+        // advertise either ABI in the dedicated ARM64 installation package.
+        if (providers.gradleProperty("target-platform").orNull == "android-arm64") {
+            ndk {
+                abiFilters.clear()
+                abiFilters.add("arm64-v8a")
+            }
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

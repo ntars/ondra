@@ -28,11 +28,13 @@ class PersonaStore {
   String get kernelRoot => '$home/user/$userSubdir';
 
   static const maxArchiveBytes = 32 * 1024 * 1024;
+  static int? get roleLimit =>
+      Platform.isWindows || Platform.isLinux || Platform.isMacOS ? 10 : null;
   static const maxEntryBytes = 4 * 1024 * 1024;
   static const maxEntries = 2048;
   static Future<void> _pending = Future<void>.value();
 
-  // 包写操作跨实例串行，避免两个窗口的同名导入互相回滚。
+  // 同一进程内的包操作依次执行，不让目录和内核 ZIP 交错发布。
   Future<T> _serial<T>(Future<T> Function() action) async {
     final previous = _pending;
     final done = Completer<void>();
@@ -64,6 +66,27 @@ class PersonaStore {
     }
   }
 
+  // 不同桌面进程无法共用 _pending。核对身份和剩余名额、发布、回滚
+  // 都持有同一把文件锁。崩溃后系统释放锁，无须删除锁文件再抢占。
+  RandomAccessFile? _beginWrite() {
+    _roots(create: true);
+    if (roleLimit == null) return null;
+    final path = '$home/.persona-write.lock';
+    final type = _type(path);
+    if (type != FileSystemEntityType.file &&
+        type != FileSystemEntityType.notFound) {
+      throw const FormatException('人设包写入锁不是普通文件。');
+    }
+    final file = File(path).openSync(mode: FileMode.append);
+    try {
+      file.lockSync(FileLock.exclusive);
+      return file;
+    } on FileSystemException {
+      file.closeSync();
+      throw const FormatException('另一处正在更新人设包，请稍后重试。');
+    }
+  }
+
   OndraPersona? readInstalled(String slug) {
     if (!isSafePersonaSlug(slug)) return null;
     try {
@@ -77,11 +100,13 @@ class PersonaStore {
   Future<PersonaInstall> install({
     required String archivePath,
     required Set<String> builtInSlugs,
+    PublishPersona? publishPersona,
   }) => _serial(() async {
     final work = <Directory>[];
+    RandomAccessFile? lock;
     var retainRecovery = false;
     try {
-      _roots(create: true);
+      lock = _beginWrite();
       final local = await Directory(root).createTemp('.persona-');
       work.add(local);
       final incoming = '${local.path}/incoming';
@@ -129,25 +154,31 @@ class PersonaStore {
       work.add(kernel);
       final zip = '${kernel.path}/incoming.skill.zip';
       await _zip('pack', packDir, zip, id: persona.id);
-      await _commit([
-        _Swap('$root/$slug', packDir, '${local.path}/previous', true),
-        _Swap(
-          '$kernelRoot/$slug.skill.zip',
-          zip,
-          '${kernel.path}/previous',
-          false,
-        ),
-      ]);
+      await _commit(
+        [
+          _Swap('$root/$slug', packDir, '${local.path}/previous', true),
+          _Swap(
+            '$kernelRoot/$slug.skill.zip',
+            zip,
+            '${kernel.path}/previous',
+            false,
+          ),
+        ],
+        guarded: publishPersona == null
+            ? null
+            : (publish) => publishPersona(persona.id, publish),
+      );
       return PersonaInstall(
         ok: true,
         slug: slug,
         id: persona.id,
-        message: '已装好「${persona.name}」，内核包已同步；选择后需重启内核。',
+        message: '已装好「${persona.name}」，内核包已同步。',
       );
     } catch (e) {
       retainRecovery = e is _RecoveryNeeded;
       return PersonaInstall(ok: false, message: '导入失败：$e');
     } finally {
+      lock?.closeSync();
       if (!retainRecovery) await _cleanup(work);
     }
   });
@@ -156,10 +187,11 @@ class PersonaStore {
   /// 不迁移、不删除旧目录，也不更改 profile 的路径/安全设置。
   Future<PersonaInstall> ensureKernelPack(String slug) => _serial(() async {
     final work = <Directory>[];
+    RandomAccessFile? lock;
     var retainRecovery = false;
     try {
       _requireSlug(slug);
-      _roots(create: true);
+      lock = _beginWrite();
       final p = _readDirectory('$root/$slug', slug);
       await _checkIdentity(p, const {});
       final stage = await Directory(kernelRoot).createTemp('.persona-');
@@ -179,6 +211,7 @@ class PersonaStore {
       retainRecovery = e is _RecoveryNeeded;
       return PersonaInstall(ok: false, message: '同步失败：$e');
     } finally {
+      lock?.closeSync();
       if (!retainRecovery) await _cleanup(work);
     }
   });
@@ -210,11 +243,12 @@ class PersonaStore {
   Future<PersonaInstall> remove(String slug, {required bool builtIn}) =>
       _serial(() async {
         final work = <Directory>[];
+        RandomAccessFile? lock;
         var retainRecovery = false;
         try {
           _requireSlug(slug);
           if (builtIn) throw const FormatException('内置包不能删除。');
-          _roots(create: true);
+          lock = _beginWrite();
           if (_type('$root/$slug') != FileSystemEntityType.directory) {
             throw const FormatException('这个包不在用户目录里，或是符号链接。');
           }
@@ -234,12 +268,13 @@ class PersonaStore {
           return PersonaInstall(
             ok: true,
             slug: slug,
-            message: '已删除「$slug」，重启内核后生效。',
+            message: '已删除人设包「$slug」，聊天记录和记忆已保留。',
           );
         } catch (e) {
           retainRecovery = e is _RecoveryNeeded;
           return PersonaInstall(ok: false, message: '删除失败：$e');
         } finally {
+          lock?.closeSync();
           if (!retainRecovery) await _cleanup(work);
         }
       });
@@ -251,9 +286,14 @@ class PersonaStore {
       throw const FormatException('内置包不能被覆盖。');
     }
     for (final slug in installedSlugs()) {
-      if (slug == p.slug) continue;
-      if (readInstalled(slug)?.id == p.id ||
-          slug.toLowerCase() == p.slug.toLowerCase()) {
+      final installedId = readInstalled(slug)?.id;
+      if (slug == p.slug) {
+        if (installedId != p.id) {
+          throw FormatException('目录「$slug」属于其他角色，请为新角色使用不同的目录名。');
+        }
+        continue;
+      }
+      if (installedId == p.id || slug.toLowerCase() == p.slug.toLowerCase()) {
         throw FormatException('目录「$slug」已使用内核 ID「${p.id}」。');
       }
     }
@@ -261,16 +301,19 @@ class PersonaStore {
     // loader 排序互相遮蔽，不能声称新导入的那个一定会被选中。
     for (final entry in Directory(kernelRoot).listSync(followLinks: false)) {
       final name = _basename(entry.path);
-      if (!name.toLowerCase().endsWith('.skill.zip') ||
-          name == '${p.slug}.skill.zip' ||
-          entry is Directory) {
+      if (!name.toLowerCase().endsWith('.skill.zip') || entry is Directory) {
         continue;
       }
       if (entry is! File) throw FormatException('已有内核包不是普通文件：$name');
       final meta = jsonDecode(
         await _zip('inspect', entry.path, ''),
       ) as Map<String, dynamic>;
-      if (resolvePersonaId(meta, _archiveStem(name)) == p.id) {
+      final id = resolvePersonaId(meta, _archiveStem(name));
+      if (name.toLowerCase() == '${p.slug}.skill.zip'.toLowerCase()) {
+        if (id != p.id || name != '${p.slug}.skill.zip') {
+          throw FormatException('内核包「$name」与新包的身份或文件名不一致，已保留原包。');
+        }
+      } else if (id == p.id) {
         throw FormatException('内核包「$name」已使用 ID「${p.id}」，请先处理重名包。');
       }
     }
@@ -486,7 +529,10 @@ class PersonaStore {
     throw const FormatException('根目录或唯一一层子目录中应包含 SKILL.md。');
   }
 
-  Future<void> _commit(List<_Swap> swaps) async {
+  Future<void> _commit(
+    List<_Swap> swaps, {
+    Future<void> Function(Future<void> Function() publish)? guarded,
+  }) async {
     // 预先检查所有目标，拒绝把目录、链接当成旧 ZIP 覆盖。
     for (final s in swaps) {
       final type = _type(s.target);
@@ -498,7 +544,7 @@ class PersonaStore {
         throw FormatException('目标类型不安全：${s.target}');
       }
     }
-    try {
+    Future<void> publish() async {
       for (var i = 0; i < swaps.length; i++) {
         final s = swaps[i];
         if (_type(s.target) != FileSystemEntityType.notFound) {
@@ -511,6 +557,14 @@ class PersonaStore {
           s.published = true;
         }
         await transactionHook?.call('published-$i');
+      }
+    }
+
+    try {
+      if (guarded == null) {
+        await publish();
+      } else {
+        await guarded(publish);
       }
     } catch (error) {
       final recoveryErrors = <String>[];

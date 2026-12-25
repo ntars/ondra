@@ -3,6 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pipeline, candidate } from './support/memory_pipeline.mjs'
+import { createExternalBranch } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-magpie/lib/external.js'
 
 for (const direct of [true, false]) {
   test((direct ? '直接写入' : '经过判重') + '按原角色、会话和逐条原文归档，切换角色不会接走在途结果', async t => {
@@ -105,6 +106,34 @@ test('围栏内的半截 JSON 不作为行式数据结算，原有完整的行�
   }
 })
 
+test('正常结束但谈心尾部缺括号，仅取独立完整且有原话的事实，不结算谈心或吞掉未核实的承诺', async t => {
+  const text = '我去青禾面试了，有点紧张'
+  const facts = [candidate('用户面试了', '我去青禾面试了'),candidate('用户已被录用','已经录用了')]
+  const heartTalks = [[{messageIndex:0,quote:'我去青禾面试了'},{messageIndex:0,quote:'有点紧张'}]]
+  const missing = body => JSON.stringify(body).slice(0,-2)+'}'
+  const body = missing({facts,heartTalks})
+  const outputs = [
+    {text:body,finishKind:'stop'},
+    {text:body,finishKind:'length'},
+    {text:body.slice(0,-1),finishKind:'stop'},
+    {text:missing({heartTalks,facts}),finishKind:'stop'},
+    {text:missing({facts,promises:[{action:'kept'}],heartTalks}),finishKind:'stop'},
+    {text:JSON.stringify({facts,heartTalks}),finishKind:'stop'},
+  ]
+  const h = pipeline(t,{complete:(_,n)=>outputs[n-1]})
+  const read = () => h.extract.propose({turnId:'one',messages:[{role:'user',text}],includeHeartTalks:true})
+  const safe = await read()
+  assert.deepEqual(safe.facts.map(f=>f.text),['用户面试了'])
+  assert.deepEqual(safe.heartTalks,[])
+  assert.equal(safe.rejections[0].code,'quote-not-verbatim')
+  for (const reason of ['truncated','invalid-output','invalid-output','invalid-output']) {
+    const failed = await read()
+    assert.equal(failed.reason, reason)
+    assert.equal(failed.facts.length,0)
+  }
+  assert.deepEqual((await read()).heartTalks,[{first:0,last:0}])
+})
+
 test('过长的批次在原预算内保住短句和长句首尾，不能引用未展示的长句中段', async t => {
   const start = '我在宁波参加毕业展'
   const hidden = '不该凭空引用的中段原话'
@@ -157,6 +186,40 @@ test('确认耗尽输出时整批保留，重启后分两段按原触发处理�
   const saved=h.core.listFacts()
   assert.deepEqual(saved.map(f=>f.text).sort(),[...turns].sort())
   for (const row of saved) assert.equal(h.core.getRaw(row.sourceRawId).text,row.text)
+})
+
+test('外部网关和流式响应均能识别推理耗尽与半份结果，重启后按原触发分段，不提高限额',async t=>{
+  for(const stream of [false,true]){
+    const calls=[]
+    const lines=['我去面试了','人事发了录用通知','我交回了材料','今天正式入职']
+    const adapter=createExternalBranch({settings:{externalBaseUrl:'https://fixture.invalid'},fetchImpl:async()=>{
+      const step=calls.length
+      const content=step===1 ? (stream?JSON.stringify({facts:[candidate('半份不能写入',lines[0])]}):'')
+        : JSON.stringify({facts:lines.slice(2*step-4,2*step-2).map((text,i)=>candidate(text,text,i))})
+      const finish_reason=step===1?'length':'stop'
+      const message={content,reasoning_content:'推理内容不得入库'}
+      if(!stream) return Response.json({choices:[{message,finish_reason}]})
+      const chunks=[{choices:[{delta:message}]},{choices:[{delta:{},finish_reason}]},{choices:[],usage:{}}]
+      return new Response(chunks.map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')+'data: [DONE]\n\n',
+        {headers:{'content-type':'text/event-stream; charset=utf-8'}})
+    }})
+    const h=pipeline(t,{batchSize:4,extractOptions:{maxTokens:960},complete:async q=>{
+      calls.push(q)
+      const result=await adapter.complete(q)
+      return {...result,finishKind:result.finishKind ?? 'stop'}
+    }})
+    for (const text of lines) await h.say(text)
+    assert.equal(h.extract.stats().lastError,'truncated')
+    assert.equal(calls.length,1)
+    assert.equal(h.core.countFacts(),0)
+    h.boot()
+    assert.equal((await h.say('新消息')).turns,2)
+    h.boot()
+    assert.equal((await h.say('继续')).turns,2)
+    assert.deepEqual(calls.map(q=>q.maxTokens),[960,960,960])
+    assert.deepEqual(calls.map(q=>q.system.includes('分段重试')),[false,true,true])
+    assert.deepEqual(h.core.listFacts().map(row=>row.text).sort(),[...lines].sort())
+  }
 })
 
 test('持续失败也不会每轮付费重试，连续故障后先处理完整的新一批', async t => {

@@ -56,19 +56,21 @@ jobs:
       - run: flutter pub get
       - name: Check schedule rules
         run: node --test test/daily_life_test.mjs
-      - name: Install and assemble the macOS kernel
-        if: runner.os == 'macOS'
-        run: |
-          npm install -g "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
-          node tool/assemble_runtime.mjs
       - name: Use the official v1.0.3 Windows kernel and candidate profile
+        id: windows_bundle
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           $bundle = Join-Path $env:RUNNER_TEMP 'ondra-v1.0.3.zip'
           $expanded = Join-Path $env:RUNNER_TEMP 'ondra-v1.0.3'
-          curl.exe --fail --location --retry 3 --output $bundle 'https://github.com/ntars/ondra/releases/download/1.0.3/Ondra-1.0.3-windows-x64.zip'
+          $status = curl.exe --silent --show-error --location --retry 3 --write-out '%{http_code}' --output $bundle 'https://github.com/ntars/ondra/releases/download/1.0.3/Ondra-1.0.3-windows-x64.zip'
           if ($LASTEXITCODE -ne 0) { throw 'Downloading the official Windows runtime failed' }
+          if ($status -eq '404') {
+            Write-Host '::warning::Windows v1.0.3 is unavailable. Testing the pinned release kernel instead. Legacy bundle compatibility is unverified.'
+            'unavailable=true' >> $env:GITHUB_OUTPUT
+            return
+          }
+          if ($status -ne '200') { throw "Unexpected Windows runtime response: HTTP $status" }
           $expected = '5a436f4d301576cc35e9866d0d4abfc44191fc8e47bc5801947a752a6ef8f00a'
           if ((Get-FileHash -LiteralPath $bundle -Algorithm SHA256).Hash -ne $expected) {
             throw 'Official Windows bundle checksum mismatch'
@@ -81,10 +83,19 @@ jobs:
           if (!(Test-Path -LiteralPath (Join-Path $env:ONDRA_TEST_RUNTIME 'dsh/lib/bin.js'))) {
             throw 'Official Windows bundle is missing its kernel entry point'
           }
+      - name: Assemble the pinned release kernel
+        if: runner.os == 'macOS' || steps.windows_bundle.outputs.unavailable == 'true'
+        shell: bash
+        run: |
+          npm install -g "@deepseek-ai/dsh@${{ env.DSH_VERSION }}"
+          node tool/assemble_runtime.mjs
       - name: Test configuration and Daily Life through the bundled kernel
         run: flutter test --no-pub test/plugin_config_test.dart test/profile_plugins_test.dart test/daily_life_pane_test.dart test/desktop_daily_life_runtime_test.dart
       - name: Verify autonomous opening, delivery, and reply interruption
         run: flutter test --no-pub test/desktop_proactive_runtime_test.dart
+      - name: Check delivered bubbles against the next prompt and reopened history
+        if: runner.os == 'macOS' || steps.windows_bundle.outputs.unavailable == 'true'
+        run: flutter test --no-pub test/chat_delivery_runtime_test.dart
       - name: Check upgrade of an existing profile
         run: flutter test --no-pub test/bundled_runtime_test.dart --plain-name '升级补进每日生活装配条目'
       - name: Build Windows runner

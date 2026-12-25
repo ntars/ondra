@@ -1,7 +1,7 @@
 # 全项目深层分析与分层解耦报告（2026-12-25 · 第二轮契约化）
 
 > 本轮目标：**只动结构、不动行为**。全部 UI、文案、协议、时序、数据格式与迁移前逐字一致；
-> 所有验证以 `flutter analyze` 0 issue、`flutter test` 924 通过 / 20 跳过、149 道门禁全绿为准。
+> 所有验证以 `flutter analyze` 0 issue、`flutter test` 1012 通过 / 47 跳过、150 道门禁全绿为准。
 
 ## 1. 结论摘要
 
@@ -111,7 +111,7 @@
 - **公开 API 兼容**：`app/i18n.dart`、`profile_plugins_io.dart`、`profile_plugins.dart` 保留重导出。
 - **验证结果**：
   - `flutter analyze` → `No issues found!`
-  - `flutter test` → **924 通过 / 20 跳过 / 0 失败**
+  - `flutter test` → **1012 通过 / 47 跳过 / 0 失败**
   - 150 道门禁（含分层门禁、契约层策略、来源措辞门禁与负向探针）→ **0 失败**
   - `git diff --check` → 通过
 

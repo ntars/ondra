@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../ondra-settings/ui/settings_client.dart';
+import '../../ondra-developer/ui/inspection_views.dart';
 import 'log_source.dart';
 import 'log_types.dart';
 import '../../../../../design/motion.dart';
@@ -50,6 +52,11 @@ class _LogPageState extends State<LogPage> {
   String? _error;
   int _generation = 0;
   late String _density;
+  bool _advanced = false;
+  late bool _canInspect;
+
+  bool get _showAdvanced =>
+      widget.kind == LogKind.dialog && _settings.developerMode;
 
   SettingsClient get _settings => widget.settings ?? settingsClient;
 
@@ -57,6 +64,7 @@ class _LogPageState extends State<LogPage> {
   void initState() {
     super.initState();
     _density = _settings.choice('logs.usageDetail');
+    _canInspect = _showAdvanced;
     _settings.addListener(_settingsChanged);
     _load();
   }
@@ -69,6 +77,8 @@ class _LogPageState extends State<LogPage> {
       oldSettings.removeListener(_settingsChanged);
       _settings.addListener(_settingsChanged);
     }
+    _canInspect = _showAdvanced;
+    if (!_canInspect) _advanced = false;
     final density = _settings.choice('logs.usageDetail');
     if (oldWidget.kind != widget.kind ||
         oldWidget.loader != widget.loader ||
@@ -81,6 +91,12 @@ class _LogPageState extends State<LogPage> {
   }
 
   void _settingsChanged() {
+    if (_canInspect != _showAdvanced) {
+      setState(() {
+        _canInspect = _showAdvanced;
+        _advanced = false;
+      });
+    }
     final density = _settings.choice('logs.usageDetail');
     if (density == _density) return;
     _density = density;
@@ -133,7 +149,9 @@ class _LogPageState extends State<LogPage> {
     return OndraPage(
       title: widget.kind.title,
       subtitle: widget.kind.subtitle,
-      actions: [TextButton(onPressed: _load, child: const Text('刷新'))],
+      actions: [
+        if (!_advanced) TextButton(onPressed: _load, child: const Text('刷新')),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -143,48 +161,64 @@ class _LogPageState extends State<LogPage> {
             children: [
               OndraTag(
                 label: '全部',
-                selected: _level == null,
-                onTap: () => setState(() => _level = null),
+                selected: !_advanced && _level == null,
+                onTap: () => setState(() {
+                  _advanced = false;
+                  _level = null;
+                }),
               ),
               for (final level in LogLevel.values)
                 OndraTag(
                   label: level.label,
-                  selected: _level == level,
-                  onTap: () => setState(() => _level = level),
+                  selected: !_advanced && _level == level,
+                  onTap: () => setState(() {
+                    _advanced = false;
+                    _level = level;
+                  }),
+                ),
+              if (_canInspect)
+                OndraTag(
+                  label: '高级日志',
+                  selected: _advanced,
+                  onTap: () => setState(() => _advanced = !_advanced),
                 ),
             ],
           ),
           const SizedBox(height: 14),
-          if (_loading && _loaded)
-            Text('正在刷新…', style: ondraText(12, color: s.ink40)),
-          if (_error != null)
-            Text(_error!, style: ondraText(12, color: OndraColor.danger)),
-          if (entries.isEmpty && _error == null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(
-                children: [
-                  Text(
-                    _loaded ? '没有匹配的日志' : '正在读取…',
-                    style: ondraText(13, color: s.ink40),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    widget.kind.emptyHint,
-                    style: ondraText(11, color: s.ink25),
-                  ),
-                ],
-              ),
-            )
-          else
-            for (var i = 0; i < entries.length; i++) ...[
-              if (i > 0) OndraHairline(color: s.lineFaint),
-              _LogRow(entry: entries[i]),
-            ],
-          const SizedBox(height: 18),
-          // 性能与用量放日志页底部：它决定的是「日志里显示多少」，属于这一页
-          // 的显示密度，不是全局偏好——按官方应用的口径，默认「详细」。
-          _UsageBar(settings: _settings),
+          if (_advanced)
+            const AdvancedEvents()
+          else ...[
+            if (_loading && _loaded)
+              Text('正在刷新…', style: ondraText(12, color: s.ink40)),
+            if (_error != null)
+              Text(_error!, style: ondraText(12, color: OndraColor.danger)),
+            if (entries.isEmpty && _error == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Column(
+                  children: [
+                    Text(
+                      _loaded ? '没有匹配的日志' : '正在读取…',
+                      style: ondraText(13, color: s.ink40),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      widget.kind.emptyHint,
+                      style: ondraText(11, color: s.ink25),
+                    ),
+                  ],
+                ),
+              )
+            else
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0) OndraHairline(color: s.lineFaint),
+                _LogRow(entry: entries[i]),
+              ],
+            const SizedBox(height: 18),
+            // 性能与用量放日志页底部：它决定的是「日志里显示多少」，属于这一页
+            // 的显示密度，不是全局偏好——按官方应用的口径，默认「详细」。
+            _UsageBar(settings: _settings),
+          ],
         ],
       ),
     );

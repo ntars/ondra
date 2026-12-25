@@ -11,11 +11,11 @@
 这份价值对留守儿童、空巢老人等孤独人群尤为直接：一个随相处越来越懂自己的陪伴者，数据却始终留在家里。这正是空谷对孤独经济、陪伴经济与银发经济给出的答案。
 
 ![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
-[![Version](https://img.shields.io/badge/version-1.0.6-8957e5.svg?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-924%20pass%20%2F%2020%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1012%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -31,7 +31,7 @@
 
 | 项 | 内容 |
 |---|---|
-| 版本 | 1.0.6（tag `1.0.6`） |
+| 版本 | 1.1.0（tag `1.1.0`） |
 | 状态 | 已发布正式版；安装说明以本文「直接下载」与 Release 页面为准 |
 | 平台 | macOS（`.dmg` / `.zip`）· Windows（安装包 / `.zip`，自带运行时）· Android（`.apk`）· dsh 插件（`dsh-ondra`）· 浏览器扩展（`Ondra-web`）· Web（可构建，受浏览器子进程限制） |
 | 仓库 | <https://github.com/ntars/ondra> |
@@ -115,7 +115,7 @@
 
 - 需要多用户账号与云端同步：本项目数据全在本机，也没有账号体系；
 - 需要开箱即用的公网服务：没有后端；
-- 需要移动端完整体验：三栏在窄屏退化为抽屉，属非目标形态。
+- 需要同时在手机后台运行多个角色。Android 同时只连接选中的角色。
 
 ### 2.6 优势与局限
 
@@ -131,7 +131,7 @@
 |---|---|---|
 | macOS 关闭沙箱 | 无法上架 Mac App Store | 直接分发 `.dmg`，README 与构建脚本均写明 |
 | Web 端无子进程 | 中栏聊天无法连本机内核，如实报错 | 用桌面端体验完整功能 |
-| 窄屏形态非目标 | iOS / Android 三栏退化为抽屉 | 作为预览端，不作主力 |
+| 安卓本机内核 | 目前只随包提供 ARM64 的 Node 和原生模块 | ARM64 设备优先选择单架构安装包 |
 
 ---
 
@@ -151,8 +151,13 @@
 | 网页浏览 | 白名单内打开请求 | 系统 WKWebView 平台视图，左栏无入口 |
 | 设置真写内核 | 拨任一设置开关 | 变化项写进 `~/.ondra/dsh/settings.json`（`{user:{段:{kebab 字段}}}`），启动时全量对齐一次 |
 | 系统侧开关 | 开机自启 / 阻止睡眠 / 通知 | 分别动 launchd 登录项、`caffeinate` 进程、`osascript display notification` |
-| 繁忙时发送 | 生成中再发一句 | 「排队」攒到本轮结束依次发（带「N 句排队中」提示），「插话」停掉当前轮立刻发 |
-| 回车发送 | 输入框回车 | 开：回车即发、⇧⌥ 换行；关：回车换行、⌘ 回车发送 |
+| [桌面角色切换](docs/desktop-personas.md) | 点聊天栏顶部的角色名 | 正在生成的回复会回到原会话。每个角色分别保留草稿、未读数和后台活动设置，最多启用 10 个角色 |
+| Android 续聊 | 在聊天页切换角色 | 手机只连接最后选定的角色，切回时恢复该角色的会话 |
+| [开发者模式](docs/developer-mode.md) | 在「关于空谷」中开启 | 在聊天和插件页面查看本轮诊断，默认关闭 |
+| 连续发送 | 在「聊天节奏」选择立即、稍等 2 秒（默认）或耐心等 5 秒 | 消息逐条显示，继续输入可延长等待。只会一起提交已发送的消息，不会提交草稿 |
+| 回复中继续聊天 | 直接发消息 | 角色说完后一起回复补充内容。手动停止会保留已显示的消息，期间的补充会等下次发送时一起处理 |
+| 回复分条 | 在「聊天节奏」选择整条或最多 2 至 4 条 | 默认最多 3 条。超过上限的内容并入最后一条，可另选消息间隔和夜间显示速度 |
+| 回车发送 | 输入框回车 | 开启时按回车发送，关闭时按回车换行。两种模式均可用 Ctrl 或 ⌘ 加回车发送 |
 
 ---
 
@@ -163,7 +168,7 @@
 | 插件 | 功能 | 状态 |
 |---|---|---|
 | ondra-ui | 三栏外壳、注册表、引导挂载点 | ✓ |
-| ondra-onboarding | 首次启动五步配置（称呼/人设/通道/API/权限，进度可续接，prefs 判据） | ✓ |
+| ondra-onboarding | 桌面首次启动分五步配置（称呼、人设、通道、API、权限），可从上次进度继续。手机欢迎页可直达模型设置 | ✓ |
 | ondra-status | 状态面板：真读 ondra.db / 日志 / 端口探活 | ✓ |
 | ondra-memory | 记忆星图：真读 memory_fact / memory_link | ✓ |
 | ondra-history | 历史对话 + 会话行点开只读详情 | ✓ |
@@ -243,7 +248,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经 `/usr/bin/sqlite3 -json` 读取） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 924 通过 / 20 跳过 |
+| 测试 | `flutter test` | 1012 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -255,9 +260,9 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 
 | 项 | 要求 | 用途 |
 |---|---|---|
-| Flutter | 3.32+（Dart 3.14+） | 构建桌面与 Web |
+| Flutter | stable（Dart 3.14+） | 构建桌面、Android 与 Web |
 | Xcode | 完整安装 | macOS 构建 |
-| Node.js | 18+ | 安装 dsh 内核与插件 |
+| Node.js | 24.9+，发布构建使用 24.x | 安装 dsh 内核与插件 |
 | llama.cpp | 可选，`brew install llama.cpp` | 本地模型部署 |
 
 ### 8.2 安装与运行
@@ -268,46 +273,49 @@ cd Ondra && flutter pub get
 flutter run -d macos
 ```
 
-### 8.2.1 安卓端的现状（如实）
+### 8.2.1 Android 与桌面共用主线
 
-安卓版随 `1.0.6` 正式版提供 APK。运行时走 jniLibs 路线：node 二进制
-（Termux 编译的 bionic ELF）以 `libnode.so` 放进 jniLibs；安卓 10+ 只禁
-数据目录的 exec，nativeLibraryDir 允许执行。node 的动态依赖同源同包，
-dsh 依赖闭包打进 assets，首次启动解压到应用私有目录，MANIFEST 按构建号幂等。
+本节描述当前源码。已经发布的安装包以各版本发行说明为准。
 
-已知边界（如实记录）：
-- node-pty / koffi / sharp 等原生模块没有 android-arm64 编译件——对话链路
-  不依赖它们，用到时会按插件加载失败降级；
-- 本机与 CI 都没有安卓运行环境，端到端握手请在真机首次启动时看 logcat
-  里的 transport 日志确认；
-- universal 变体包含全部 ABI，arm64 包只含 arm64。
+Windows、macOS、Android 均使用仓库中的 Flutter 应用、`plugin-profile/` 与
+[Release build](.github/workflows/release.yml) 指定的 `DSH_VERSION`。在 Actions 中
+选择 **Release build → Run workflow → main**，将 `target_tag` 和 `notes_tag` 留空。
+桌面、Android 和插件任务会检出触发时的同一提交。构建成功后在 Artifacts 的
+`android` 中下载 APK。这次手动运行只生成构建产物。
 
-安卓版可用的是**界面与本地数据**：聊天外壳、主题/语言/字号、模型与密钥的
-CRUD、状态/记忆/历史/日志/插件页的展示与空态、反馈、备份的本地创建。
-原生能力包括换头像（系统选图 + 原生裁切落盘）、系统通知（API 33+ 运行时
-授权）、阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）、内嵌浏览器（系统 WebView，
-白名单协议与桌面一致），以及时间线两栏折叠、触控 44dp、教程文案分派。
+普通分支提交只进行现有检查。推送数字开头的版本标签会走正式发布流程。
+填写 `target_tag` 会重建并发布已有标签对应的版本。`notes_tag` 仅更新发行说明。
 
-**仍不可用且已在界面上如实提示**：导入导出与打开目录（没有系统文件面板）、
-llama 本地模型、开机自启（安卓没有系统级 API）。
+手机以聊天为首页。可在模型连接里配置兼容 OpenAI Chat Completions 的服务。
+历史按角色和会话保存。导入人设、迁移资料和备份 ZIP 使用系统文件选择器。
+备份恢复会先暂停对话并保存当前资料。手机端不提供桌面开机自启和 llama 本地模型。
+需要 node-pty、koffi 或 sharp 等原生依赖的插件仍需对应的 Android 构建。
 
-**签名与包名**：包名固定为 `cn.ntars.ai`，使用固定 release keystore
-（仓库不存密钥，CI 经 secrets 注入），指纹 `04:D5:19:FF:…:3D:7F`。
-同包名可覆盖安装；跨包名升级前先用应用内备份导出数据。
+**Android 打包顺序**（Linux 构建机，具体命令见上述工作流的 `android` 任务）
 
-**产物名**：CI artifact 里是 `空谷 Ondra-<版本>-<架构>.apk`；GitHub Release
-会把非 ASCII 的资产名转写成 `Ondra-<版本>-<架构>.apk`，安装后桌面图标名
-仍是「空谷 Ondra」。
+1. 安装同一版本的 dsh，运行 `node tool/assemble_runtime.mjs --closure-only`。
+2. 使用 NDK 运行 `bash tool/build_android_addons.sh build/android-addons`。
+3. 安装工作流指定的 pyelftools，运行 `node tool/pack_android_kernel.mjs`。
+   这一步重建 `jniLibs`。打包器只在 Android 临时副本里适配锁与会话写入。
+   若升级内核后兼容检查失败，应核对新版本的写入语义。
+4. 用同一 NDK 运行 `python3 tool/build_android_sqlite.py "$ANDROID_NDK_HOME"`，
+   再构建 APK。使用 `apksigner verify` 和 `tool/verify_android_apk.py` 校验成品。
+   APK 内核解压到应用私有目录，升级时按资源包 SHA-256 判断是否需要重新解压。
+
+正式包名为 `cn.ntars.ai`。仓库通过 Actions secrets 提供签名，覆盖安装需要包名、
+签名匹配且版本号允许升级。需要本地验收时，在装配好 Android 运行时后设置
+`ORG_GRADLE_PROJECT_ondraPreview=true` 再构建，包名为 `cn.ntars.ai.mobilepreview`。
+两个应用可以共存，数据相互独立。正式发布不设置此变量。
 
 ### 8.3 直接下载
 
-三端安装包在 [Releases](https://github.com/ntars/ondra/releases/tag/1.0.6) 的 `1.0.6` 资产中，附 `SHA256SUMS.txt`：
+三端安装包在 [Releases](https://github.com/ntars/ondra/releases/tag/1.1.0) 的 `1.1.0` 资产中，附 `SHA256SUMS.txt`：
 
 | 平台 | 资产 | 说明 |
 |---|---|---|
 | macOS（Apple Silicon） | 以 Release 页列出的 `.dmg` / `.zip` 为准 | `.zip` 解压得到同一个 `.app` |
 | Windows（x64） | 以 Release 页列出的安装包 / `.zip` 为准 | 安装包按向导安装；`.zip` 需整目录解压后运行 `ondra.exe`。导入导出 / 打开目录走系统文件面板 |
-| Android | 以 Release 页列出的 `.apk` 为准 | 常规设备用 arm64；`-universal` 变体含更多 ABI |
+| Android | 以 Release 页列出的 `.apk` 为准 | 使用 ARM64 设备。`-universal` 还含其他架构的 Flutter 引擎，随包内核仅支持 ARM64 |
 
 校验：下载 `SHA256SUMS.txt` 后执行 `shasum -a 256 -c SHA256SUMS.txt`。安装遇到系统拦截时按 Release 说明处理。
 
@@ -374,7 +382,7 @@ Windows 的运行时由 CMake 在 `flutter build windows --release` 期间拷进
 ditto -c -k --norsrc --noextattr --keepParent "空谷 Ondra.app" Ondra-macos.zip
 hdiutil create -volname "空谷 Ondra" -srcfolder "空谷 Ondra.app" -ov -format UDZO Ondra-macos.dmg
 
-# Android：arm64 单架构 18.6 MB，全架构 52.7 MB
+# Android ARM64，先按 8.2.1 装配手机运行时
 flutter build apk --release --target-platform android-arm64
 
 # Web：静态产物，连不上本机内核
@@ -400,7 +408,7 @@ Windows 的运行时装配已接进 `release.yml`：发布 job 先跑
 
 ### 8.4.1 dsh-ondra 与 Ondra-web
 
-- **dsh 插件**：`dsh-plugin/` 是官方 DeepSeek Harness 0.2.2-rc.5 的 `dsh-ondra` 核心对话插件，注入空谷人格语气与最小本地记忆，只依赖官方 cordis。安装：`sh dsh-plugin/install.sh`；或从本版 Release 下载 `dsh-ondra-1.0.6.tgz` 后 `dsh plugin --profile <name> add dsh-ondra-1.0.6.tgz`。市场索引：<https://raw.githubusercontent.com/ntars/ondra/main/dsh-plugin/market/index.json>。
+- **dsh 插件**：`dsh-plugin/` 是官方 DeepSeek Harness 0.2.2-rc.5 的 `dsh-ondra` 核心对话插件，注入空谷人格语气与最小本地记忆，只依赖官方 cordis。安装：`sh dsh-plugin/install.sh`；或从本版 Release 下载 `dsh-ondra-1.1.0.tgz` 后 `dsh plugin --profile <name> add dsh-ondra-1.1.0.tgz`。市场索引：<https://raw.githubusercontent.com/ntars/ondra/main/dsh-plugin/market/index.json>。
 - **浏览器扩展**：`web-extension/` 提供 `Ondra-web` 侧边栏 + 新标签页双形态，用户自填 OpenAI 兼容 API，不依赖本地内核；`node web-extension/scripts/build.mjs --flutter --package` 产出 Chromium `.zip` / `.crx`、Firefox `.xpi` 与 Safari 工程 / zip，随本版 Release 以侧载包提供。商店 listing、截图、隐私政策在 `web-extension/store/`。
 - 两个产物共用 `shared/persona/ondra-persona.json`，版本随空谷同号同 release，不创建插件或扩展专用 tag。商店上架、AMO 签名、Apple 签名公证与真机验收属于账号 / 人工环节。
 
@@ -511,7 +519,7 @@ Ondra/
 ├── assets/                       品牌、人设、图标
 ├── docs/                         design-notes.md、platforms.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh
-└── test/                         924 pass / 20 skip（`flutter test`）
+└── test/                         1012 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -525,7 +533,7 @@ Ondra/
 | 门禁与回归 | 150 道门禁（126 JS + 23 Python + 1 shell）全绿 | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 924 通过 / 20 跳过 | `flutter test` |
+| 测试 | 1012 通过 / 47 跳过 | `flutter test` |
 
 未实测项：帧率、内存占用、冷启动耗时。这些数字未做基准测试前不写入文档。
 
@@ -548,11 +556,11 @@ Ondra/
 |---|---|---|
 | macOS | 正式版提供 `.dmg` / `.zip` | 关闭沙箱；无标题栏；960×600 |
 | Windows | 正式版提供安装包 / `.zip` | 自带运行时；原生窗口入口仍为生成的 Flutter 壳 |
-| Android | 正式版提供 `.apk` | 三栏在窄屏退化为抽屉，非主力形态 |
-| Linux / iOS / 鸿蒙 | 工程已生成 | 未随 `1.0.6` 发布安装包；窄屏端非目标形态 |
+| Android | 正式版提供 `.apk` | ARM64 本机内核，单列聊天与全屏功能页 |
+| Linux / iOS / 鸿蒙 | 工程已生成 | 未随 `1.1.0` 发布安装包；窄屏端非目标形态 |
 | Web | 可构建 | 界面完整，受浏览器限制无法起子进程 |
 
-运行环境：Flutter 3.50.0 stable / Dart 3.14.0；内核需要 Node.js 18+。字体缺失时自动降级到苹方 / 冬青黑 / 微软雅黑 / 思源黑。
+运行环境：Flutter 3.50.0 stable / Dart 3.14.0；本版内核需要 Node.js 24.9+。字体缺失时自动降级到苹方 / 冬青黑 / 微软雅黑 / 思源黑。
 
 ---
 
@@ -563,7 +571,7 @@ Ondra/
 | 问题 | 影响范围 | 临时规避 | 跟踪 |
 |---|---|---|---|
 | Web 端无法连内核 | 右栏在浏览器里不可用 | 使用桌面端 | 设计边界 |
-| 窄屏三栏退化 | 移动端体验受限 | 作预览端 | 未排期 |
+| Android 仅保持一条连接 | 切换角色时需要重连 | 需要多个角色并行回复时使用桌面端 | [角色切换说明](docs/desktop-personas.md) |
 
 ### 15.2 未实现功能
 
@@ -598,7 +606,7 @@ Ondra/
 
 ## 十八、参与贡献
 
-- 开发环境：Flutter 3.32+ / Dart 3.14+ / Node.js 18+。
+- 开发环境：Flutter stable / Dart 3.14+ / Node.js 24.9+。
 - 自检三件套：`flutter analyze`、`flutter test`、`tool/typecheck_plugins.sh`。
 - 分支模型：`main` 保持可构建；改动走 `feat/`、`fix/` 分支。
 - 提交信息：`<type>(<scope>): <subject>`，scope 取 `ui` / `plugin` / `core` / `design` / `docs`。

@@ -1,4 +1,5 @@
-/// 首次使用引导：五步完成称呼、人设、通道、模型与权限的初次配置。
+/// 桌面端通过五步完成称呼、人设、通道、模型与权限的初次配置。
+/// 手机端使用独立欢迎页，可直接进入模型设置。
 ///
 /// ## 为什么是五步
 ///
@@ -19,8 +20,14 @@ library;
 
 import 'package:material_ui/material_ui.dart' hide Text;
 
-import '../../ui/shell_state.dart';
+import '../../../../../app/platform_capabilities.dart';
 import '../../../../../app/prefs.dart';
+import '../../../../../design/form_factor.dart';
+import '../../../../../design/pressable.dart';
+import '../../../../../design/skin.dart';
+import '../../../../../design/text_i18n.dart';
+import '../../../../../design/tokens.dart';
+import '../../ui/shell_state.dart';
 import 'onboarding_wizard.dart';
 
 /// 首次启动标记在 prefs 里的键。
@@ -49,6 +56,17 @@ class _OnboardingGateState extends State<OnboardingGate> {
   @override
   Widget build(BuildContext context) {
     if (!_shown) return widget.child;
+    if (ondraIsMobile && !ShellScope.of(context).settingsOpen) {
+      return _MobileWelcome(
+        onFinish: _finish,
+        onConfigure: () {
+          final shell = ShellScope.of(context);
+          _finish();
+          shell.settingsPane = ShellPane.modelApi;
+          shell.settingsOpen = true;
+        },
+      );
+    }
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -56,6 +74,107 @@ class _OnboardingGateState extends State<OnboardingGate> {
         if (!ShellScope.of(context).settingsOpen)
           Positioned.fill(child: OnboardingWizard(onDone: _finish)),
       ],
+    );
+  }
+}
+
+class _MobileWelcome extends StatelessWidget {
+  const _MobileWelcome({required this.onFinish, required this.onConfigure});
+  final VoidCallback onFinish;
+  final VoidCallback onConfigure;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final canConnect = ondraCapabilities.modelApi;
+    Widget action(String label, VoidCallback onTap, {bool primary = false}) =>
+        OndraPressable(
+          onTap: onTap,
+          radius: 18,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 54),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: primary ? s.inverse : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: ondraText(
+                16,
+                weight: 500,
+                color: primary ? s.surface : s.ink80,
+              ),
+            ),
+          ),
+        );
+    return ColoredBox(
+      color: s.surface,
+      child: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
+            child: CustomScrollView(
+              slivers: [
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(28, 26, 28, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '空谷  /  Ondra',
+                          style: ondraText(15, weight: 600, color: s.ink60),
+                        ),
+                        const Spacer(flex: 2),
+                        const SizedBox(height: 36),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            '欢迎使用空谷',
+                            style: ondraText(
+                              32,
+                              weight: 600,
+                              color: s.ink,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          '在这里聊天，随时回看过去的对话和记忆。',
+                          style: ondraText(17, color: s.ink80, height: 1.65),
+                        ),
+                        const SizedBox(height: 32),
+                        Divider(height: 1, color: s.line),
+                        const SizedBox(height: 20),
+                        Text(
+                          '你的资料保存在本机',
+                          style: ondraText(16, weight: 600, color: s.ink),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '发送消息时，对话内容会交给你使用的模型服务处理。你可以在设置中更换服务。',
+                          style: ondraText(14, color: s.ink60, height: 1.6),
+                        ),
+                        const SizedBox(height: 44),
+                        const Spacer(flex: 3),
+                        if (canConnect)
+                          action('配置模型 API', onConfigure, primary: true),
+                        const SizedBox(height: 6),
+                        action('开始使用', onFinish, primary: !canConnect),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

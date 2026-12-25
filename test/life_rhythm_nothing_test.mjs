@@ -29,6 +29,7 @@ const lib = name =>
   ).href;
 
 const { Life } = await import(await lib('service.js'));
+const { apply } = await import(await lib('index.js'));
 const { hash32, slotOf } = await import(await lib('seed.js'));
 const { NOTHING_RATE } = await import(await lib('types.js'));
 const { completeConfig } = await import(await lib('settings.js'));
@@ -110,4 +111,36 @@ test('空时段不写笔记、不推进 lastSlot（下一次同槽问还是同�
   if (result.reason === 'nothing') {
     assert.equal(life.notes(50).length, before, '什么都不做却写了笔记');
   }
+});
+
+test('每日生活缺席时，启动补跑和定时结算仍恢复精力，但不能自行写生活笔记', t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ondra-settle-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  let now = Date.parse('2026-12-17T08:00:00Z');
+  let start, tick;
+  const services = new Map([['ondra-clock', {
+    now: () => now,
+    dayKey: () => '2026-12-17',
+    minuteOfDay: () => (now / 60000) % 1440,
+    withinWindow: () => false,
+    every: (_, fn) => { tick = fn; },
+    after: (_, fn) => { start = fn; },
+  }]]);
+  services.set('ondra-path-layout', { fileIn: (_, name) => path.join(tmp, name), prepareFile() {} });
+  apply({
+    logger: () => ({ info() {}, warn: assert.fail }),
+    effect: fn => fn(),
+    get: key => services.get(key),
+    provide: (key, service) => services.set(key, service),
+  }, {});
+  const life = services.get('ondra-life-rhythm');
+  const before = life.feed(-30).energy;
+  start();
+  for (let i = 0; i < 36; i++) {
+    now += 5 * 60000;
+    tick();
+  }
+  assert.ok(life.stats().energy > before);
+  assert.equal(life.stats().activities, 0);
+  assert.deepEqual(life.notes(), []);
 });

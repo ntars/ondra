@@ -1,7 +1,7 @@
 {
   "nameZh": "空谷 Web",
   "nameEn": "Ondra-web",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "summary": "侧边栏轻量聊天 + 完整新标签页；用户自填 API，带空谷人格与本地记忆。",
   "screenshots": [
     "assets/sidepanel.png",

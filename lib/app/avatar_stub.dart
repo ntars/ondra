@@ -7,8 +7,10 @@ import 'dart:typed_data';
 /// 浏览器文件选择，那是另一件事，这里不假装。
 bool get avatarPickerSupported => false;
 
-Uint8List? readAvatarBytes() => null;
+bool get requiresAvatarRole => false;
 
-Future<bool> pickAvatar() async => false;
+Uint8List? readAvatarBytes([String? directory]) => null;
 
-void clearAvatar() {}
+Future<bool> pickAvatar([String? directory]) async => false;
+
+void clearAvatar([String? directory]) {}

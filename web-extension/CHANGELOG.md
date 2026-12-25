@@ -2,6 +2,10 @@
 
 本文件与仓根 `CHANGELOG.md` 同版本；只记已发布的扩展侧变更。
 
+## 1.1.0（2026-12-25）
+
+- 版本号与仓根 `pubspec.yaml` 同步至 `1.1.0`；扩展功能、manifest 与本地记忆逻辑保持原样。
+
 ## 1.0.6（2026-12-15）
 
 - 首个可侧载浏览器扩展：Chromium MV3 侧边栏、Firefox sidebar_action、Safari 弹窗降级形态。

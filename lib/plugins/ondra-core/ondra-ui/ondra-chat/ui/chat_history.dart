@@ -3,7 +3,7 @@
 /// ## 为什么单独一个文件
 ///
 /// `ChatMessage` 活在界面层（有 `streaming`、`placeholder` 这些瞬态字段），
-/// 而落盘只该记**结束了的**事实：谁说的、说了什么、什么时候。两者混在一起，
+/// 落盘只记已提交的用户消息、实际展示的回复和投递状态。两者混在一起，
 /// 迟早会有人把 `streaming: true` 写进磁盘，重开时整屏气泡永远转圈。
 ///
 /// ## 格式
@@ -24,6 +24,8 @@ class ChatHistoryRecord {
     required this.at,
     this.segments,
     this.deliveryId,
+    this.batchId,
+    this.attachmentNames = const [],
     this.sessionId,
   });
 
@@ -35,11 +37,13 @@ class ChatHistoryRecord {
   /// 毫秒时间戳（本地时钟）。
   final int at;
 
-  /// 分条回复的各段正文（W01）。整轮一条记录，段落在里面。
-  ///
-  /// 这样重开历史时能还原成多个气泡，而不是把三段粘成一段——
-  /// 粘起来之后，用户看到的是「一句没有停顿的长话」，那不是他当时看到的。
+  /// 早期历史和主动消息可能在一条记录中带多个段落。聊天回复按气泡逐条写入，
+  /// 这样两条回复之间的用户消息在重新打开后仍留在原处。
   final List<String>? segments;
+  // Independent of proactive delivery IDs and kernel session IDs. Each batch
+  // may contain several user messages and several displayed assistant bubbles.
+  final String? batchId;
+  final List<String> attachmentNames;
   final String? deliveryId;
   final String? sessionId;
 
@@ -47,6 +51,8 @@ class ChatHistoryRecord {
     'role': role,
     'text': text,
     'at': at,
+    if (batchId != null) 'batchId': batchId,
+    if (attachmentNames.isNotEmpty) 'attachmentNames': attachmentNames,
     if (deliveryId != null) 'deliveryId': deliveryId,
     if (sessionId != null) 'sessionId': sessionId,
     if (segments != null && segments!.isNotEmpty) 'seg': segments,
@@ -71,6 +77,10 @@ class ChatHistoryRecord {
       if (segments.isEmpty) segments = null;
     }
     return ChatHistoryRecord(role: role, text: text, at: at, segments: segments,
+        batchId: raw['batchId'] is String ? raw['batchId'] as String : null,
+        attachmentNames: raw['attachmentNames'] is List
+            ? (raw['attachmentNames'] as List).whereType<String>().toList()
+            : const [],
         deliveryId: raw['deliveryId'] is String ? raw['deliveryId'] as String : null,
         sessionId: raw['sessionId'] is String ? raw['sessionId'] as String : null);
   }
@@ -94,7 +104,7 @@ abstract interface class ChatHistoryStore {
   /// 读回全部历史。文件不存在返回空，不抛错。
   Future<ChatHistoryLoad> load();
 
-  /// 追加一轮（用户那句 + 助手那几句）。写失败不抛错。
+  /// 按展示顺序追加记录。写失败不抛错。
   Future<void> append(List<ChatHistoryRecord> records);
 
   /// 清空（「新建对话」或隐私操作）。

@@ -7,12 +7,12 @@
 //     │                            exec 的位置；app 数据目录被 W^X 禁了）
 //     ├── libc++_shared.so      ← node 的 9 个动态依赖（Termux 同源包）
 //     └── …
-//   android/app/src/main/assets/ondra-dsh.tar.gz
+//   android/app/src/main/assets/ondra-dsh.zip
 //                               ← dsh 依赖闭包，首次启动解压到应用私有目录
 //
-// 依赖来自 Termux main 仓库（Node 26.13.1 aarch64，满足 dsh 的 node>=24.9）。
+// 依赖来自 Termux main 仓库（aarch64，满足 dsh 的 node>=24.9）。
 // 这些库全部是安卓 bionic 动态链接，与系统 libc 兼容；node 的 DT_NEEDED
-// 走 LD_LIBRARY_PATH=$nativeLibraryDir 兜底。
+// 对齐 APK 里的实际库名，再通过 RUNPATH=$ORIGIN 查找相邻的库。
 //
 // 用法：node tool/pack_android_kernel.mjs [--closure <闭包目录>]
 //   --closure 缺省用 runtime/closure/dsh（assemble_runtime.mjs --closure-only
@@ -20,7 +20,9 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { prepareAndroidStorage } from './android_fs/prepare.mjs';
+import { prepareAndroidStatus } from './android_status/prepare.mjs';
 
 const REPO = path.resolve(import.meta.dirname, '..');
 const JNILIBS = path.join(REPO, 'android/app/src/main/jniLibs/arm64-v8a');
@@ -50,7 +52,8 @@ function run(cmd, args, opts = {}) {
 }
 
 function download(url, dest) {
-  execFileSync('curl', ['-sL', '-o', dest, url], { stdio: 'pipe' });
+  execFileSync('curl', ['-fsSL', '--retry', '4', '--retry-all-errors',
+    '--connect-timeout', '20', '--max-time', '180', '-o', dest, url], { stdio: 'pipe' });
 }
 
 function say(msg) {
@@ -64,9 +67,9 @@ function die(msg, hint) {
 }
 
 /** 从 Packages 索引里找包对应的 .deb 下载地址与版本。 */
-function resolvePackages() {
+function resolvePackages(tmp) {
   say('拉取 Termux 包索引（aarch64）…');
-  const indexFile = '/tmp/ondra-termux-index';
+  const indexFile = path.join(tmp, 'ondra-termux-index');
   download(`${REPO_MIRROR}/dists/stable/main/binary-aarch64/Packages`, indexFile);
   const index = fs.readFileSync(indexFile, 'utf8');
   const out = {};
@@ -78,7 +81,9 @@ function resolvePackages() {
     const ver = block.match(/^Version: (.+)$/m)?.[1] ?? '?';
     const file = block.match(/^Filename: (.+)$/m)?.[1];
     if (!file) die(`包 ${name} 没有 Filename`);
-    out[name] = { url: `${REPO_MIRROR}/${file}`, version: ver, file: path.basename(file) };
+    const digest = block.match(/^SHA256: ([a-f0-9]{64})$/m)?.[1];
+    if (!digest) die(`包 ${name} 没有 SHA256`);
+    out[name] = { url: `${REPO_MIRROR}/${file}`, version: ver, digest };
   }
   return out;
 }
@@ -109,9 +114,12 @@ function extractDataTarXz(deb, dest) {
 }
 
 /** 下载 deb 并把 data.tar.xz 里的给定路径抽出来。 */
-function extractFromDeb(tmp, url, wantPath) {
+function extractFromDeb(tmp, { url, digest }, wantPath) {
   const deb = path.join(tmp, path.basename(url));
   download(url, deb);
+  if (createHash('sha256').update(fs.readFileSync(deb)).digest('hex') !== digest) {
+    die(`Termux 包校验失败：${path.basename(deb)}`);
+  }
   const tarXz = path.join(tmp, 'data.tar.xz');
   extractDataTarXz(deb, tarXz);
   // 一律全量展开，不用 pattern：deb 的 data.tar.xz 里路径可能带 `./`
@@ -144,7 +152,7 @@ async function main() {
   fs.mkdirSync(JNILIBS, { recursive: true });
   fs.mkdirSync(ASSETS, { recursive: true });
   const tmp = fs.mkdtempSync('/tmp/ondra-android-');
-  const resolved = resolvePackages();
+  const resolved = resolvePackages(tmp);
   const manifest = [];
   // node 的 NEEDED（patch 后的名字）白名单：依赖包里同名之外的一律不收
   //（termux 包里还带着 SONAME 变体与调试副本，全拷会多出十几 MB）。
@@ -164,15 +172,12 @@ async function main() {
   for (const [name, info] of Object.entries(resolved)) {
     say(`下载 ${name} ${info.version} …`);
     const want = name === 'nodejs' ? 'data/data/com.termux/files/usr/bin/node' : '';
-    const extracted = extractFromDeb(tmp, info.url, want);
+    const extracted = extractFromDeb(tmp, info, want);
     if (name === 'nodejs') {
       // node 本体：改名 libnode.so 才会被 APK 提取到 nativeLibraryDir。
       const dest = path.join(JNILIBS, 'libnode.so');
       fs.copyFileSync(extracted, dest);
       fs.chmodSync(dest, 0o755);
-      // Termux 的 NEEDED 带版本号（libz.so.1 等），APK 只收 lib*.so 结尾——
-      // 原地把 NEEDED 改短（patch_android_needed.py 用 pyelftools）。
-      run('python3', [path.join(REPO, 'tool', 'patch_android_needed.py'), dest]);
       manifest.push(`libnode.so ← nodejs ${info.version}`);
     } else {
       // 依赖库：extracted 本身就是 lib 目录（依赖包按目录提取），不再 dirname。
@@ -182,14 +187,16 @@ async function main() {
         const dest = path.join(JNILIBS, f);
         if (fs.existsSync(dest)) continue; // 同名库取第一个包的
         fs.copyFileSync(src, dest);
-        // 依赖库的 NEEDED / SONAME 也可能带 .so.79 这类版本后缀；APK 不收
-        // 这些文件，原地改短，与 node 本体的处理保持一致。SONAME 也必须改：
-        // linker 会拿 verneed 里的库名与候选库的 SONAME 精确匹配。
-        run('python3', [path.join(REPO, 'tool', 'patch_android_needed.py'), dest]);
         manifest.push(`${f} ← ${name} ${info.version}`);
       }
     }
   }
+
+  // 等依赖收齐后再校验库名，缺失的依赖应在打包时就报错。
+  const libraries = fs.readdirSync(JNILIBS)
+    .filter((file) => file.endsWith('.so'))
+    .map((file) => path.join(JNILIBS, file));
+  run('python3', [path.join(REPO, 'tool', 'patch_android_needed.py'), ...libraries]);
 
   // 3) 闭包 → assets/ondra-dsh.zip。裁掉各平台 prebuilds 与
   //    原生模块产物：安卓上没有对应编译件，留着只会撑大 APK。
@@ -197,7 +204,11 @@ async function main() {
   //    它们是 dsh 启动期访问 Node 内部模块与 flock 会话锁的硬依赖。
   let pruned = 0;
   const orig = path.join(tmp, 'closure-src');
-  fs.cpSync(closure, orig, { recursive: true });
+  // Keep the relative .dedupe links from assemble_runtime. cpSync's default
+  // replaces them with absolute paths on the build runner.
+  fs.cpSync(closure, orig, { recursive: true, verbatimSymlinks: true });
+  fs.copyFileSync(path.join(closure, '..', 'security.patch.yml'),
+    path.join(orig, 'security.patch.yml'));
   const addonRoot = path.resolve(process.env.ONDRA_ANDROID_ADDONS || path.join(REPO, 'build', 'android-addons'));
   if (!fs.existsSync(addonRoot)) {
     die('缺少 Android arm64 原生绑定',
@@ -206,6 +217,7 @@ async function main() {
   const androidPackages = [
     'node-addon-require-builtin-android-arm64',
     '@deepseek-ai/node-addon-system-android-arm64',
+    'ondra-android-fs',
   ];
   for (const name of androidPackages) {
     const src = path.join(addonRoot, name);
@@ -237,6 +249,8 @@ async function main() {
   };
   walk(orig);
   for (const p of pruneDirs) fs.rmSync(p, { recursive: true, force: true });
+  prepareAndroidStorage(orig);
+  prepareAndroidStatus(orig);
   // profile 种子跟闭包一起进包：安卓端解压后靠它 seed，来源与桌面同一份
   //（仓库快照 plugin-profile/，CI 上不需要本机 profile）。
   // 必须**先**复制再补 cordis.yml：下面的兜底要往 orig/profile 里写文件，

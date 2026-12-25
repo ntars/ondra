@@ -70,6 +70,14 @@ void main() {
       });
     }
     expect(push({'voice.timbre': 'warm'}), {'tts.preset': 'soft'});
+    final recall = ondraSettingSpec('memory.assistedRecall');
+    expect(recall.defaultValue, 'off');
+    expect(recall.options.map((option) => option.value), ['off', 'search']);
+    for (final option in recall.options) {
+      expect(push({'memory.assistedRecall': option.value}), {
+        'memory-recall.assisted-recall': option.value,
+      });
+    }
   });
 
   // permissions 已从 spec 表移除（内核没有会话文件权限接口，三档选择
@@ -183,6 +191,7 @@ void main() {
       'general.notify',
       'general.notifySound',
       'about.channel',
+      'about.developerMode',
       // 语言、字体与字号：落点是界面自身。
       // 它们不进 settings.json，但拨了立刻看得见——不算「只影响界面」。
       'general.language',
@@ -391,6 +400,7 @@ void main() {
       },
       'memory-recall': {
         'enable',
+        'assisted-recall',
         'fuse',
         'rrf-k',
         'bm25-k1',

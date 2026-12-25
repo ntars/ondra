@@ -73,7 +73,14 @@ lines.on('line', line => {
       initialized = true;
       process.stdout.write('not-json\n{"method":42}\n');
       process.stderr.write('(node:1) ExperimentalWarning: fixture warning\n');
-      result(id, { protocolVersion: 1, capabilities: {identifiedTurns: true} });
+      const capabilities = { identifiedTurns: true };
+      if (scenario === 'persona' && params.capabilities?.ondraPersona) {
+        capabilities.ondraPersonaId = attempt === 1 ? 'other' : 'hero';
+      }
+      if (scenario === 'status-events' && params.capabilities?.ondraStatusEvents) {
+        capabilities.ondraStatusEvents = true;
+      }
+      result(id, { protocolVersion: 1, capabilities });
     };
     if (scenario === 'delay-initialize') setTimeout(initialize, 120);
     else initialize();
@@ -126,6 +133,12 @@ lines.on('line', line => {
     return;
   }
   if (method === 'ondra/model/warmup') {
+    if (scenario === 'status-events') {
+      write({ method: 'ondra.status.changed', params: { changed: ['memory', 'emotion'] } });
+      write({ method: 'ondra.status.changed', params: { changed: ['relationship'] } });
+      write({ method: 'ondra.status.changed', params: { changed: 'memory' } });
+      write({ method: 'ondra.status.changed', params: { changed: ['unknown'] } });
+    }
     if (scenario === 'warmup-hang') return;
     if (scenario === 'warmup-empty') return fail(id, '模型预热没有返回正文');
     if (scenario === 'warmup-error') return fail(id, 'warmup failed');

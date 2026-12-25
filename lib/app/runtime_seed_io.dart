@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 
@@ -43,6 +44,18 @@ class RuntimeSeedResult {
 /// `--profile` 参数、`tool/assemble_runtime.mjs` 的 `ONDRA_PROFILE_NAME` 三处一致。
 const String ondraRuntimeProfileName = 'ondra';
 
+String get _defaultDshHome =>
+    Platform.environment['ONDRA_DSH_HOME'] ?? '$ondraUserHome/.ondra/dsh';
+
+/// 安卓首装、补齐文件和计算摘要都放到工作 isolate；缓存的私有目录和
+/// nativeLibraryDir 只在主 isolate 可用，解析完再传过去。
+Future<RuntimeSeedResult> prepareRuntimeProfile({String? dshHome}) async {
+  if (!Platform.isAndroid) return seedRuntimeProfile(dshHome: dshHome);
+  final runtime = ondraBundledRuntime;
+  final home = dshHome ?? _defaultDshHome;
+  return Isolate.run(() => _seed(runtime, home));
+}
+
 /// 把随包的 profile 种子铺到 `$DSH_HOME/profiles/ondra`。
 ///
 /// 幂等：已经有就按摘要补缺、升级仍归应用所有的文件。**同步**执行——
@@ -51,18 +64,13 @@ const String ondraRuntimeProfileName = 'ondra';
 /// [dshHome] 只为测试存在：`Platform.environment` 在进程内不可改，不开口子
 /// 就没法验证「铺到哪里」。生产调用一律不传，走 `ONDRA_DSH_HOME` / `~/.ondra/dsh`。
 RuntimeSeedResult seedRuntimeProfile({String? dshHome}) {
-  final runtime = ondraBundledRuntime;
-  if (runtime == null) {
-    return const RuntimeSeedResult(RuntimeSeedOutcome.noBundledRuntime);
-  }
-  if (!runtime.hasProfile) {
-    return const RuntimeSeedResult(RuntimeSeedOutcome.noBundledRuntime);
-  }
+  return _seed(ondraBundledRuntime, dshHome ?? _defaultDshHome);
+}
 
-  final home =
-      dshHome ??
-      Platform.environment['ONDRA_DSH_HOME'] ??
-      '$ondraUserHome/.ondra/dsh';
+RuntimeSeedResult _seed(OndraBundledRuntime? runtime, String home) {
+  if (runtime == null || !runtime.hasProfile) {
+    return const RuntimeSeedResult(RuntimeSeedOutcome.noBundledRuntime);
+  }
   final sep = Platform.pathSeparator;
   final target = '$home${sep}profiles$sep$ondraRuntimeProfileName';
 
@@ -604,6 +612,8 @@ void _copyTree(Directory from, Directory to) {
 
 void _copyFileContents(File source, File destination) {
   source.copySync(destination.path);
+  // 安卓可执行程序随 APK 安装在 nativeLibraryDir，不能从私有数据目录执行。
+  if (Platform.isAndroid) return;
   // 可执行位：插件包里有 shell 脚本与原生小工具，丢了位就跑不起来。
   // `File.copySync` 只搬内容不搬权限，得自己补。
   //

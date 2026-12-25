@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart' show MethodChannel, PlatformException;
+import 'package:flutter/services.dart'
+    show MethodChannel, MissingPluginException, PlatformException;
 
 import 'independent_chat.dart';
 
@@ -27,6 +28,18 @@ const MethodChannel _platformChannel = MethodChannel('ondra/platform');
 
 class PlatformActions {
   const PlatformActions._();
+
+  /// 系统应用信息页由 Android 提供，应用本身不申请或更改授权。
+  static Future<bool> openAppSettings() async {
+    try {
+      return await _platformChannel.invokeMethod<bool>('openAppSettings') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
 
   /// LaunchAgent 的标签，同时用作 plist 文件名。
   static const String _label = 'com.ntars.ondra';

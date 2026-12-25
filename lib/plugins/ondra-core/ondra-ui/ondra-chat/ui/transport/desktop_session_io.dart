@@ -2,20 +2,30 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../chat_history.dart';
+import 'desktop_records_io.dart';
 
 /// 续聊位置和气泡历史用同一个角色 ID。主动消息仍读取当前连接的指针。
 class DesktopSession {
   DesktopSession(String home)
     : pointer = File('$home/desktop-session'),
-      _legacy = true;
+      _owner = null;
 
   DesktopSession._scoped(String directory, String id)
     : pointer = File('$directory/role-$id/current.txt'),
-      _legacy = false;
+      _owner = id;
 
   final File pointer;
-  final bool _legacy;
+  final String? _owner;
+  bool get _legacy => _owner == null;
+  Directory get _directory => pointer.parent.parent;
+  File get _owners => File('${_directory.path}/owners.json');
   String get historyPath => '${pointer.parent.path}/history.jsonl';
+
+  static Directory directoryFor(String home, String dataRoot) {
+    final standard =
+        Directory('$dataRoot/dsh').absolute.uri == Directory(home).absolute.uri;
+    return Directory(standard ? '$dataRoot/sessions/desktop' : '$home/desktop');
+  }
 
   /// 1.0.4 没有标注每条历史的角色。只在首次创建角色目录时认领一次，
   /// 保留旧文件。之后没有指针就开新会话，绝不捞别人的最近会话。
@@ -24,16 +34,17 @@ class DesktopSession {
     required String workspace,
     required String personaId,
     required String dataRoot,
+    String? legacyOwner,
   }) {
-    if (!RegExp(r'^[a-z][a-z0-9_-]{1,63}$').hasMatch(personaId)) {
+    final valid = RegExp(r'^[a-z][a-z0-9_-]{1,63}$');
+    if (!valid.hasMatch(personaId) ||
+        !valid.hasMatch(legacyOwner ?? personaId)) {
       throw const FormatException('人设 ID 无效，无法安全恢复会话。');
     }
     // 内核会检查 dsh/sessions 下所有 JSONL。界面历史另存到原有的
     // 备份树 sessions/desktop，自定义 DSH_HOME 同样使用独立目录。
-    final standard =
-        Directory('$dataRoot/dsh').absolute.uri == Directory(home).absolute.uri;
-    final root = Directory(standard ? '$dataRoot/sessions' : home);
-    final directory = Directory('${root.path}/desktop');
+    final directory = directoryFor(home, dataRoot);
+    final root = directory.parent;
     final session = DesktopSession._scoped(directory.path, personaId);
     for (final folder in [root, directory, session.pointer.parent]) {
       if (FileSystemEntity.isLinkSync(folder.path)) {
@@ -44,7 +55,10 @@ class DesktopSession {
       root.createSync(recursive: true);
       final staging = root.createTempSync('.desktop-');
       try {
-        final target = DesktopSession._scoped(staging.path, personaId);
+        final target = DesktopSession._scoped(
+          staging.path,
+          legacyOwner ?? personaId,
+        );
         final old = DesktopSession(home);
         // 清空数据会移走 sessions，不能再从遗留的旧指针恢复已清空的对话。
         if (Directory('$home/sessions').existsSync()) {
@@ -65,6 +79,7 @@ class DesktopSession {
     for (final path in [
       session.pointer.path,
       session.historyPath,
+      session._owners.path,
       '${session.pointer.path}.inbox',
     ]) {
       if (FileSystemEntity.isLinkSync(path)) {
@@ -78,10 +93,53 @@ class DesktopSession {
 
   static final _legacyId = RegExp(r'^ondra-(\d+)-\d+$');
 
+  Map<String, String> _readOwners() {
+    final file = _owners;
+    if (FileSystemEntity.isLinkSync(file.path)) {
+      throw const FileSystemException('会话归属表不能是符号链接。');
+    }
+    if (!file.existsSync()) return {};
+    return Map<String, String>.from(jsonDecode(file.readAsStringSync()) as Map);
+  }
+
+  Set<String> ownedSessions() => {
+    for (final entry in _readOwners().entries)
+      if (entry.value == _owner && _legacyId.hasMatch(entry.key)) entry.key,
+  };
+
+  void _claim(String id) {
+    final owners = _readOwners();
+    final existing = owners[id];
+    if (existing == _owner) return;
+    if (existing != null) throw StateError('该会话已属于其他角色。');
+    // Older per-role installations only kept current.txt. Never let a
+    // copied pointer race the actual owner during the first upgrade.
+    for (final folder
+        in _directory.listSync(followLinks: false).whereType<Directory>()) {
+      final name = folder.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+      if (!name.startsWith('role-') || name == 'role-$_owner') continue;
+      final other = File('${folder.path}/current.txt');
+      if (FileSystemEntity.typeSync(other.path, followLinks: false) ==
+              FileSystemEntityType.file &&
+          other.readAsStringSync().trim() == id) {
+        throw StateError('多个角色指向同一会话，已暂停恢复。');
+      }
+    }
+    owners[id] = _owner!;
+    writeDesktopRecord(_owners, jsonEncode(owners));
+  }
+
   String? saved(String workspace) {
+    if (FileSystemEntity.isLinkSync(pointer.path)) {
+      throw const FileSystemException('会话指针不能是符号链接。');
+    }
     if (pointer.existsSync()) {
       final id = pointer.readAsStringSync().trim();
-      if (_legacyId.hasMatch(id)) return id;
+      if (_legacyId.hasMatch(id)) {
+        if (!_legacy) withDesktopLock(_directory, () => _claim(id));
+        return id;
+      }
+      if (!_legacy) throw StateError('会话指针损坏，已暂停恢复。');
     }
     if (!_legacy || !Directory(workspace).existsSync()) return null;
     // v1.0.2 created timestamped sessions but never saved the last desktop id.
@@ -128,17 +186,29 @@ class DesktopSession {
   }
 
   void select(String id) {
+    if (!_legacyId.hasMatch(id)) throw const FormatException('会话编号无效。');
     pointer.parent.createSync(recursive: true);
-    final temp = File('${pointer.path}.$pid.tmp');
-    temp.writeAsStringSync(id, flush: true);
-    temp.renameSync(pointer.path);
+    if (_legacy) return writeDesktopRecord(pointer, id);
+    withDesktopLock(_directory, () {
+      _claim(id);
+      writeDesktopRecord(pointer, id);
+    });
   }
 
-  Iterable<ChatHistoryRecord> replay(String id) sync* {
+  Iterable<ChatHistoryRecord> replay(String id, {String? ledger}) sync* {
     final locator = File('${pointer.path}.inbox');
-    if (!locator.existsSync()) return;
+    if (FileSystemEntity.typeSync(locator.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return;
+    }
     final file = File(locator.readAsStringSync().trim());
-    if (!file.existsSync()) return;
+    if (ledger != null && File(ledger).absolute.uri != file.absolute.uri) {
+      return;
+    }
+    if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return;
+    }
     final contents = file.readAsStringSync();
     if (contents.trim().isEmpty) return;
     final state = jsonDecode(contents);

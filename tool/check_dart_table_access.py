@@ -53,6 +53,7 @@ KNOWN_VIEWS = {
     'v_memory_versions',
     'v_memory_sources',
     'v_memory_pools',
+    'v_promise_deadlines',
     'v_emotion_current',
     'v_stats',
     'v_clue',

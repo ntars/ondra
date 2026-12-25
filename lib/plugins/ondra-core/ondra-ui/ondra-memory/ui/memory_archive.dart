@@ -5,7 +5,6 @@ import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
-import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import '../../contracts/memory_current.dart';
 
 typedef ArchiveRequest = Future<Map<String, dynamic>?> Function(
@@ -57,19 +56,19 @@ class _MemoryArchiveDialogState extends State<MemoryArchiveDialog> {
   @override
   void initState() {
     super.initState();
-    personaClient.addListener(_checkPersona);
+    memoryScopeChanges.addListener(_checkPersona);
     _request();
   }
 
   void _checkPersona() {
     if (widget.persona == currentMemoryPersona) return;
-    personaClient.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkPersona);
     OndraDialog.close(context);
   }
 
   @override
   void dispose() {
-    personaClient.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkPersona);
     super.dispose();
   }
 

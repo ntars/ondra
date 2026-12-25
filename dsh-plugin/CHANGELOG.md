@@ -1,6 +1,6 @@
 # dsh-ondra 更新记录
 
-## 1.0.6（2026-12-15）
+## 1.1.0（2026-12-15）
 
 首个接入 DeepSeek Harness 0.2.2-rc.5 的核心对话插件版本（版本真源为仓根 `pubspec.yaml` 前三段）。
 
@@ -29,6 +29,6 @@
 - 新增 `install.sh`：等价于 `dsh plugin --profile ${DSH_PROFILE:-desktop} add <本目录>`；
   找不到 dsh CLI 时输出随包 node + `app.asar` CLI 的手动命令并以非零退出，不静默失败。
 - 新增仓库门禁 `tool/check_dsh_plugin.mjs`：校验版本三处一致、`dsh-ondra` 命名与发布资产名
-  `dsh-ondra-1.0.6.tgz`、无私有依赖 / 私有 patch 引用 / 硬编码密钥、patch 结构唯一、
+  `dsh-ondra-1.1.0.tgz`、无私有依赖 / 私有 patch 引用 / 硬编码密钥、patch 结构唯一、
   locale 键齐全、人格副本与共享源字节一致，并用临时目录构造版本错配、错误 tag 前缀、
   私有依赖、重复 patch id 等负向样本验证门禁能红。

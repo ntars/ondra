@@ -1,7 +1,13 @@
+import 'package:flutter/foundation.dart' show Listenable, kIsWeb;
+
+import '../ondra-chat/ui/chat_client.dart';
 import '../ondra-settings/ondra-persona/ui/persona_client.dart';
 
-/// 正在切换时，配置里的目标与正在工作的角色不同，暂不读取任何一方的私有记忆。
-String? get currentMemoryPersona =>
-    personaClient.pendingPackChange || personaClient.packs.isEmpty
-    ? null
-    : personaClient.active.id;
+final memoryScopeChanges = Listenable.merge([foregroundHistory, personaClient]);
+
+/// During startup and restore the saved preference may name a different role
+/// from the one that owns the session. Wait for the actual chat binding.
+String? get currentMemoryPersona {
+  if (personaClient.pendingPackChange || personaClient.packs.isEmpty) return null;
+  return kIsWeb ? personaClient.chatPersona.id : chatClient.historyPersonaId;
+}

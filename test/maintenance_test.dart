@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/prefs_io.dart';
+import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/maintenance_io.dart';
 
 void main() {
@@ -118,7 +119,18 @@ void main() {
 
   test('导出包含真实会话，不含保留的装配层和缓存', () async {
     put('dsh/sessions/project/id/session.v4.jsonl', 'session');
-    put('user/ondra.db', 'database');
+    // 导出前会核对记忆库完整性，用真实的最小 SQLite 库替代占位文本。
+    final cli = ondraSqliteCli;
+    if (cli == null) {
+      markTestSkipped('本机没有 sqlite3，无法构造合法记忆库');
+      return;
+    }
+    final db = File('$root/user/ondra.db')..parent.createSync(recursive: true);
+    final created = Process.runSync(
+      cli,
+      [db.path, 'create table memory_raw (id text primary key);'],
+    );
+    expect(created.exitCode, 0, reason: '${created.stderr}');
     put('prefs.json', '{}');
     put('models.json', '{"providers":[]}');
     put('personas/custom/SKILL.md', 'persona');

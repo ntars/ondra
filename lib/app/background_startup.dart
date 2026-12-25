@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+/// 允许在首屏准备时编辑草稿，等历史恢复并接入传输层后再提交。
+final mobileStartupPending = ValueNotifier(false);
+
 /// 首帧之后才执行的启动步骤。
 ///
 /// 窗口管理器（尤其是 Windows 与 Android）要等 Flutter 画出第一帧才把窗口

@@ -12,6 +12,7 @@ class PersonaStore {
   });
 
   static const maxArchiveBytes = 32 * 1024 * 1024;
+  static int? get roleLimit => null;
   static const maxEntryBytes = 4 * 1024 * 1024;
   static const maxEntries = 2048;
 
@@ -31,6 +32,7 @@ class PersonaStore {
   Future<PersonaInstall> install({
     required String archivePath,
     required Set<String> builtInSlugs,
+    PublishPersona? publishPersona,
   }) async =>
       const PersonaInstall(ok: false, message: '浏览器预览里读不到本地文件，装包请在桌面端操作。');
 

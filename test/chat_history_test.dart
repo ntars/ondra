@@ -12,7 +12,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stu
 /// 查证时发现手册 W01 的验收「重开历史仍有三个气泡」前提不成立——
 /// `ChatClient._messages` 只在内存里，进程重启即空。这里补上那一层，
 /// 并钉住三件事：
-/// 1. 只记**结束了的**一轮（正在生成的不算事实）；
+/// 1. 保留用户提交的原话和已显示的回答，失败不能伪造回复；
 /// 2. 分条回答按段落还原成多个气泡，不粘成一段；
 /// 3. 坏行跳过并计数，一行坏数据不许带走整段历史。
 void main() {
@@ -199,7 +199,7 @@ void main() {
       expect(client.messages.where((m) => m.text == '新的').length, 1);
     });
 
-    test('失败的一轮不落盘（只记结束了的）', () async {
+    test('失败时保留原消息和未收到回复的提示，不伪造回答', () async {
       final store = storeAt('fail.jsonl');
       final client = ChatClient(transport: _FailingTransport(), history: store);
       await client.send('你好');
@@ -207,7 +207,9 @@ void main() {
       // 这里能等到的只有「确实没有落盘这件事」——所以断言本身就是判据。
       await settled(client);
       final loaded = await store.load();
-      expect(loaded.records.where((r) => r.role == 'assistant'), isEmpty);
+      expect(loaded.records.map((r) => r.role), ['user', 'system']);
+      expect(loaded.records.first.text, '你好');
+      expect(loaded.records.last.text, contains('未自动重发'));
     });
 
     test('坏行数量会报出来（用户能看到「有几行读不出来」）', () async {

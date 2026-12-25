@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/text_i18n.dart';
 
+import '../../../../../app/android_native.dart';
+import '../../../../../app/background_startup.dart';
 import '../../../../../app/platform_capabilities.dart';
 import '../../../../../design/dialog.dart';
 
@@ -59,6 +61,10 @@ class _TransferPageState extends State<TransferPage> {
   /// 所有动作都走这一个壳：置忙 → 执行 → 重读统计 → 把引擎的原话显示出来。
   Future<void> _run(Future<TransferResult?> Function() action) async {
     if (_busy) return;
+    if (mobileStartupPending.value) {
+      OndraToast.show(context, '正在准备本机资料，请稍后重试。');
+      return;
+    }
     setState(() {
       _busy = true;
       _message = '';
@@ -70,7 +76,7 @@ class _TransferPageState extends State<TransferPage> {
       setState(() {
         _message = result.message;
         _messageOk = result.ok;
-        _lastPath = result.path;
+        _lastPath = ondraCapabilities.androidDocuments ? null : result.path;
       });
       try {
         final snapshot = await transferLoader();
@@ -98,7 +104,23 @@ class _TransferPageState extends State<TransferPage> {
 
   /// 安卓/没有文件面板的环境上，导入导出的五个入口全都依赖系统文件面板。
   /// 不加守卫的话用户看到的是 osascript 的 ProcessException 原文。
-  bool _pickerAvailable() => ondraCapabilities.filePicker;
+  bool _pickerAvailable() => ondraCapabilities.documentPicker;
+
+  Future<TransferResult?> _saveDocument(
+    TransferExportBundle create,
+    String name,
+  ) => exportAndroidDocument((dir) async {
+    final result = await create(dir);
+    if (result.ok && result.path == null) {
+      throw const FormatException('没有生成可保存的文件。');
+    }
+    return (
+      result: result.ok
+          ? TransferResult(ok: true, message: '文件已保存到所选位置', count: result.count)
+          : result,
+      path: result.ok ? result.path : null,
+    );
+  }, archiveName: name);
 
   Future<void> _noticeNoPicker() async {
     OndraToast.show(context, '这台系统还没有文件选择面板：导入导出需要桌面版。', ok: false);
@@ -112,6 +134,12 @@ class _TransferPageState extends State<TransferPage> {
           if (choices.isEmpty) return const TransferResult.fail('当前没有可分享的记忆。');
           final selected = await _chooseSharedMemories(choices);
           if (selected == null || !mounted) return null;
+          if (ondraCapabilities.androidDocuments) {
+            return _saveDocument(
+              (dir) => transferExportSharedMemory(dir, format, selected),
+              'Ondra-memory.zip',
+            );
+          }
           final dir = await transferPickDirectory('选择保存这份分享的目录');
           return dir == null
               ? null
@@ -171,6 +199,9 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _exportBundle() => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
+          if (ondraCapabilities.androidDocuments) {
+            return _saveDocument(transferExportBundle, 'Ondra-personas.zip');
+          }
           final dir = await transferPickDirectory('选择要把人设与偏好导出到哪里');
           return dir == null ? null : await transferExportBundle(dir);
         });
@@ -178,6 +209,9 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _exportArchive() => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
+          if (ondraCapabilities.androidDocuments) {
+            return _saveDocument(transferExportArchive, 'Ondra-backup.zip');
+          }
           final dir = await transferPickDirectory('选择要把全部数据导出到哪里');
           return dir == null ? null : await transferExportArchive(dir);
         });
@@ -185,6 +219,9 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _importFile(List<String> extensions) => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
+          if (ondraCapabilities.androidDocuments) {
+            return importAndroidDocument(extensions, transferImport);
+          }
           final path = await transferPickFile('选择要导入的文件', extensions);
           return path == null ? null : await transferImport(path);
         });
@@ -192,6 +229,21 @@ class _TransferPageState extends State<TransferPage> {
   Future<void> _importDir() => !_pickerAvailable()
       ? _noticeNoPicker()
       : _run(() async {
+          if (ondraCapabilities.androidDocuments) {
+            final proceed = await OndraDialog.show<bool>(
+              context,
+              const OndraDialog(
+                title: '导入空谷资料？',
+                body: '请只选择可信的空谷导出包。导入人设或完整资料会覆盖同名数据，导入备份只会增加快照。',
+                actions: [
+                  OndraDialogButton(label: '取消'),
+                  OndraDialogButton(label: '选择文件', filled: true, value: true),
+                ],
+              ),
+            );
+            if (proceed != true || !mounted) return null;
+            return importAndroidArchive(transferImport);
+          }
           final path = await transferPickDirectory('选择要导入的人设包目录');
           return path == null ? null : await transferImport(path);
         });
@@ -237,9 +289,11 @@ class _TransferPageState extends State<TransferPage> {
                   showDivider: true,
                 ),
                 OndraSettingRow(
-                  title: '人设包',
-                  desc: '导出时生成的那个目录，原样搬回来即可',
-                  value: '目录',
+                  title: ondraCapabilities.androidDocuments ? '空谷资料包' : '人设包',
+                  desc: ondraCapabilities.androidDocuments
+                      ? '选择导出的人设与偏好、备份或完整资料 ZIP 文件'
+                      : '导出时生成的那个目录，原样搬回来即可',
+                  value: ondraCapabilities.androidDocuments ? 'ZIP' : '目录',
                   chevron: true,
                   disabled: _busy,
                   onTap: _importDir,
@@ -287,7 +341,7 @@ class _TransferPageState extends State<TransferPage> {
                       : snap.personaPacks == 0
                       ? '人设还是内置那份，只有偏好会被带走'
                       : '含 ${snap.personaPacks} 个人设包与全部偏好',
-                  value: '目录',
+                  value: ondraCapabilities.androidDocuments ? 'ZIP' : '目录',
                   chevron: true,
                   disabled: _busy,
                   onTap: _exportBundle,
@@ -307,10 +361,16 @@ class _TransferPageState extends State<TransferPage> {
           ),
           const SizedBox(height: 14),
           Text(
-            '导出的记忆是明文，存放位置请自己挑；空谷不会上传任何内容。'
-            '导入会写进本机记忆库，所以动手前先存一份备份——这台机器上的东西，'
-            '应该由你决定它去哪。',
-            style: ondraText(10.5, color: s.ink25, height: 15 / 10.5),
+            ondraCapabilities.androidDocuments
+                ? '导出文件未加密。请保存在可信的位置。'
+                : '导出的记忆是明文，存放位置请自己挑；空谷不会上传任何内容。'
+                      '导入会写进本机记忆库，所以动手前先存一份备份——这台机器上的东西，'
+                      '应该由你决定它去哪。',
+            style: ondraText(
+              ondraCapabilities.androidDocuments ? 13 : 10.5,
+              color: ondraCapabilities.androidDocuments ? s.ink60 : s.ink25,
+              height: 15 / 10.5,
+            ),
           ),
         ],
       ),

@@ -1,4 +1,3 @@
-
 /// 右栏只读当前角色的内核视图。旧库没有新增的三个维度，保留空值。
 class RelationshipReading {
   const RelationshipReading({
@@ -47,5 +46,5 @@ class RelationshipReading {
       dimensions.map((name, value) => MapEntry(name, percent(value)));
 }
 
-/// 读数函数。测试与演示可以换掉它；正式路径就是 `loadDefaultRelationship`。
+/// 读数函数。测试与演示可以换掉它；正式路径就是 `loadRelationship`。
 typedef RelationshipLoader = Future<RelationshipReading?> Function();

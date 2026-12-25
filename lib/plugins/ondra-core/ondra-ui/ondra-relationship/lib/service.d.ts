@@ -12,6 +12,20 @@ export interface ServiceDeps {
     now?: () => number;
     activePersona?: () => string | undefined;
 }
+declare const promiseTrust: {
+    readonly kept: 0.02;
+    readonly minor: 0;
+    readonly moderate: -0.02;
+    readonly severe: -0.05;
+};
+type PromiseResult = {
+    personaId: string;
+    promiseId: string;
+    replyKey: string;
+    at: number;
+    party: 'user' | 'shared';
+    outcome: keyof typeof promiseTrust;
+};
 export declare class RelationshipService {
     private readonly deps;
     private db?;
@@ -38,6 +52,8 @@ export declare class RelationshipService {
     get acceptsHeartTalks(): boolean;
     /** 仅对已完成、同角色、尚未结算的原轮次补奖。提炼可能跨日、跨重启或晚于切换角色。 */
     recordHeartTalk(personaId: string, replyKeys: readonly string[]): boolean;
+    /** 承诺库在同一 SQLite 事务内复查并关闭原件。写入失败向上抛，整批仍可安全重试。 */
+    recordPromise(event: PromiseResult, close: () => boolean): boolean;
     stage(peer?: string): number;
     snapshot(peer?: string): Readonly<{
         stageLabel: string;

@@ -12,6 +12,7 @@ import '../../../../../app/notifier.dart';
 import '../../../../../app/prefs.dart';
 import '../../../../../app/runtime_seed.dart';
 import '../../contracts/plugin_config_catalog.dart';
+import '../../ondra-plugins/ui/plugin_options.dart';
 import '../../ondra-plugins/ui/profile_plugins.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import '../../contracts/persona_model.dart';
@@ -110,7 +111,7 @@ class DefaultOnboardingActions implements OnboardingActions {
       toneLevel: (tone ?? 50).clamp(0, 100),
       replyLength: settingsClient.choice('dialog.replyLength'),
       emotionLevel: settingsClient.choice('emotion.expressLevel'),
-      splitMessages: readPluginConfigField('ondra-rhythm', 'enable') != 'false',
+      splitMessages: replyMessageLimit > 1,
       channelId:
           onboardingChannels.any((c) => c.id == channel) && channel.isNotEmpty
           ? channel
@@ -224,9 +225,7 @@ class DefaultOnboardingActions implements OnboardingActions {
       details.toneLevel,
     );
     if (!tone.ok) errors.add(tone.error ?? '人格浓度未保存');
-    final rhythm = writePluginConfigFields('ondra-rhythm', {
-      'enable': details.splitMessages,
-    });
+    final rhythm = setReplySplitting(details.splitMessages);
     if (!rhythm.ok) errors.add(rhythm.error ?? '分条回复设置未保存');
     if (!replyOk) {
       errors.add(settingsClient.errorFor('dialog.replyLength') ?? '回复长度未保存');

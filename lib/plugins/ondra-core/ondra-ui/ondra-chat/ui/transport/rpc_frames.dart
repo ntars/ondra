@@ -6,7 +6,8 @@ import '../chat_client.dart' show TokenUsage;
 class RpcFrame {
   const RpcFrame({this.id, this.method, this.params, this.result, this.error});
 
-  final int? id;
+  // Client requests use integers. The SDK's host requests use string ids.
+  final Object? id;
   final String? method;
   final Map<String, dynamic>? params;
   final Map<String, dynamic>? result;
@@ -30,7 +31,7 @@ class RpcFrame {
     Map<String, dynamic>? asMap(Object? v) =>
         v is Map<String, dynamic> ? v : null;
     return RpcFrame(
-      id: json['id'] is int ? json['id'] as int : null,
+      id: json['id'] is int || json['id'] is String ? json['id'] : null,
       method: json['method'] as String?,
       params: asMap(json['params']),
       result: asMap(json['result']),

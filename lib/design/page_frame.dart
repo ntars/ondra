@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import 'text_i18n.dart';
+import 'form_factor.dart';
 
 import 'i18n.dart';
 import 'primitives.dart';
@@ -45,6 +47,61 @@ class OndraPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final canvas = tone == OndraPageTone.canvas;
+
+    if (ondraIsMobile) {
+      // 返回栏已提供页面标题。副标题和操作随正文滚动，列表页仍自行懒加载。
+      final inset = padding.copyWith(
+        left: padding.left == 20 ? 16 : padding.left,
+        right: padding.right == 20 ? 16 : padding.right,
+      );
+      final intro = <Widget>[
+        if (subtitle != null && subtitle!.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Text(
+              subtitle!,
+              style: ondraText(14, color: s.ink60, height: 1.5),
+            ),
+          ),
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+            child: Wrap(spacing: 8, runSpacing: 8, children: actions),
+          ),
+      ];
+      final body = Padding(padding: inset, child: child);
+      return ColoredBox(
+        color: canvas ? s.canvasTint : s.surface,
+        child: scroll
+            ? OndraScroll(
+                thumbVisibility: showScrollThumb,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [...intro, body],
+                ),
+              )
+            : LayoutBuilder(
+                builder: (context, box) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (intro.isNotEmpty)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: box.maxHeight * .38,
+                        ),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: intro,
+                          ),
+                        ),
+                      ),
+                    Expanded(child: body),
+                  ],
+                ),
+              ),
+      );
+    }
 
     // 不再自己画左边界线：三栏的边界由侧栏的右缘与右栏的左缘各画一条，
     // 页面再画一条就会在同一个 x 上叠成 2px，左边那条看起来比右边粗一倍。

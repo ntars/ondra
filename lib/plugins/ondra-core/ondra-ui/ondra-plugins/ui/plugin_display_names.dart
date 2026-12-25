@@ -1,7 +1,8 @@
 /// Labels for the desktop plugin list. The English half uses the name users can
 /// already look up in the plugin documentation and logs.
-String pluginDisplayName(String id, String existingName) {
+String pluginDisplayName(String id, String existingName, {String? label}) {
   final chinese =
+      label ??
       _chineseNames[id] ??
       (_containsHan.hasMatch(existingName) ? existingName : '自定义插件');
   final english =
@@ -13,6 +14,9 @@ String pluginDisplayName(String id, String existingName) {
 }
 
 final _containsHan = RegExp(r'[\u3400-\u9fff]');
+
+/// 依赖项不一定是完整的插件名，未知的服务沿用其声明的标识。
+String pluginServiceName(String id) => _chineseNames[id] ?? id;
 
 const _englishNames = {'cordis': 'Cordis', 'dsh-base': 'DSH'};
 

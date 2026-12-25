@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../../../../../app/android_native_io.dart' show tryAndroidReadings;
 import '../../../../../app/sqlite_cli.dart';
+import '../../ondra-chat/ui/chat_client.dart';
 import 'memory_types.dart';
 import '../../contracts/memory_current.dart';
 import '../../contracts/memory_sql.dart';
@@ -30,8 +32,7 @@ Future<MemorySnapshot> loadMemorySnapshot({
   String? dbPath,
   String? personaId,
 }) async {
-  final home = ondraUserHome;
-  final db = File(dbPath ?? '$home/.ondra/user/ondra.db');
+  final db = File(dbPath ?? _memoryPath);
   if (!db.existsSync()) {
     // 本机没有库时不要把平台名写进用户文案；远程内核的数据库也不在
     // 当前设备上。统一说明库何时出现、由谁创建。
@@ -118,7 +119,7 @@ Future<List<MemoryVersion>> loadMemoryHistory(
 }) async {
   final owner = personaId ?? currentMemoryPersona;
   if (owner == null) return const [];
-  final rows = await _query(dbPath ?? '$ondraUserHome/.ondra/user/ondra.db', '''
+  final rows = await _query(dbPath ?? _memoryPath, '''
 with visible as (${activeMemorySql(owner)} and f.id = ${_quote(id)}),
 history as (
   select coalesce(v.version, 1) as version,
@@ -176,6 +177,9 @@ order by c.version desc, c.position
   return versions.values.toList();
 }
 
+String get _memoryPath =>
+    chatClient.desktopScope?.database ?? '$ondraUserHome/.ondra/user/ondra.db';
+
 /// 跑一条查询，把 `-json` 输出解析成行列表。
 ///
 /// `-readonly` 在 WAL 模式下需要能打开 `-wal`/`-shm`：内核进程活着时
@@ -183,6 +187,10 @@ order by c.version desc, c.position
 /// 记忆库」）。此时退回 URI 只读——宁可少一条刚落盘的，也不显示成
 /// 「读不到记忆库」。
 Future<List<Map<String, dynamic>>> _query(String dbPath, String sql) async {
+  if (Platform.isAndroid) {
+    final rows = await tryAndroidReadings(dbPath, sql);
+    if (rows != null) return rows;
+  }
   var result = await Process.run(
     _sqlite,
     ['-readonly', '-json', dbPath, sql],

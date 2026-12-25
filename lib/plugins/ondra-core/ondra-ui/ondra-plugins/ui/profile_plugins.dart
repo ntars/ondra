@@ -79,6 +79,7 @@ class ProfilePluginEntry {
     required this.version,
     required this.desc,
     required this.enabled,
+    this.dependencies = const [],
     this.blockedReason,
     this.runtime = PluginRuntimeState.unknown,
   });
@@ -88,6 +89,7 @@ class ProfilePluginEntry {
   final String version;
   final String desc;
   final bool enabled;
+  final List<String> dependencies;
 
   /// 必要基础依赖、插件组或不能安全编辑的条目不给开关。
   final String? blockedReason;
@@ -102,10 +104,18 @@ class ProfilePluginEntry {
 }
 
 class ProfilePluginWriteResult {
-  const ProfilePluginWriteResult.success() : error = null;
-  const ProfilePluginWriteResult.failure(this.error);
+  const ProfilePluginWriteResult.success() : this._(null);
+  const ProfilePluginWriteResult.failure(String error) : this._(error);
+  const ProfilePluginWriteResult.blocked(String error, String id, bool enabling, List<String> blockers)
+      : this._(error, pluginId: id, enabling: enabling, blockers: blockers);
+  const ProfilePluginWriteResult._(this.error, {
+    this.pluginId, this.enabling = false, this.blockers = const [],
+  });
 
   final String? error;
+  final String? pluginId;
+  final bool enabling;
+  final List<String> blockers;
   bool get ok => error == null;
 }
 

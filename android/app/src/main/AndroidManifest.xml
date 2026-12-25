@@ -6,8 +6,10 @@
     <!-- API 33+ 系统通知的运行时授权之外，清单里仍要声明这条。 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="空谷 Ondra"
+        android:label="${ondraLabel}"
         android:name="${applicationName}"
+        android:fullBackupContent="@xml/backup_rules"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

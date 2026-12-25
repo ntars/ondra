@@ -57,6 +57,19 @@ PLUGIN_SHARED_FACADES = {
     "lib/plugins/ondra-core/ondra-ui/ondra-settings/ui/maintenance.dart",
     "lib/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart",
     "lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/relationship_builder.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/relationship_reading.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/role_inbox.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-developer/ui/inspection_views.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/mobile_persona_avatar.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-status/ui/status_rail.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-developer/ui/inspection.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_archive.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_targets.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-status/ui/status_source.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/message_bubble.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugin_options.dart",
+    "lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/android_persona_switch.dart",
 }
 
 

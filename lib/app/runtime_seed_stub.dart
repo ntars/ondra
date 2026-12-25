@@ -18,3 +18,6 @@ const String ondraRuntimeProfileName = 'ondra';
 
 RuntimeSeedResult seedRuntimeProfile({String? dshHome}) =>
     const RuntimeSeedResult(RuntimeSeedOutcome.noBundledRuntime);
+
+Future<RuntimeSeedResult> prepareRuntimeProfile({String? dshHome}) async =>
+    seedRuntimeProfile(dshHome: dshHome);

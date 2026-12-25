@@ -4,7 +4,7 @@ import '../../../../../design/dialog.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
-import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
+import '../../ondra-settings/ui/settings_client.dart';
 import '../../contracts/memory_current.dart';
 import 'memory_source.dart';
 import 'memory_types.dart';
@@ -32,18 +32,18 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
   @override
   void initState() {
     super.initState();
-    personaClient.addListener(_checkPersona);
+    memoryScopeChanges.addListener(_checkPersona);
   }
 
   void _checkPersona() {
     if (widget.persona == currentMemoryPersona) return;
-    personaClient.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkPersona);
     OndraDialog.close(context);
   }
 
   @override
   void dispose() {
-    personaClient.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkPersona);
     super.dispose();
   }
 
@@ -69,6 +69,14 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (settingsClient.developerMode) ...[
+                SelectableText(
+                  '记忆 ID  ${widget.record.id}\n'
+                  '类别  ${widget.record.category}   显著度  ${widget.record.salience.toStringAsFixed(1)}',
+                  style: ondraText(12, color: s.ink60, height: 1.5),
+                ),
+                const SizedBox(height: 12),
+              ],
               for (final version in versions) ...[
                 if (version != versions.first)
                   Divider(height: 30, thickness: 1, color: s.lineFaint),

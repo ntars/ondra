@@ -3,6 +3,7 @@ export declare const CONFIG_SECTION_ID = "relationship";
 export declare const TABLE_RELATIONSHIP = "relationship";
 export declare const TABLE_RELATIONSHIP_DAILY = "relationship_daily";
 export declare const TABLE_EXCHANGE = "relationship_exchange";
+export declare const TABLE_PROMISE_RECEIPT = "relationship_promise";
 export declare const DEFAULT_PEER = "owner";
 export declare const DAY_MS = 86400000;
 /** 阶段只记录长期里程碑。界面从视图读中文名，模型只看本轮相处线索。 */
@@ -146,6 +147,26 @@ export declare const EXCHANGE_TABLE: Readonly<{
         name: "bonus_gain";
         type: "REAL";
     }>)[];
+    strict: true;
+}>;
+/** 只记结算结果，原话与责任方留在承诺库。按确认消息的本地日期独立计奖。 */
+export declare const PROMISE_RECEIPT_TABLE: Readonly<{
+    name: "relationship_promise";
+    columns: readonly ({
+        name: string;
+        type: string;
+        notNull: boolean;
+        primaryKey: boolean;
+    } | {
+        name: string;
+        type: string;
+        notNull: boolean;
+        primaryKey?: undefined;
+    })[];
+    indexes: {
+        name: string;
+        columns: string[];
+    }[];
     strict: true;
 }>;
 /** UTC 只用于主动额度。trust_gain 沿用旧列记录当日变化，不限制成长。 */

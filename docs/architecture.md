@@ -52,10 +52,9 @@ Ondra 是本地优先的桌面（兼移动端）AI 陪伴体：Flutter 做界面
   `*_stub.dart` 条件导出。`ondra-ui/contracts/` 是共享纯契约层（设置规格、插件目录、
   人设模型、备份模型、关系读数模型、记忆可见 SQL、当前角色归属），旧路径保留兼容重导出。
   既有白名单：`design/form_factor.dart` 与 `design/native_glass.dart` 的两处纯展示平台判断、
-  3 处桌面宠物/语音 `MethodChannel` Bridge，以及 6 个跨模块服务门面
-  （`profile_config` / `notify` / `profile_plugins` / `maintenance` / `backup_actions` /
-  `relationship_builder`）；壳层 `ondra-ui/ui/` 是 UI 组合根，装配各页面。
-  跨模块 `*_io.dart` 依赖已清零，离线判定上提 `lib/app/offline_data_guard.dart`。
+  3 处桌面宠物/语音 `MethodChannel` Bridge，以及 23 个按路径逐条冻结的跨模块共享视图
+  与服务门面（清单见 `tool/check_layer_boundaries.py` 的 `PLUGIN_SHARED_FACADES`）；壳层 `ondra-ui/ui/` 是 UI 组合根，装配各页面。
+  跨模块 `*_io.dart` 依赖已清零，离线判定与导出库校验上提 `lib/app/offline_data_guard.dart`。
 - **兼容导出**：`lib/app/i18n.dart` 仅是 `lib/design/i18n.dart` 的重导出；头像状态与平台实现
   (`AvatarStore` / `OndraAvatar` / `avatar_io.dart`)、聊天验收探针与定时提醒回执分别归属
   `lib/app/avatar*.dart` 与 `lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/`，不改变任何公开行为。

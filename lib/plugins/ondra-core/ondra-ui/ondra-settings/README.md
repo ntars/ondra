@@ -33,5 +33,4 @@
 | 权限三档 | `dsh-client-ui-permission-presets` |
 | 语言 | `dsh-client-locale` |
 | 字号（仅会话内容） | `dsh-client-ui-theme` |
-| 繁忙时的发送行为 | `dsh-client-ui-conversation` |
 | 性能与用量（默认详细，显示在对话日志底部） | `dsh-client-ui-chat` |

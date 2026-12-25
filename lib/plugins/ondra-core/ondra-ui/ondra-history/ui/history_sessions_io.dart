@@ -2,13 +2,23 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'history_sessions.dart';
+import '../../ondra-chat/ui/chat_client.dart';
 import '../../../../../app/home_dir.dart';
 
 /// 会话库根目录。与 `stdio_transport_io.dart` 里的 `DSH_HOME` 同一个约定：
 /// 内核把会话写这儿，应用只读不写。
 Directory? _sessionsRoot(String? dshHome) {
   final dir = Directory('${sessionsHome(dshHome: dshHome)}/sessions');
-  return dir.existsSync() ? dir : null;
+  if (!dir.existsSync() || FileSystemEntity.isLinkSync(dir.path)) return null;
+  // 内核把角色工作目录编码为项目名。即使根目录很短，枚举子目录也可能
+  // 超过 MAX_PATH。扩展前缀只用于 Windows 盘符路径，保留 UNC 的原语义。
+  if (Platform.isWindows) {
+    final path = dir.absolute.uri.toFilePath();
+    if (RegExp(r'^[a-zA-Z]:\\').hasMatch(path)) {
+      return Directory(r'\\?\' + path);
+    }
+  }
+  return dir;
 }
 
 String sessionsHome({String? dshHome}) =>
@@ -16,20 +26,62 @@ String sessionsHome({String? dshHome}) =>
     Platform.environment['ONDRA_DSH_HOME'] ??
     '$ondraUserHome/.ondra/dsh';
 
+// 只有显式指定的独立会话库可以无角色读取。应用内未绑定、归属不明或
+// 归属表损坏时都不读，旧详情页传入路径也不能绕过当前角色的归属。
+Set<String>? _owned(String? home) {
+  final read = chatClient.historySessions;
+  if (read == null) {
+    if (home != null && chatClient.historyPersonaId == null) return null;
+    return const {};
+  }
+  try {
+    return read();
+  } on Object {
+    return const {};
+  }
+}
+
+String _folderId(Directory dir) =>
+    dir.uri.pathSegments.lastWhere((s) => s.isNotEmpty);
+
+/// Never open an unowned file to discover its title. A session number found
+/// under multiple projects is ambiguous and cannot be opened by role.
+Iterable<File> _sessionFiles(Directory root, Set<String>? owned) sync* {
+  final matches = <String, File?>{};
+  for (final project
+      in root.listSync(followLinks: false).whereType<Directory>()) {
+    for (final dir
+        in project.listSync(followLinks: false).whereType<Directory>()) {
+      final id = _folderId(dir);
+      if (owned != null && !owned.contains(id)) continue;
+      // URI 转回普通本机路径，供列表和详情使用同一份来源标识。
+      final file = File.fromUri(dir.uri.resolve('session.v4.jsonl'));
+      if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
+          FileSystemEntityType.file) {
+        continue;
+      }
+      if (owned == null) {
+        yield file;
+      } else {
+        matches[id] = matches.containsKey(id) ? null : file;
+      }
+    }
+  }
+  yield* matches.values.whereType<File>();
+}
+
 Future<List<SessionSummary>> readSessions({String? dshHome}) async {
+  final binding = foregroundHistory.value;
+  final owned = _owned(dshHome);
   final root = _sessionsRoot(dshHome);
-  if (root == null) return const [];
+  if (root == null || owned?.isEmpty == true) return const [];
 
   final out = <SessionSummary>[];
-  for (final project in root.listSync()) {
-    if (project is! Directory) continue;
-    for (final session in project.listSync()) {
-      if (session is! Directory) continue;
-      final file = File('${session.path}/session.v4.jsonl');
-      if (!file.existsSync()) continue;
-      final summary = await _readOne(file);
-      if (summary != null && !_isWarmupSession(summary.id)) out.add(summary);
-    }
+  for (final file in _sessionFiles(root, owned)) {
+    final summary = await _readOne(file);
+    if (binding != foregroundHistory.value) return const [];
+    if (summary == null || _isWarmupSession(summary.id)) continue;
+    if (owned == null || summary.id == _folderId(file.parent)) out.add(summary);
   }
   out.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   return out;
@@ -234,24 +286,32 @@ Future<List<HistoryEntry>> readSessionMessages(
   String? sourcePath,
 }) async {
   if (_isWarmupSession(sessionId)) return const [];
-  // 列表已经知道文件在哪：重号会话必须按列表点中的那份文件读，
-  // 不能只拿 id 全库找第一个（alpha.17 审查：「点第二份会打开第一份」）。
-  final cached = sourcePath == null ? null : File(sourcePath);
-  final file = cached != null && cached.existsSync()
-      ? cached
-      : await _findSessionFile(sessionId, dshHome: dshHome);
-  if (file == null) return const [];
+  final binding = foregroundHistory.value;
+  final owned = _owned(dshHome);
+  if (owned != null && !owned.contains(sessionId)) return const [];
+  final file = await _findSessionFile(
+    sessionId,
+    dshHome: dshHome,
+    sourcePath: sourcePath,
+    scoped: owned != null,
+  );
+  if (file == null || binding != foregroundHistory.value) return const [];
 
   final out = <HistoryEntry>[];
   final reader = _MessageReader();
   try {
     await for (final json in _readEvents(file)) {
+      if (json['type'] == 'session' &&
+          json['id'] != null &&
+          json['id'] != sessionId) {
+        return const [];
+      }
       out.addAll(reader.entriesOf(json));
     }
   } catch (_) {
-    return out; // 半截文件就给已读到的部分，不整页报错。
+    // 半截文件只返回已读到的部分。
   }
-  return out;
+  return binding == foregroundHistory.value ? out : const [];
 }
 
 /// content 是字符串直接用；是块列表就拼出 text 段。
@@ -283,35 +343,27 @@ bool _contentHasImage(Object? content) {
 
 /// 按 id 找会话文件。逐层扫目录与 [readSessions] 同一个口径；
 /// 找不到返回 null，调用方显示空态。
-Future<File?> _findSessionFile(String sessionId, {String? dshHome}) async {
-  if (_isWarmupSession(sessionId)) return null;
+Future<File?> _findSessionFile(
+  String sessionId, {
+  String? dshHome,
+  String? sourcePath,
+  required bool scoped,
+}) async {
   final root = _sessionsRoot(dshHome);
   if (root == null) return null;
-  for (final project in root.listSync()) {
-    if (project is! Directory) continue;
-    for (final session in project.listSync()) {
-      if (session is! Directory) continue;
-      final file = File('${session.path}/session.v4.jsonl');
-      if (!file.existsSync()) continue;
-      if (session.uri.pathSegments.lastWhere(
-            (s) => s.isNotEmpty,
-            orElse: () => '',
-          ) ==
-          sessionId) {
-        return file;
+  final cached = sourcePath == null ? null : File(sourcePath).absolute.uri;
+  for (final file in _sessionFiles(root, scoped ? {sessionId} : null)) {
+    if (cached != null && cached != file.absolute.uri) continue;
+    if (_folderId(file.parent) == sessionId) return file;
+    if (scoped) continue;
+    // 旧版的目录名与会话 ID 可能不同，只认文件头中的 ID。
+    try {
+      await for (final json in _readEvents(file)) {
+        if (json['type'] == 'session' && json['id'] == sessionId) return file;
+        break;
       }
-      // 目录名不一定等于会话 id（旧版会把 id 写在文件里），
-      // 旧文件开头可能有空行，逐行跳过直到找到会话头（列表以同样规则读）。
-      try {
-        await for (final json in _readEvents(file)) {
-          if (json['type'] == 'session' && json['id'] == sessionId) {
-            return file;
-          }
-          break; // 只有会话头能证明 id；第一条有效行不是就换下一份文件。
-        }
-      } catch (_) {
-        continue;
-      }
+    } catch (_) {
+      continue;
     }
   }
   return null;

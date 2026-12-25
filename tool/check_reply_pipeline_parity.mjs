@@ -1,27 +1,23 @@
 #!/usr/bin/env node
 /**
- * M-5 三方比对：触发长度上限的回复，用户最终看到哪一份。
- *
- * 手册 §16.12.7 留的未闭环证据是「ondra-filter-chain 520→400 限制」：
- * 只说「门禁绿」不能证明用户看到的是哪一份正文。本门禁用同一段超过
- * 400 字的输入，沿真实调用序跑三份产物并逐字节比对：
- *
- *   1. 过滤后正文：filter.run({text}).text
- *   2. 分段拼合：rhythm.chatBubbles(filtered) 逐段 join('\n\n')
- *   3. 历史落盘：ChatClient._persistTurn 里 segments.join('\n\n') 的同构实现
+ * 验证真实过滤、聊天分条和协议编解码。客户端落盘和重开对照由
+ * test/chat_cadence_test.dart 使用实际的 JSONL 存储验证。
  *
  * 同时验证「口语化插件句末处理」在超长输入上真的参与（M-5 第一项），
  * 以及 dialogue-protocol 五帧编解码在桌面聊天里被 agent-stream 调用（第三项）。
  *
  * 用法：node tool/check_reply_pipeline_parity.mjs
  */
-import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Filter } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-filter-chain/lib/service.js';
+import * as filterSettings from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-filter-chain/lib/settings.js';
+import { Rhythm } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-rhythm/lib/index.js';
+import { completeConfig as rhythmConfig } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-rhythm/lib/settings.js';
+import { validateFrame, FRAME_TYPES } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-dialogue-protocol/lib/index.js';
 
 const root = join(import.meta.dirname, '..');
 const read = (rel) => readFileSync(join(root, rel), 'utf8');
-const ONDRA = join(root, 'plugin-profile/node_modules/@ondra');
 
 let ok = 0;
 const fails = [];
@@ -29,22 +25,6 @@ const check = (label, cond, detail) => {
   if (cond) ok += 1;
   else fails.push(detail === undefined ? label : `${label} —— ${detail}`);
 };
-
-// ── 真实模块 ──
-const { Filter } = await import(join(ONDRA, 'cordis-plugin-ondra-filter-chain/lib/service.js'));
-const filterSettings = await import(join(ONDRA, 'cordis-plugin-ondra-filter-chain/lib/settings.js'));
-const { Rhythm } = await import(join(ONDRA, 'cordis-plugin-ondra-rhythm/lib/index.js'));
-const { completeConfig: rhythmConfig } = await import(join(ONDRA, 'cordis-plugin-ondra-rhythm/lib/settings.js'));
-const { validateFrame, FRAME_TYPES } = await import(join(ONDRA, 'cordis-plugin-ondra-dialogue-protocol/lib/index.js'));
-
-// ── 源码位置断言：历史分段拼合必须和这里同构 ──
-const chat = read('lib/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart');
-check("历史用 segments.join('\\n\\n') 拼合",
-  /segments\.join\('\\n\\n'\)/.test(chat), '历史拼合分隔符与界面不一致');
-check('历史与气泡同一份 bubbles 来源',
-  /_persistTurn\(trimmed, bubbles\.values\.toList\(\)\)/.test(chat), '历史未记气泡分段');
-check('一轮只念一次且念整轮',
-  /final answer = bubbles\.values\.map\(/.test(chat) && /unawaited\(_maybeSpeak\(answer\)\)/.test(chat), '朗读不是整轮一次');
 
 const stream = read('plugin-profile/node_modules/@ondra/cordis-plugin-ondra-filter-chain/lib/agent-stream.js');
 check('桌面分条走 rhythm.chatBubbles',
@@ -98,11 +78,7 @@ const rhythm = new Rhythm({
 const bubbles = rhythm.chatBubbles(result.text);
 check('超长回复确实分成多气泡', bubbles.length > 1, `只分出 ${bubbles.length} 段`);
 
-const joined = bubbles.filter((b) => b.length > 0).join('\n\n');
-const historyJoined = bubbles.filter((b) => b.length > 0).join('\n\n');
-check('分段拼合 = 历史落盘（逐字）', joined === historyJoined, '用户看到的与历史记的不是同一份');
-check('分段拼合保留过滤后正文的全部非空字',
-  joined.replace(/\s/gu, '') === result.text.replace(/\s/gu, ''),
+check('分条后原文与过滤结果逐字一致', bubbles.join('') === result.text,
   '分段把过滤后的字丢了或添了');
 
 // ── 五帧协议编解码仍有效 ──
@@ -116,8 +92,8 @@ for (const type of FRAME_TYPES) {
 }
 
 if (fails.length) {
-  console.error(`FAIL 回复管线三方比对（${fails.length} 项不合规 / ${ok} 项通过）`);
+  console.error(`FAIL 回复过滤与分条比对（${fails.length} 项不合规 / ${ok} 项通过）`);
   for (const f of fails) console.error(`  FAIL ${f}`);
   process.exit(1);
 }
-console.log(`OK 回复管线三方比对通过（${ok} 项断言：过滤后正文 / 分段拼合 / 历史落盘逐字一致）`);
+console.log(`OK 回复过滤与分条比对通过（${ok} 项断言：分条前后正文逐字一致）`);

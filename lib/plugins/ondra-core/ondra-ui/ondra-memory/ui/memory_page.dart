@@ -7,7 +7,6 @@ import '../../../../../design/text_i18n.dart';
 
 import '../../../../../design/dialog.dart';
 import '../../../../../design/primitives.dart';
-import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'memory_history.dart';
 import 'memory_archive.dart';
 import '../../contracts/memory_current.dart';
@@ -15,6 +14,9 @@ import 'memory_layout.dart';
 import 'memory_model.dart';
 import 'memory_source.dart';
 import 'memory_types.dart';
+import '../../ondra-status/ui/status_source.dart' show watchStatusRevisions;
+import '../../ondra-status/ui/status_types.dart' show StatusRevision;
+import '../../../../../design/form_factor.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/skin.dart';
@@ -26,6 +28,8 @@ import '../../../../../design/tokens.dart';
 typedef MemorySnapshotLoader = Future<MemorySnapshot> Function();
 
 MemorySnapshotLoader memorySnapshotLoader = loadMemorySnapshot;
+Stream<StatusRevision> Function() memoryRevisions = () =>
+    watchStatusRevisions(memoryOnly: true);
 
 /// 记忆星图：把记忆点画成神经元，把关联画成突触。
 ///
@@ -42,7 +46,7 @@ class MemoryPage extends StatefulWidget {
     this.refreshInterval = const Duration(seconds: 12),
   });
 
-  /// 停留在本页时的重读间隔。默认 12 秒：够及时，又不会反复读库。
+  /// 非安卓端停留在本页时的重读间隔。
   final Duration refreshInterval;
 
   @override
@@ -64,6 +68,11 @@ class _MemoryPageState extends State<MemoryPage>
   bool _motionDisabled = false;
 
   Timer? _refreshTimer;
+  StreamSubscription<StatusRevision>? _watch;
+  StatusRevision? _revision;
+  bool _foreground = true;
+  bool _loading = false;
+  bool _dirty = false;
 
   /// 记忆点：从内核的 `memory_fact` / `memory_link` 读出来再排版，
   /// 坐标由 `memory_layout` 按 id 确定性算出，重绘不跳。
@@ -83,9 +92,21 @@ class _MemoryPageState extends State<MemoryPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _persona = currentMemoryPersona;
-    personaClient.addListener(_personaChanged);
-    _refreshTimer = Timer.periodic(widget.refreshInterval, (_) => _load());
-    _load();
+    memoryScopeChanges.addListener(_personaChanged);
+    if (ondraIsAndroid) {
+      _listen();
+    } else {
+      _refreshTimer = Timer.periodic(widget.refreshInterval, (_) => _load());
+      _load();
+    }
+  }
+
+  void _listen() {
+    _watch ??= memoryRevisions().listen((current) {
+      if (current == _revision && !_dirty) return;
+      _revision = current;
+      _load();
+    });
   }
 
   @override
@@ -111,11 +132,18 @@ class _MemoryPageState extends State<MemoryPage>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
     if (state == AppLifecycleState.resumed) {
-      _load();
+      if (ondraIsAndroid) {
+        _listen();
+      } else {
+        _load();
+      }
       _syncPulse();
       return;
     }
+    _watch?.cancel();
+    _watch = null;
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.inactive) {
@@ -133,29 +161,42 @@ class _MemoryPageState extends State<MemoryPage>
       _hovered = null;
       _note = null;
     });
+    _request++;
     _load();
   }
 
   Future<void> _load() async {
+    if (ondraIsAndroid && _loading) {
+      _dirty = true;
+      return;
+    }
     final request = ++_request;
-    final snapshot = await memorySnapshotLoader();
-    if (!mounted || request != _request) return;
-    setState(() {
-      final previous = _points.isEmpty ? null : _points[_selected].record.id;
-      _points = layoutMemoryPoints(snapshot);
-      _note = snapshot.note;
-      _hovered = null;
-      _selected = math.max(
-        0,
-        _points.indexWhere((p) => p.record.id == previous),
-      );
-    });
+    _loading = true;
+    _dirty = false;
+    try {
+      final snapshot = await memorySnapshotLoader();
+      if (!mounted || request != _request) return;
+      setState(() {
+        final previous = _points.isEmpty ? null : _points[_selected].record.id;
+        _points = layoutMemoryPoints(snapshot);
+        _note = snapshot.note;
+        _hovered = null;
+        _selected = math.max(
+          0,
+          _points.indexWhere((p) => p.record.id == previous),
+        );
+      });
+    } finally {
+      _loading = false;
+      if (mounted && _foreground && _dirty) _load();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    personaClient.removeListener(_personaChanged);
+    memoryScopeChanges.removeListener(_personaChanged);
+    _watch?.cancel();
     _refreshTimer?.cancel();
     _pulse.dispose();
     super.dispose();

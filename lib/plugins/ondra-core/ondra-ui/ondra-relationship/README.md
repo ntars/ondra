@@ -32,6 +32,23 @@
 4. 首次额外补足好感剩余空间的 2%、信任的 5%、亲密的 10%。此前已有 n 次谈心时，以上比例乘以 4 / (4 + n)。额外收益至少为这段原有四维总增量的三倍，加上已获得的普通进展，合计至少四倍。没有每日次数上限，面板每项最多显示 100%。
 5. 提炼是异步的。未开启、不可用、提炼失败或没有足够依据时保留普通进展。提炼可能漏判或误判，跨批次拆开的线索可能无法配成一段。未新增模型请求，提炼本身会多用少量输入和输出。
 
+## 承诺与信任
+
+承诺记录谁答应了什么，关系服务独立计算分数。按满分 100 分理解，兑现一次从 40 分加到 42 分。存档仍按 0 到 1 保存，面板仍显示百分比。
+
+| 经用户原话确认的结果 | 信任变化 |
+| --- | --- |
+| 用户兑现，或双方共同兑现 | +2 分，每个角色每天最多奖励 3 次 |
+| 日常小事失约，或耽误后主动补救 | 0 分 |
+| 重要约定明确失约，或小事上本人承认故意欺骗 | −2 分 |
+| 重要约定且本人承认故意欺骗 | −5 分 |
+
+只有订约时用户明确说过重要性或重大后果，才按重要约定处理。提前改期、取消、离线、到期或结果不明均不扣分。角色单独履约和待办不计分。调整限于信任，已达阶段保留，不额外累计聊天量和相处天数。
+
+明确的用户承诺仍可在轮末登记。共同约定、角色承诺与后续结果复用原有的批量记忆提炼，可能晚于聊天到账。提炼多用少量上下文，不增加一条专用模型请求。模型只提出事件和引文，程序复核说话人、可见范围、完整原话和原件版本。没有可用的提炼结果时不推断是否失约。
+
+`memory_promise` 保留原始文字及各次变动的原话编号。确认时以原消息的本地日期计算额度，旧档不追溯奖惩。承诺状态、信任和 `relationship_promise` 回执在同一事务内写入，同一件事只能结算一次。旧插件不带证据的手工结算只更新清单。
+
 ## 1.0.4 存档
 
 `known_days` 保留面板原读数，`contact_days` 保留已经结算的时间权重基数。旧档无法准确还原过去哪些天聊过，不重算历史。新列 `last_active_day` 按角色保存最近有效交流的本地日期。早期存档缺少这项记录时以最后一次关系更新时间判断当天是否已经算过，后续从用户开口时间更新。
@@ -52,7 +69,7 @@
 修改 `src/*.ts` 后用本目录的 `tsconfig.json` 编译到 `lib/`，同步同名产物到 `plugin-profile/node_modules/@ondra/cordis-plugin-ondra-relationship/lib/`。桌面发布使用后者。
 
 ```sh
-node --test test/relationship_stage_test.mjs test/desktop_role_turns_test.mjs test/heart_talk_test.mjs
+node --test test/relationship_stage_test.mjs test/desktop_role_turns_test.mjs test/heart_talk_test.mjs test/promise_lifecycle_test.mjs
 node tool/check_relationship_quota.mjs
 node tool/check_filter_chain.mjs
 flutter test test/relationship_reading_test.dart test/profile_patch_merge_test.dart

@@ -3,7 +3,11 @@ import 'dart:io';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ondra/app/prefs.dart';
 import 'package:ondra/design/primitives.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/profile_config_io.dart'
+    show debugProfileConfigFileOverride, readPluginConfigField;
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/profile_plugins.dart';
@@ -431,6 +435,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('高级管理'));
+    await tester.pumpAndSettle();
     final scrollbar = find.byType(Scrollbar);
     final search = tester.getRect(find.byType(TextField));
     final position = tester.widget<Scrollbar>(scrollbar).controller!.position;
@@ -458,6 +464,196 @@ void main() {
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(find.textContaining('后续说明'), findsNothing);
+
+    setPrefHome(tmp.path);
+    addTearDown(() => setPrefHome(null));
+    addTearDown(() => settingsClient.set('about.developerMode', false));
+    await settingsClient.set('about.developerMode', true);
+    await tester.pumpAndSettle();
+    expect(find.text('自定义插件（optional-route）'), findsOneWidget);
+    expect(find.textContaining('依赖 1 项'), findsNWidgets(2));
+    expect(find.textContaining('（consumer）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'ondra-clock');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义插件（optional-route）'));
+    await tester.pumpAndSettle();
+    expect(find.text('所属层级'), findsOneWidget);
+    expect(find.text('真实包简介。后续说明。'), findsOneWidget);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    await settingsClient.set('about.developerMode', false);
+    await tester.pumpAndSettle();
+    expect(find.text('自定义插件（optional-route）'), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'ondra-clock');
+    expect(patch.readAsStringSync(), _fixture);
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
+  testWidgets('桌面按用途归类插件，跨区查选项、编辑、查看依赖和恢复入口', (tester) async {
+    debugProfileConfigFileOverride = patch.path;
+    addTearDown(() => debugProfileConfigFileOverride = null);
+    patch.writeAsStringSync('''
+- insert:
+    - id: ondra-rhythm
+      name: '@ondra/cordis-plugin-ondra-rhythm'
+    - id: ondra-oral
+      name: '@ondra/cordis-plugin-ondra-oral'
+    - id: ondra-persona-core
+      name: '@ondra/cordis-plugin-ondra-persona-core'
+    - id: ondra-persona-vars
+      name: '@ondra/cordis-plugin-ondra-persona-vars'
+    - id: ondra-memory-recall
+      name: '@ondra/cordis-plugin-ondra-memory-recall'
+    - id: ondra-memory-extract
+      name: '@ondra/cordis-plugin-ondra-memory-extract'
+    - id: ondra-proactive-gate
+      name: '@ondra/cordis-plugin-ondra-proactive-gate'
+    - id: bot-qq
+      name: '@ondra/cordis-plugin-ondra-bot-qq'
+      disabled: true
+    - id: bot-core
+      name: '@ondra/cordis-plugin-ondra-bot-core'
+    - id: consumer
+      name: '@example/consumer'
+      inject: [ondra-rhythm]
+''');
+    final original = patch.readAsStringSync();
+    final client = PluginsClient();
+    addTearDown(client.dispose);
+    await tester.runAsync(client.load);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Center(
+        child: SizedBox(width: 398, height: 525, child: PluginsPage(client: client)),
+      )),
+    ));
+    Future<void> tap(Finder item) async {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(find.text('聊天节奏（ondra-rhythm）'), findsOneWidget);
+    expect(find.text('应用核心'), findsNothing);
+    expect(find.textContaining('（ondra-persona-core）'), findsNothing);
+    expect(find.text('QQ（bot-qq）'), findsNothing);
+    await tap(find.text('外部连接'));
+    expect(find.text('QQ（bot-qq）'), findsOneWidget);
+    expect(find.text('已关闭'), findsOneWidget);
+    expect(find.byType(OndraSwitch), findsOneWidget);
+    expect(find.text('配置'), findsOneWidget);
+    expect(find.text('聊天节奏（ondra-rhythm）'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'consumer');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('（consumer）'), findsNothing);
+    await tap(find.text('高级管理 · 1 项'));
+    expect(find.textContaining('（consumer）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '分条');
+    await tester.pumpAndSettle();
+    expect(find.text('聊天节奏（ondra-rhythm）'), findsOneWidget);
+    await tap(find.text('配置').first);
+    expect(find.text('聊天节奏（ondra-rhythm）'), findsNWidgets(2));
+    expect(find.text('分条回复'), findsNothing);
+    expect(find.text('回复等待'), findsOneWidget);
+    expect(find.text('3 条'), findsOneWidget);
+    expect(find.text('高级设置'), findsOneWidget);
+    await tap(find.text('取消'));
+    await tester.enterText(find.byType(TextField), '怎么称呼我');
+    await tester.pumpAndSettle();
+    expect(find.text('称呼与个性（ondra-persona-vars）'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'no-such-plugin');
+    await tester.pumpAndSettle();
+    expect(find.text('没有匹配的插件'), findsOneWidget);
+    await tap(find.byTooltip('清除搜索'));
+    expect(find.text('QQ（bot-qq）'), findsOneWidget);
+    await tap(find.text('高级管理'));
+    expect(find.textContaining('项配置启用'), findsOneWidget);
+    expect(find.textContaining('（bot-qq）'), findsNothing);
+    expect(find.textContaining('（ondra-rhythm）'), findsNothing);
+    await tester.enterText(find.byType(TextField), '人设核心');
+    await tester.pumpAndSettle();
+    expect(find.text('人设核心（ondra-persona-core）'), findsOneWidget);
+    expect(find.text('配置'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'ondra-rhythm');
+    await tester.pumpAndSettle();
+    expect(find.text('聊天节奏（ondra-rhythm）'), findsOneWidget);
+    expect(find.byType(OndraSwitch), findsNothing);
+    expect(find.text('打开'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'ondra-memory-');
+    await tester.pumpAndSettle();
+    expect(find.text('配置'), findsNWidgets(2));
+    expect(find.byType(OndraSwitch), findsNothing);
+    await tap(find.text('配置').last);
+    expect(find.widgetWithText(TextField, '每轮最多提炼几条'), findsOneWidget);
+    await tap(find.text('取消'));
+    await tester.enterText(find.byType(TextField), '免打扰开始');
+    await tester.pumpAndSettle();
+    await tap(find.text('配置'));
+    final start = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.labelText == '免打扰开始',
+    );
+    expect(tester.widget<TextField>(start).controller!.text, '23:00');
+    expect(find.text('允许角色主动联系我'), findsNothing);
+    await tap(find.text('取消'));
+    await tester.enterText(find.byType(TextField), 'consumer');
+    await tester.pumpAndSettle();
+    await tap(find.textContaining('（consumer）'));
+    expect(find.text('依赖服务'), findsOneWidget);
+    expect(find.textContaining('ondra-rhythm'), findsOneWidget);
+    await tap(find.text('关闭'));
+    await tester.runAsync(() => client.toggle('ondra-rhythm', false));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('无法关闭「聊天节奏」'), findsOneWidget);
+    await tap(find.text('详情'));
+    expect(find.text('错误详情'), findsOneWidget);
+    await tap(find.text('关闭'));
+    expect(patch.readAsStringSync(), original);
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
+
+  testWidgets('功能滑块只写入用户选项，切换页签后保留，插件本体和依赖继续运行', (tester) async {
+    debugProfileConfigFileOverride = patch.path;
+    addTearDown(() => debugProfileConfigFileOverride = null);
+    patch.writeAsStringSync('''
+- insert:
+    - id: ondra-rhythm
+      name: '@ondra/cordis-plugin-ondra-rhythm'
+      config:
+        maxMessages: 2
+    - id: ondra-first-meet
+      name: '@ondra/cordis-plugin-ondra-first-meet'
+      config:
+        auto-start: false
+    - id: consumer
+      name: '@example/consumer'
+      inject: [ondra-rhythm]
+''');
+    final client = PluginsClient();
+    addTearDown(client.dispose);
+    await tester.runAsync(client.load);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: PluginsPage(client: client))));
+    await tester.pumpAndSettle();
+    Finder sliders(String id) =>
+        find.descendant(of: find.byKey(ValueKey(id)), matching: find.byType(OndraSwitch));
+    final rhythm = sliders('ondra-rhythm');
+    final firstMeet = sliders('ondra-first-meet');
+    expect(rhythm, findsNothing);
+    expect(tester.widget<OndraSwitch>(firstMeet).value, isFalse);
+    expect(find.descendant(of: find.byKey(const ValueKey('ondra-first-meet')),
+        matching: find.text('配置')), findsNothing);
+
+    await tester.tap(firstMeet);
+    await tester.pumpAndSettle();
+    expect(readPluginConfigField('ondra-rhythm', 'enable'), isNull);
+    expect(readPluginConfigField('ondra-rhythm', 'maxMessages'), '2');
+    expect(readPluginConfigField('ondra-first-meet', 'autoStart'), 'true');
+    expect(readPluginConfigField('ondra-first-meet', 'auto-start'), isNull);
+    expect(patch.readAsStringSync(), isNot(contains('disabled:')));
+    await tester.tap(find.text('高级管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('功能扩展'));
+    await tester.pumpAndSettle();
+    expect(rhythm, findsNothing);
+    expect(tester.widget<OndraSwitch>(firstMeet).value, isTrue);
+    await tester.pump(const Duration(seconds: 4));
   }, variant: const TargetPlatformVariant({TargetPlatform.macOS, TargetPlatform.windows}));
 
   testWidgets('UI 显示写入/依赖失败，配置计数不称已加载，成功告知重启且保留会话', (tester) async {

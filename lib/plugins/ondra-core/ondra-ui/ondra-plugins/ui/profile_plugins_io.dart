@@ -36,6 +36,10 @@ Future<List<ProfilePluginEntry>> readProfilePlugins() async {
         package: entry.package,
         version: meta.$1,
         desc: meta.$2,
+        dependencies: List.unmodifiable({
+          for (final parent in entry.parents) ...parent.dependencies,
+          ...entry.dependencies,
+        }),
         enabled: policy[entry.id] ?? finalEnabled[entry.id] ?? entry.enabled,
         runtime: policy[entry.id] == false ? PluginRuntimeState.policyBlocked : PluginRuntimeState.unknown,
         blockedReason: policy.containsKey(entry.id) ? '由随包安全策略管理' : entry.blockedReason,
@@ -188,8 +192,9 @@ Future<ProfilePluginWriteResult> _update(
           .map((e) => e.id)
           .toList();
       if (dependents.isNotEmpty) {
-        return ProfilePluginWriteResult.failure(
+        return ProfilePluginWriteResult.blocked(
           '拒绝关闭 $id：已启用的 ${dependents.join('、')} 依赖它，请先关闭下游插件',
+          id, enabled, dependents,
         );
       }
     } else {
@@ -205,8 +210,9 @@ Future<ProfilePluginWriteResult> _update(
           .map((e) => e.id)
           .toList();
       if (missing.isNotEmpty) {
-        return ProfilePluginWriteResult.failure(
+        return ProfilePluginWriteResult.blocked(
           '拒绝启用 $id：请先启用依赖 ${missing.join('、')}',
+          id, enabled, missing,
         );
       }
     }

@@ -22,17 +22,17 @@ void main() {
       'general.launchAtLogin', 'general.preventSleep',
       'general.notify', 'general.notifySound',
       // 人设设定（对话 / 记忆 / 数据 / 语音）
-      'dialog.busySend', 'dialog.enterSend', 'dialog.replyLength',
+      'dialog.enterSend', 'dialog.replyLength',
       'dialog.timeMode',
       'dialog.remember', 'dialog.citeMemory', 'dialog.inferPreference',
-      'memory.retention', 'memory.autoSummarize',
+      'memory.assistedRecall', 'memory.retention', 'memory.autoSummarize',
       'voice.tts', 'voice.timbre', 'voice.rate', 'voice.asrLanguage',
       // 通道接口
       // channels.* 已随 QQ 适配器计划推迟移除（见 settings_spec 注释）。
       // 关于空谷（隐私已并入）
       'privacy.voiceCloud', 'privacy.imageCloud',
       'privacy.screenRead', 'privacy.redactLogs',
-      'about.channel',
+      'about.channel', 'about.developerMode',
       // 日志页底部
       'logs.usageDetail',
     ];

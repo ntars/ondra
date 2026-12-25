@@ -11,8 +11,8 @@
 ///
 /// ## 为什么不用 `File.create(mode:)`
 ///
-/// Dart 的 `File` 没有 `mode` 参数。POSIX 权限只能通过 `chmod` 设，
-/// 所以这里走 `Process.runSync('chmod', ...)`。
+/// Dart 的 `File` 没有 `mode` 参数。安卓直接调用系统 libc，避免每次
+/// 写偏好、保存密钥或恢复文件都要在界面线程启动一个外部进程。
 ///
 /// ## 失败时怎么办
 ///
@@ -24,34 +24,44 @@
 /// 没有 `644` 这个概念，这里的「失败」没有实际含义。
 library;
 
+import 'dart:ffi';
 import 'dart:io';
+
+import 'package:ffi/ffi.dart';
+
+final _androidChmod = DynamicLibrary.open('libc.so')
+    .lookupFunction<
+      Int32 Function(Pointer<Utf8>, Uint32),
+      int Function(Pointer<Utf8>, int)
+    >('chmod');
+
+bool _tighten(FileSystemEntity entity, int mode) {
+  if (Platform.isWindows) return true;
+  try {
+    if (!entity.existsSync()) return false;
+    if (Platform.isAndroid) {
+      final path = entity.path.toNativeUtf8();
+      try {
+        return _androidChmod(path, mode) == 0;
+      } finally {
+        malloc.free(path);
+      }
+    }
+    final args = [mode.toRadixString(8), entity.path];
+    return Process.runSync('chmod', args).exitCode == 0;
+  } on ProcessException {
+    return false;
+  } on FileSystemException {
+    return false;
+  } on ArgumentError {
+    return false;
+  }
+}
 
 /// 把 [file] 的权限收紧到 `600`（仅属主可读写）。
 ///
 /// 返回是否成功。文件不存在时返回 `false`——没有东西可收紧。
-bool tightenFilePermissions(File file) {
-  if (Platform.isWindows) return true;
-  try {
-    if (!file.existsSync()) return false;
-    final result = Process.runSync('chmod', ['600', file.path]);
-    return result.exitCode == 0;
-  } on ProcessException {
-    return false;
-  } on FileSystemException {
-    return false;
-  }
-}
+bool tightenFilePermissions(File file) => _tighten(file, 0x180);
 
 /// 把 [dir] 的权限收紧到 `700`（仅属主可进入）。
-bool tightenDirPermissions(Directory dir) {
-  if (Platform.isWindows) return true;
-  try {
-    if (!dir.existsSync()) return false;
-    final result = Process.runSync('chmod', ['700', dir.path]);
-    return result.exitCode == 0;
-  } on ProcessException {
-    return false;
-  } on FileSystemException {
-    return false;
-  }
-}
+bool tightenDirPermissions(Directory dir) => _tighten(dir, 0x1c0);

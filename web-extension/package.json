@@ -1,6 +1,6 @@
 {
   "name": "ondra-web",
-  "version": "1.0.6",
+  "version": "1.1.0",
   "private": true,
   "description": "空谷 Ondra Web 浏览器扩展：侧边栏轻聊 + 完整新标签页，用户自填 API。",
   "type": "module",

@@ -1,0 +1,18 @@
+{
+  "annotated": [
+    {"purpose":"episode","category":"event","subject":"user","text":"用户报名了摄影比赛。","evidence":[{"messageIndex":0,"quote":"我报名了摄影比赛。"}],"topic":"摄影比赛","salience":60,"arousal":0.3,"event":{"ref":"N1","stage":"open"},"net":{"focus":"摄影比赛"}},
+    {"purpose":"episode","category":"event","subject":"user","text":"摄影比赛时用户和小林吵架了。","evidence":[{"messageIndex":1,"quote":"摄影比赛时我和小林吵架了。"}],"topic":"摄影比赛","salience":65,"arousal":0.6,"event":{"ref":"N2","stage":"open"},"net":{"focus":"吵架","context":"摄影比赛","alsoIn":"N1"},"peer":["p1","小林"]},
+    {"purpose":"episode","category":"event","subject":"user","text":"用户的摄影比赛拿了银奖。","evidence":[{"messageIndex":2,"quote":"摄影比赛拿了银奖。"}],"topic":"摄影比赛","salience":75,"arousal":0.7,"event":{"ref":"N1","stage":"result"},"net":{"object":["o1","银奖"]}},
+    {"purpose":"episode","category":"event","subject":"user","text":"赛后用户和小林互相道歉，和好了。","evidence":[{"messageIndex":3,"quote":"赛后我和小林互相道歉，和好了。"}],"topic":"摄影比赛","salience":70,"arousal":0.6,"event":{"ref":"N2","stage":"result"},"net":{"focus":"和好"},"peer":["p1","小林"]},
+    {"purpose":"episode","category":"event","subject":"user","text":"用户因为借钱又和小林闹翻了。","evidence":[{"messageIndex":4,"quote":"我因为借钱又和小林闹翻了。"}],"topic":"借钱","salience":75,"arousal":0.8,"event":{"ref":"N3","stage":"open"},"net":{"focus":"闹翻","cause":"借钱"},"peer":["p1","小林"]},
+    {"purpose":"episode","category":"event","subject":"user","text":"用户决定不再和小林来往。","evidence":[{"messageIndex":5,"quote":"我决定不再和小林来往。"}],"topic":"借钱","salience":80,"arousal":0.7,"event":{"ref":"N3","stage":"result"},"net":{"focus":"不再来往"},"peer":["p1","小林"]}
+  ],
+  "original": [
+    {"purpose":"episode","category":"event","subject":"user","text":"用户报名了摄影比赛。","evidence":[{"messageIndex":0,"quote":"我报名了摄影比赛。"}],"event":{"ref":"N1","stage":"open"},"topic":"摄影比赛报名","salience":60,"arousal":0.3},
+    {"purpose":"episode","category":"event","subject":"user","text":"摄影比赛时用户和小林吵架了。","evidence":[{"messageIndex":1,"quote":"摄影比赛时我和小林吵架了。"}],"event":{"ref":"N1","stage":"step"},"topic":"摄影比赛争吵","salience":55,"arousal":0.6},
+    {"purpose":"episode","category":"event","subject":"user","text":"用户在摄影比赛拿了银奖。","evidence":[{"messageIndex":2,"quote":"摄影比赛拿了银奖。"}],"event":{"ref":"N1","stage":"result"},"topic":"摄影比赛获奖","salience":75,"arousal":0.7},
+    {"purpose":"episode","category":"person","subject":"user","text":"赛后用户和小林互相道歉，和好了。","evidence":[{"messageIndex":3,"quote":"赛后我和小林互相道歉，和好了。"}],"event":{"ref":"N2","stage":"result"},"topic":"和小林和好","salience":60,"arousal":0.5},
+    {"purpose":"episode","category":"person","subject":"user","text":"用户因为借钱又和小林闹翻了。","evidence":[{"messageIndex":4,"quote":"我因为借钱又和小林闹翻了。"}],"event":{"ref":"N2","stage":"reopen"},"topic":"借钱闹翻","salience":70,"arousal":0.7},
+    {"purpose":"episode","category":"person","subject":"user","text":"用户决定不再和小林来往。","evidence":[{"messageIndex":5,"quote":"我决定不再和小林来往。"}],"event":{"ref":"N2","stage":"result"},"topic":"和小林断交","salience":80,"arousal":0.7}
+  ]
+}

@@ -1,6 +1,45 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// Copied into the staged SDK below. Keep this projection self-contained and
+// allow-list scalar readings only. peek()/stats() do not consume quota or
+// advance the character clock. Never serialize service objects or full config.
+export function inspectRuntime(ctx) {
+  const snapshot = {
+    uptime: Math.floor(process.uptime()),
+    memory: process.memoryUsage().rss,
+    node: process.version,
+  };
+  try {
+    const {energy, frozen, activities, interests, notes} = ctx.get('ondra-life-rhythm').stats();
+    snapshot.life = {energy, frozen, activities, interests, notes};
+  } catch { /* Optional service. */ }
+  try {
+    const gate = ctx.get('ondra-proactive-gate');
+    const {buckets, budget, quietNow, circuitOpen, retryUntil, mutedUntil, at} = gate.peek();
+    // The global rate limit and the budget for unsolicited conversation
+    // count different things. A caller may also supply a rhythm override.
+    snapshot.contact = {
+      enabled: gate.available, quiet: quietNow, paused: circuitOpen,
+      muted: mutedUntil > at, retrying: retryUntil > at,
+      start: gate.settings.quietStart, end: gate.settings.quietEnd,
+      dayUsed: buckets.day.used, dayCap: buckets.day.cap,
+      used: budget.used, cap: budget.quota, remaining: budget.remaining,
+    };
+    const rhythm = ctx.get('ondra-proactive-quota');
+    if (rhythm?.available) snapshot.contact.base = rhythm.quota(at).base;
+  } catch { /* Optional service. */ }
+  try {
+    const {enable, maxChars, reviewEnabled, reviewMaxRounds} = ctx.get('ondra-filter-chain').settings;
+    snapshot.filter = {enable, maxChars, reviewEnabled, reviewMaxRounds};
+  } catch { /* Optional service. */ }
+  try {
+    const {enable, assistedRecall, fuse} = ctx.get('ondra-memory-recall').settings;
+    snapshot.recall = {enable, assistedRecall, fuse};
+  } catch { /* Optional service. */ }
+  return snapshot;
+}
+
 // Reuse the loader's diagnostic projection. The SDK response deliberately
 // leaves out configuration, source paths, prompts and service records.
 export function installPluginStatus(root) {
@@ -18,7 +57,26 @@ export function installPluginStatus(root) {
   const piAi = module('dsh-llm-pi-ai');
   replace(piAi, 'export { Config, PiAiAdapter,',
       'export { resolveProfiles as ondraResolveProfiles };\n');
+  // Observe the same projected input that the adapter receives. Do not call
+  // the withdrawal service again or fall back to the unprojected request.
+  replace(module('dsh-llm'), 'iterator = dispatch(this.forAdapter(forRecipient, adapter))[Symbol.asyncIterator]();',
+      'if (forRecipient.sessionId != null) {\n' +
+      '\t\t\t\t\ttry { this.ctx.get("ondra-filter-chain")?.inspection?.dispatched?.(forRecipient); }\n' +
+      '\t\t\t\t\tcatch { /* Diagnostics must never interrupt dispatch. */ }\n' +
+      '\t\t\t\t}\n\t\t\t\t');
   const server = module('dsh-sdk-jsonrpc-server');
+  // Arm only the exact, explicitly requested prompt. Do not change the message
+  // source or store the inspection flag/content in the durable session.
+  replace(server, 'rec.handle.agent.followup(message);', `if (params.ondraInspect === "summary" || params.ondraInspect === "content") {
+                try {
+                    const session = rec.handle.agent.session;
+                    const sessionId = String(session.id);
+                    const messageId = message.id;
+                    this.ctx.get("ondra-filter-chain")?.inspection?.watch(session, messageId, params.ondraInspect,
+                        report => this.transport.notify("ondra.inspection", {sessionId, messageId, report}));
+                } catch { /* Missing observers must never prevent a message from being sent. */ }
+            }
+            `);
   replace(server, 'case "initialize": return this.initialize(params);', `case "ondra/reminders/receipts": {
                 if (!this.initialized) throw new Error("Initialize the SDK first");
                 const schedule = this.ctx.get("schedule");
@@ -84,7 +142,11 @@ export function installPluginStatus(root) {
                     const { id, state, version } = ondraPluginState(this.ctx, entry);
                     return { id, state, version };
                 });
-                return { version: getDshRuntimeVersion(), plugins };
+                const result = { version: getDshRuntimeVersion(), plugins };
+                if (params?.ondraInspect === true) {
+                    result.inspection = (${inspectRuntime.toString()})(this.ctx);
+                }
+                return result;
             }
             `);
 }

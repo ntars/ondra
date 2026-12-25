@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { applyEvent, initialState, renderReceipt, withoutTimeReceipts, installStoryTimeProjection } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-prompt-inject/lib/chat-time.js';
+import { applyEvent, initialState, renderReceipt, projectChatMessages, installChatProjection } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-prompt-inject/lib/chat-time.js';
 import { completeConfig } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-prompt-inject/lib/settings.js';
 import { timelineTextOf } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-prompt-inject/lib/types.js';
 
@@ -62,19 +62,19 @@ test('只过滤有来源标记的时间段，混合段保留其他内容，用�
     const onlyTime = snapshot([receiptSection]);
     const unknown = { ...onlyTime, content: [{ type: 'text', text: '不认识的格式' }] };
     const original = Object.freeze([user, onlyTime, mixed, model, unknown]);
-    const request = withoutTimeReceipts(original, joinSections);
+    const request = projectChatMessages(original, joinSections);
     assert.deepEqual(request, [user, snapshot([otherSection]), model, unknown]);
     assert.strictEqual(request[0], user);
     assert.strictEqual(request[2], model);
     assert.strictEqual(request[3], unknown);
     assert.deepEqual(original[2], snapshot([otherSection, receiptSection]));
-    assert.strictEqual(withoutTimeReceipts(request, joinSections), request);
+    assert.strictEqual(projectChatMessages(request, joinSections), request);
 });
 
 test('只改适配器出站请求，保留 prepared call，卸载后恢复', () => {
     const adapter = { adapterStream(request, prepared) { return [this, request, prepared]; } };
     const llm = Object.create(adapter);
-    const remove = installStoryTimeProjection(llm, joinSections);
+    const remove = installChatProjection(llm, joinSections);
     const request = Object.freeze({ messages: Object.freeze([snapshot([receiptSection])]), sessionId: 'same-session' });
     const prepared = {};
     const [receiver, sent, route] = llm.adapterStream(request, prepared);
@@ -85,4 +85,45 @@ test('只改适配器出站请求，保留 prepared call，卸载后恢复', () 
     remove();
     assert.strictEqual(llm.adapterStream, adapter.adapterStream);
     assert.strictEqual(llm.adapterStream(request, prepared)[1], request);
+});
+
+test('一次提交的多条发言各自计时，取消仍按 SDK 消息移除，剧情请求不泄露时间', () => {
+    const entry = (...times) => ({
+        role: 'user', source: { kind: 'user' },
+        content: times.map((at, index) => ({ type: 'text', text: String(index), ondraSentAt: at })),
+    });
+    const batch = entry(200, 450);
+    batch.content.splice(1, 0, {type: 'image', attachment: 'ref'});
+    const splice = (state, edits) => applyEvent(state, {
+        type: 'agent/inbox/spliced', time: 500,
+        data: { target: 'next-turn', start: 0, inserted: [], ...edits },
+    });
+    let state = splice(initialState(), { inserted: [entry(101, 102), batch, {role: 'user', source: {kind: 'user'}}] });
+    state = splice(state, { removedCount: 1, outcome: 'canceled' });
+    state = splice(state, { removedCount: 2 });
+    assert.deepEqual(state.batch, [200, 450, 500]);
+    assert.deepEqual(projectChatMessages([batch], joinSections)[0].content, [
+        { type: 'text', text: '0' }, {type: 'image', attachment: 'ref'}, { type: 'text', text: '1' },
+    ]);
+    assert.equal(batch.content[0].ondraSentAt, 200);
+});
+
+test('连发分行只影响模型出站文本。现实时间保留回执，剧情时间移除回执，网关转发不重复分行', () => {
+    const input = Object.freeze({
+        role: 'user', source: { kind: 'user' },
+        content: ['给我留一份', '不，还是两份', '谢谢'].map((text, i) =>
+            Object.freeze({ type: 'text', text, ondraSentAt: 100 + i })),
+    });
+    const receipt = snapshot([receiptSection]);
+    for (const join of [undefined, joinSections]) {
+        const llm = { adapterStream: request => request.messages };
+        const remove = installChatProjection(llm, join);
+        const projected = llm.adapterStream({ messages: [input, receipt] });
+        assert.equal(projected[0].content.map(b => b.text).join(''), '给我留一份\n不，还是两份\n谢谢');
+        assert.ok(!JSON.stringify(projected).includes('ondraSentAt'));
+        assert.equal(projected[1], join ? undefined : receipt);
+        assert.equal(llm.adapterStream({ messages: projected }), projected);
+        assert.equal(input.content[1].text, '不，还是两份');
+        remove();
+    }
 });

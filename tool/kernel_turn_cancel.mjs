@@ -39,7 +39,19 @@ export function installTurnCancellation(nodeModules) {
     ['this.throwError(error);\n\t\t\t}\n\t\t}\n\t\tif (!this.inbox.hasPending)', 'this.throwError(error);\n\t\t\t} finally {\n\t\t\t\tphase.promptId = undefined;\n\t\t\t\tphase.cancelledTurn?.resolve();\n\t\t\t\tphase.cancelledTurn = undefined;\n\t\t\t}\n\t\t}\n\t\tif (!this.inbox.hasPending)'],
   ]);
   edit(moduleFile('dsh-sdk-jsonrpc-server'), [
-    ['return { serverInfo: {', 'return { capabilities: { identifiedTurns: true, scheduledReceipts: true }, serverInfo: {'],
+    ['return { serverInfo: {', 'return { capabilities: { identifiedTurns: true, scheduledReceipts: true, ondraBubbles: true }, serverInfo: {'],
+    // Use the SDK's abortable host request. A stopped turn releases the pending
+    // request and the native assistant stream persists only its accepted prefix.
+    ['rec.handle.agent.followup(message);', `if (params.ondraBubbles === true) {
+                const session = rec.handle.agent.session;
+                const sessionId = String(session.id);
+                const messageId = message.id;
+                this.ctx.get("ondra-filter-chain")?.bubbleDeliveries?.set(session, {
+                    messageId,
+                    deliver: (text, signal) => this.transport.request("ondra/bubble", {sessionId, messageId, text}, signal)
+                });
+            }
+            rec.handle.agent.followup(message);`],
     ['case "session/prompt": return this.prompt(params);', `case "session/cancel": {
 				const { sessionId, messageId } = params ?? {};
 				if (!this.initialized || typeof sessionId !== "string" || typeof messageId !== "string" || !messageId) throw new TypeError("session/cancel requires sessionId and messageId");

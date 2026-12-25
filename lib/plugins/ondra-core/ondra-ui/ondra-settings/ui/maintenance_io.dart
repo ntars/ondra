@@ -7,12 +7,15 @@ import 'package:flutter/services.dart' show MethodChannel;
 
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/home_dir.dart';
-import '../../../../../app/offline_data_guard.dart';
+import '../../../../../app/offline_data_guard.dart' as guard;
+import '../../../../../app/offline_data_guard.dart'
+    show maintenanceDataIsOffline, maintenanceOfflineHint;
+
+import '../../../../../app/platform_capabilities.dart';
+import 'profile_config.dart';
 
 export '../../../../../app/offline_data_guard.dart'
     show maintenanceOfflineHint, maintenanceDataIsOffline;
-import '../../../../../app/platform_capabilities.dart';
-import 'profile_config.dart';
 
 const MethodChannel _permissionChannel = MethodChannel('ondra/permissions');
 
@@ -232,6 +235,12 @@ class OndraMaintenance {
         bytes += await dest.length();
       }
 
+      if (ondraCapabilities.androidDocuments) {
+        await verifyExportDatabase(
+          out,
+          mustExist: File('$home/user/ondra.db').existsSync(),
+        );
+      }
       await File('${out.path}/ondra-export.json').writeAsString(
         const JsonEncoder.withIndent('  ').convert({
           'version': 1,
@@ -271,6 +280,12 @@ class OndraMaintenance {
       }
     }
   }
+
+  /// 委托宿主层的导出库校验（与导入导出页共用同一真源）。
+  static Future<void> verifyExportDatabase(
+    Directory staged, {
+    required bool mustExist,
+  }) => guard.verifyExportDatabase(staged, mustExist: mustExist);
 
   /// 递归拷贝目录（Windows 侧导出用）。符号链接已在导出入口统一拒绝，
   /// 这里只处理文件与目录两种实体；中途失败抛异常，由调用方清理 partial。

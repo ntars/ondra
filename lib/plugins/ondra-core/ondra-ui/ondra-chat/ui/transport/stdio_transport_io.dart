@@ -3,19 +3,27 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../../../../app/bundled_runtime.dart';
+import '../../../../../../app/data_maintenance.dart';
 import '../../../../../../app/home_dir.dart';
 import '../../../../../../app/independent_chat.dart';
+import '../../../../../../app/kernel_status.dart';
 import '../../../../../../app/model_api_connection_io.dart';
 import '../../../../../../app/profile_patch_merge.dart';
 import '../../../../../../app/runtime_seed.dart';
 import 'scheduled_notifications_io.dart';
 import '../../../../../../app/login_shell_environment.dart';
+import '../../../ondra-developer/ui/inspection.dart';
 import '../chat_client.dart';
 import '../../../ondra-settings/ui/profile_config.dart';
 import '../chat_history.dart';
 import '../chat_history_io.dart';
 import '../withdrawal_source_error.dart';
+import 'desktop_role_io.dart';
+import 'desktop_records_io.dart';
+import 'desktop_roster_io.dart';
+import 'desktop_model_pool_io.dart';
 import 'desktop_session_io.dart';
+import 'prompt_blocks_io.dart';
 import 'rpc_frames.dart';
 
 class _KernelLaunch {
@@ -41,6 +49,8 @@ class _Connection {
   _Connection(this.dailyLifeEndpoint);
 
   final File? dailyLifeEndpoint;
+  Directory? roleLaunch;
+  String? modelKey;
   final ready = Completer<void>();
   final closed = Completer<void>();
   final pending = <int, Completer<RpcFrame>>{};
@@ -55,17 +65,22 @@ class _Connection {
   bool proactiveQueued = false;
   int? proactiveTurn;
   bool identifiedTurns = false;
+  bool bubbleReceipts = false;
   Timer? reminders;
   bool readingReminders = false;
   bool closing = false;
 }
 
+typedef _Reply = ({List<String> blocks, void Function()? confirm});
+
 class _Turn {
+  _Turn(this.inspection);
+  final InspectedTurn? inspection;
   Future<RpcFrame>? receipt;
   bool waitingForPreviousTurn = false;
   String? sessionId;
-  final output = StreamController<List<String>>();
-  final events = StreamController<Map<String, dynamic>>();
+  final output = StreamController<_Reply>();
+  final events = StreamController<RpcFrame>();
   bool done = false;
 
   void finish([Object? error, StackTrace? stack]) {
@@ -81,6 +96,8 @@ class StdioDshTransport
     implements
         DshTransport,
         SegmentedTransport,
+        BatchTransport,
+        ObservableTransport,
         ResumableDshTransport,
         WarmableDshTransport,
         ChatBubbleTiming,
@@ -113,8 +130,8 @@ class StdioDshTransport
 
   void _loadBubbleTiming() {
     String? read(String key, String camel) =>
-        readPluginConfigField('ondra-rhythm', key, dshHome: _dshHome) ??
-        readPluginConfigField('ondra-rhythm', camel, dshHome: _dshHome);
+        readPluginConfigField('ondra-rhythm', camel, dshHome: _dshHome) ??
+        readPluginConfigField('ondra-rhythm', key, dshHome: _dshHome);
     double value(String key, String camel, double initial, int min, int max) {
       final n = double.tryParse(read(key, camel) ?? '');
       return n != null && n.isFinite ? n.clamp(min, max).toDouble() : initial;
@@ -133,7 +150,11 @@ class StdioDshTransport
 
   StdioDshTransport({
     this.binary,
+    this.modelPool,
+    this.boundPersonaId,
     this.onReady,
+    this.onDisconnected,
+    this.statusEvents,
     this.modelId = 'group/ntars',
     this.provider = 'magpie',
     Map<String, String>? environment,
@@ -150,15 +171,21 @@ class StdioDshTransport
     this.previousClosed,
     String? resumeSessionId,
     bool desktopProactive = false,
-  }) : desktopProactive =
-           desktopProactive &&
-           (Platform.isWindows || Platform.isMacOS || Platform.isLinux),
+  }) : desktopProactive = desktopProactive && supportsDesktopSessions,
        environment = Map.unmodifiable(environment ?? Platform.environment),
        binaryArgs = List.unmodifiable(binaryArgs),
        _sessionId = resumeSessionId;
 
+  static bool get supportsDesktopSessions =>
+      Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
   final String? binary;
+  final DesktopModelPool? modelPool;
+  /// 安卓只有在角色、草稿和聊天记录都绑定成功后才能连接。
+  final String? Function()? boundPersonaId;
+  final KernelStatus? statusEvents;
   final void Function(StdioDshTransport, int)? onReady;
+  final void Function(DshTransport, String)? onDisconnected;
   static int _connectionSerial = 0;
   final String modelId;
   final String provider;
@@ -175,7 +202,8 @@ class StdioDshTransport
   ///
   /// 普通请求的 [requestTimeout] 往往很短（测试用 180ms 验证“明确失败”），
   /// 但同一时限套在冷启动上会把 Node 启动慢一点误报成初始化超时。
-  /// 不传时沿用 [requestTimeout]，保持既有行为。
+  /// 不传时桌面沿用 [requestTimeout]；安卓首装要在低速存储上初始化插件和数据库，
+  /// 给首次握手 90 秒，普通请求仍用原时限。
   final Duration? startupTimeout;
 
   /// 整轮硬上限，不是首 token 上限；本地长推理可由调用方进一步调高。
@@ -211,6 +239,7 @@ class StdioDshTransport
     // response handler checks that it still belongs to the live transport.
     await _close(connection, graceful: true);
     if (identical(_connection, connection)) {
+      statusEvents?.setAvailable(false);
       _connection = null;
       _retired = connection.closed.future;
     }
@@ -227,10 +256,120 @@ class StdioDshTransport
   static int _nextSession = 1;
   String? _sessionId;
   final bool desktopProactive;
+
+  // 角色的会话指针与气泡记录必须一起切换。手机同样需要续聊，
+  // 仅主动消息的环境变量、收件箱与事件订阅限于桌面。
+  bool get _persistSession => desktopProactive || _personaId != null;
   late DesktopSession _desktop = DesktopSession(_dshHome);
   String? _personaId;
   String? get chatPersonaId => _personaId;
   JsonlChatHistoryStore? _personaHistory;
+  DesktopRole? _role;
+  DesktopRole? get role => _role;
+  bool get replying =>
+      _active != null ||
+      _connection?.proactiveTurn != null ||
+      _connection?.proactiveQueued == true;
+  // 归档等操作走 RPC，生活表走独立的 HTTP 通道。两者都要在休眠、
+  // 更新人设和停机维护前排空，但不应该在角色列表里显示为“正在回复”。
+  int _dailyRequests = 0;
+  bool get working =>
+      replying ||
+      _dailyRequests > 0 ||
+      _warmupTask != null ||
+      _connection?.opening == true ||
+      _connection?.pending.isNotEmpty == true;
+  Directory get roleDirectory => _desktop.pointer.parent;
+  String get avatarDirectory => _role!.original ? '$_home/.ondra' : _role!.root;
+  // 保存方法引用时固定这次绑定，手机复用连接后不能跟到下一个角色。
+  Set<String> Function() get ownedSessions => _desktop.ownedSessions;
+
+  bool _allowProactive = true;
+  bool _chatBusy = false;
+  void Function()? onUnexpectedClose;
+  void Function()? onActivity;
+  void allowProactive(bool enabled, {bool wake = false}) {
+    _allowProactive = enabled;
+    _refreshActivity(wake: wake);
+  }
+
+  @override
+  void setChatBusy(bool busy) {
+    if (!desktopProactive) return;
+    _chatBusy = busy;
+    try {
+      _refreshActivity();
+    } on FileSystemException catch (error) {
+      // A temporary grant failure must not lose the user's submission.
+      _log('desktop activity sync failed: ${error.message}');
+    }
+  }
+
+  void _refreshActivity({bool wake = false}) {
+    final connection = _connection;
+    if (connection == null || connection.roleLaunch == null ||
+        connection.opening || connection.closing) {
+      return;
+    }
+    _signalActivity(connection, wake: wake);
+  }
+
+  void _signalActivity(_Connection connection, {bool wake = false}) {
+    final launch = connection.roleLaunch;
+    if (launch == null) return;
+    final file = File('${launch.path}/activity');
+    if (!_allowProactive || _chatBusy) {
+      if (file.existsSync()) file.deleteSync();
+      return;
+    }
+    writeDesktopRecord(file, wake ? 'wake' : 'active');
+  }
+
+  // Before the first upgrade, a fixed persona-core ID took precedence over
+  // the loader's preference. Subsequent launches use the saved hot selection.
+  String? previousDesktopPersona() {
+    final dir = DesktopSession.directoryFor(_dshHome, '$_home/.ondra');
+    return DesktopRoster.followsLoader(dir) ? null : _configuredPersona();
+  }
+
+  /// Multi-role transports are bound once, including all reconnects. A switch
+  /// selects another client, it never repurposes an existing child process.
+  ChatHistoryStore bindRole(String id, {required String initialId}) {
+    if (!desktopProactive || _connection != null || _personaId != null) {
+      throw StateError('角色只能在新建的桌面连接上绑定。');
+    }
+    final home = '$_home/.ondra';
+    final root = readPluginConfigField(
+      'ondra-path-layout',
+      'root',
+      dshHome: _dshHome,
+    )?.trim();
+    final path = root != null && root.isNotEmpty
+        ? root
+        : environment['ONDRA_HOME'] ?? home;
+    final original = _configuredPersona() ?? initialId;
+    final desktop = DesktopSession.forPersona(
+      home: _dshHome,
+      workspace: _workspace,
+      personaId: id,
+      dataRoot: home,
+      legacyOwner: original,
+    );
+    _role = DesktopRole.bind(
+      personaId: id,
+      initialId: original,
+      dataRoot: path.startsWith('~/') || path.startsWith('~\\')
+          ? '$_home/${path.substring(2)}'
+          : path,
+      dshHome: _dshHome,
+      sessions: desktop.pointer.parent.parent,
+    );
+    _desktop = desktop;
+    // The roster grants permission after the role binding is verified.
+    _allowProactive = false;
+    _personaId = id;
+    return _personaHistory = JsonlChatHistoryStore(path: desktop.historyPath);
+  }
 
   /// 和内核一样优先使用手动固定的人设，其余跟随加载器。
   String? _configuredPersona() {
@@ -254,8 +393,7 @@ class StdioDshTransport
 
   /// 仅在内核停机时绑定。单改关系身份不影响会话，重新连接复用原历史。
   ChatHistoryStore? preparePersona(String fallbackId, {bool reload = false}) {
-    if (!desktopProactive) return null;
-    if (_connection != null) throw StateError('请在内核停止后切换人设。');
+    if (_connection != null || _role != null) throw StateError('请在内核停止后切换人设。');
     final id = _configuredPersona() ?? fallbackId;
     if (id == _personaId && !reload && _desktop.pointer.parent.existsSync()) {
       return _personaHistory;
@@ -269,14 +407,14 @@ class StdioDshTransport
     _desktop = desktop;
     _personaId = id;
     _sessionId = null;
-    _newDesktopSession = false;
+    _newSessionSelected = false;
     _stepStart = null;
     return _personaHistory = JsonlChatHistoryStore(path: desktop.historyPath);
   }
 
   final _proactive = StreamController<ChatHistoryRecord>.broadcast();
   Future<void> _rebinding = Future.value();
-  bool _newDesktopSession = false;
+  bool _newSessionSelected = false;
   @override
   Stream<ChatHistoryRecord> get proactiveMessages => _proactive.stream;
   String _newId() =>
@@ -291,6 +429,15 @@ class StdioDshTransport
 
   @override
   Future<Map<String, dynamic>> dailyLife(Map<String, Object?> request) async {
+    _dailyRequests++;
+    try {
+      return await _dailyLife(request);
+    } finally {
+      _dailyRequests--;
+    }
+  }
+
+  Future<Map<String, dynamic>> _dailyLife(Map<String, Object?> request) async {
     await connect();
     final connection = _connection;
     final file = connection?.dailyLifeEndpoint;
@@ -319,7 +466,11 @@ class StdioDshTransport
       call.headers.contentType = ContentType.json;
       call.write(jsonEncode(request));
       final response = await call.close().timeout(const Duration(seconds: 90));
-      final data = jsonDecode(await utf8.decoder.bind(response).join()) as Map;
+      final body = await utf8.decoder
+          .bind(response)
+          .timeout(const Duration(seconds: 5))
+          .join();
+      final data = jsonDecode(body) as Map;
       _checkConnection(connection);
       if (response.statusCode != HttpStatus.ok) {
         throw StateError(data['error']?.toString() ?? '每日生活请求失败');
@@ -331,14 +482,12 @@ class StdioDshTransport
   }
 
   String get _home {
+    // Android 的环境变量可能指向 / 或缓存目录，必须与 profile 种子目录一致。
+    if (Platform.isAndroid) return ondraUserHome;
     for (final key in ['HOME', 'USERPROFILE']) {
       final value = environment[key];
       if (value != null && value.isNotEmpty) return value;
     }
-    // 安卓进程没有 HOME/USERPROFILE，但 seed 写进的是 ondraUserHome；
-    // 传输层必须认同一个目录，否则内核去 cwd（`/`）找 profile，必然报
-    // 「profile does not exist」。桌面仍然优先 HOME，这里只补安卓。
-    if (Platform.isAndroid) return ondraUserHome;
     return Directory.current.path;
   }
 
@@ -410,9 +559,11 @@ class StdioDshTransport
     );
   }
 
-  /// 所有内核进程共用同一个应用专用工作区。GUI 启动时 cwd 可能是 `/` 或
-  /// 用户主目录；沙箱不能把边界建立在这种不可控值上。
+  /// 原角色保留原工作区，后来加入的角色分别使用自己的工作区。
   String get _workspace {
+    if (_role case final role? when !role.original) {
+      return '${role.root}/workspace';
+    }
     final configured = environment['ONDRA_WORKSPACE_ROOT'];
     if (configured != null && configured.trim().isNotEmpty) {
       return configured;
@@ -435,9 +586,16 @@ class StdioDshTransport
       await retired;
       await previousClosed;
       _checkConnection(connection);
-      final seed = seedRuntimeProfile(dshHome: _dshHome);
+      if (boundPersonaId != null &&
+          (_personaId == null || boundPersonaId!() != _personaId)) {
+        throw StateError('未能确认聊天记录所属角色，请在设置中重新选择角色并重连。');
+      }
+      final seed = await prepareRuntimeProfile(dshHome: _dshHome);
+      _checkConnection(connection);
       // 自动断线重连不能拿上个角色的会话号启动已改过人设的内核。
-      if (_personaId != null &&
+      final role = _role;
+      if (role == null &&
+          _personaId != null &&
           (_configuredPersona() ?? _personaId) != _personaId) {
         throw StateError('人设已改变，请在设置中重连内核。');
       }
@@ -450,7 +608,7 @@ class StdioDshTransport
       // PATH/代理/模型变量内核子进程看不到。探测失败（超时/无 shell）
       // 不拦启动，退回继承环境。
       var childEnvironment = environment;
-      if (!Platform.isWindows &&
+      if ((Platform.isMacOS || Platform.isLinux) &&
           inheritLoginShellEnvironment &&
           !IndependentChat.active) {
         try {
@@ -499,6 +657,18 @@ class StdioDshTransport
         childEnvironment['PATH'] ??
             (Platform.isWindows ? '' : '/usr/bin:/bin:/usr/sbin:/sbin'),
       ].join(Platform.isWindows ? ';' : ':');
+      File? rolePatch, acknowledgement;
+      if (desktopProactive) {
+        connection.roleLaunch = Directory(_dshHome).createTempSync('.desktop-');
+      }
+      if (role != null) {
+        final directory = connection.roleLaunch!;
+        rolePatch = File('${directory.path}/role.patch.yml')
+          ..writeAsStringSync(role.overlay);
+        acknowledgement = File('${directory.path}/bound.json');
+      }
+      final admission = role == null ? null : modelPool?.register(role.id);
+      connection.modelKey = admission?['ONDRA_MODEL_POOL_KEY'];
       final process = await Process.start(
         launch.exe,
         [
@@ -512,14 +682,19 @@ class StdioDshTransport
             launch.securityPatch!,
           ],
           if (route != null) ...['--patch', route],
+          if (rolePatch != null) ...['--patch', rolePatch.absolute.path],
         ],
         environment: {
           ...childEnvironment,
+          ...?admission,
+          if (role != null) ...role.environment(acknowledgement!),
           'DSH_HOME': _dshHome,
           if (connection.dailyLifeEndpoint case final file?)
             'ONDRA_DAILY_LIFE_ENDPOINT_FILE': file.absolute.path,
-          if (desktopProactive)
+          if (desktopProactive) ...{
             'ONDRA_DESKTOP_SESSION_FILE': _desktop.pointer.absolute.path,
+            'ONDRA_DESKTOP_ACTIVITY': '${connection.roleLaunch!.absolute.path}/activity',
+          },
           'ONDRA_ACTIVE_PROFILE': '$_dshHome/profiles/$ondraRuntimeProfileName',
           if (launch.bundledRoot != null)
             'ONDRA_RUNTIME_ROOT': Directory(launch.bundledRoot!).parent.path,
@@ -528,10 +703,8 @@ class StdioDshTransport
           'ONDRA_DESKTOP_IN_PROCESS': '1',
           'ONDRA_WORKSPACE_ROOT': workspace,
           'PATH': path,
-          // 安卓：node 的动态依赖（openssl/icu/…）全在 nativeLibraryDir，
-          // bionic linker 只看 LD_LIBRARY_PATH 与自己的默认路径。
-          if (Platform.isAndroid)
-            'LD_LIBRARY_PATH': ondraBundledRuntime?.libDir ?? '',
+          // 同目录依赖由 RUNPATH=$ORIGIN 解析，不污染其他架构的子进程。
+          if (Platform.isAndroid) 'HOME': _home,
         },
         workingDirectory: workspace,
         includeParentEnvironment: false,
@@ -548,7 +721,21 @@ class StdioDshTransport
               if (frame == null) return;
               if (frame.isResponse && frame.id != null) {
                 connection.pending.remove(frame.id)?.complete(frame);
+              } else if (frame.isRequest && frame.method == 'ondra/bubble') {
+                connection.frames.add(frame);
               } else if (frame.isNotification) {
+                if (frame.method == 'ondra.status.changed' ||
+                    frame.method == 'ondra.status.unavailable') {
+                  if (identical(_connection, connection) &&
+                      !connection.closing) {
+                    if (frame.method == 'ondra.status.changed') {
+                      statusEvents?.receive(frame.params?['changed']);
+                    } else {
+                      statusEvents?.setAvailable(false);
+                    }
+                  }
+                  return;
+                }
                 if (connection.ready.isCompleted) _ingestUsage(frame);
                 if (!desktopProactive ||
                     !_consumeProactive(connection, frame)) {
@@ -557,7 +744,7 @@ class StdioDshTransport
               }
             },
             onError: (Object error, StackTrace stack) {
-              _disconnect(connection, error, stack);
+              _disconnect(connection, error, stack: stack);
             },
           );
       connection.stderr = process.stderr
@@ -579,14 +766,14 @@ class StdioDshTransport
               }
             },
             onError: (Object error, StackTrace stack) {
-              _disconnect(connection, error, stack);
+              _disconnect(connection, error, stack: stack);
             },
           );
       unawaited(
         process.stdin.done.then<void>(
           (_) {},
           onError: (Object error, StackTrace stack) {
-            _disconnect(connection, error, stack);
+            _disconnect(connection, error, stack: stack);
           },
         ),
       );
@@ -605,22 +792,55 @@ class StdioDshTransport
         }),
       );
       _log('process started, pid=${process.pid}; sending initialize');
-      final handshake = await _call(connection, 'initialize', {
-        'cwd': workspace,
-        'provider': provider,
-        'model': modelId,
-        // 推理能力/默认档位由受管 profile 提供。SDK 的 adapterDefaults 投影
-        // 会在 resume 时重新解析，不能给非推理模型硬传 reasoningEffort: off。
-      }, timeout: startupTimeout);
+      final handshake = await _call(
+        connection,
+        'initialize',
+        {
+          'cwd': workspace,
+          'provider': provider,
+          'model': modelId,
+          if (statusEvents != null || boundPersonaId != null)
+            'capabilities': {
+              if (statusEvents != null) 'ondraStatusEvents': true,
+              if (boundPersonaId != null) 'ondraPersona': true,
+            },
+          // 推理能力/默认档位由受管 profile 提供。SDK 的 adapterDefaults 投影
+          // 会在 resume 时重新解析，不能给非推理模型硬传 reasoningEffort: off。
+        },
+        timeout:
+            startupTimeout ??
+            (Platform.isAndroid ? const Duration(seconds: 90) : null),
+      );
       final capabilities = handshake.result?['capabilities'];
       connection.identifiedTurns =
           capabilities is Map && capabilities['identifiedTurns'] == true;
+      connection.bubbleReceipts =
+          capabilities is Map && capabilities['ondraBubbles'] == true;
       _checkConnection(connection);
+      // 必须在 session/resume 和模型预热之前验证实际加载结果。
+      if (boundPersonaId != null &&
+          (capabilities is! Map ||
+              capabilities['ondraPersonaId'] != _personaId ||
+              boundPersonaId!() != _personaId)) {
+        throw StateError('内核未加载当前角色，请检查人设包并在设置中重新选择角色。');
+      }
+      if (statusEvents case final events?) {
+        events.setAvailable(
+          capabilities is Map && capabilities['ondraStatusEvents'] == true,
+        );
+        _log(
+          events.available
+              ? 'status events enabled'
+              : 'status events unavailable',
+        );
+      }
       final sessionId = _sessionId;
-      if (desktopProactive) {
-        _rebinding = _bindDesktop(connection);
+      if (role != null) role.verify(acknowledgement!, process.pid);
+      if (_persistSession) {
+        _rebinding = _bindSession(connection);
         await _rebinding;
         _checkConnection(connection);
+        _signalActivity(connection);
       } else if (sessionId != null) {
         await _call(connection, 'session/resume', {'sessionId': sessionId});
         _checkConnection(connection);
@@ -643,18 +863,18 @@ class StdioDshTransport
         );
       }
     } catch (error, stack) {
-      _disconnect(connection, error, stack);
+      _disconnect(connection, error, stack: stack);
     } finally {
       connection.opening = false;
       if (connection.failure != null) await _close(connection);
     }
   }
 
-  Future<void> _bindDesktop(_Connection connection) async {
+  Future<void> _bindSession(_Connection connection) async {
     final previous = _sessionId ?? _desktop.saved(_workspace);
     final id = _sessionId = previous ?? _newId();
     _desktop.select(id);
-    if (previous != null && !_newDesktopSession) {
+    if (previous != null && !_newSessionSelected) {
       try {
         await _call(connection, 'session/resume', {'sessionId': id});
       } on StateError catch (e) {
@@ -675,9 +895,12 @@ class StdioDshTransport
       });
     }
     if (_sessionId != id) return;
-    _newDesktopSession = false;
+    _newSessionSelected = false;
+    if (!desktopProactive) return;
     try {
-      for (final record in _desktop.replay(id)) {
+      final role = _role;
+      final ledger = role == null ? null : '${role.root}/user/proactive-state.json';
+      for (final record in _desktop.replay(id, ledger: ledger)) {
         _proactive.add(record);
       }
     } on Object catch (error) {
@@ -713,10 +936,12 @@ class StdioDshTransport
     if (type == 'turn/start' && connection.proactiveQueued) {
       connection.proactiveTurn = data['turn'] as int?;
       connection.proactiveQueued = false;
+      onActivity?.call();
     }
     if (connection.proactiveTurn == null) return false;
     if (type == 'turn/end' && data['turn'] == connection.proactiveTurn) {
       connection.proactiveTurn = null;
+      onActivity?.call();
     }
     return true;
   }
@@ -746,10 +971,10 @@ class StdioDshTransport
   @override
   void resetSession() {
     if (_active != null) stop();
-    _sessionId = desktopProactive ? _newId() : null;
+    _sessionId = _persistSession ? _newId() : null;
     _stepStart = null;
-    if (desktopProactive) {
-      _newDesktopSession = true;
+    if (_persistSession) {
+      _newSessionSelected = true;
       _desktop.select(_sessionId!);
       final connection = _connection;
       if (connection != null &&
@@ -758,7 +983,7 @@ class StdioDshTransport
           connection.failure == null) {
         connection.proactiveQueued = false;
         connection.proactiveTurn = null;
-        _rebinding = _bindDesktop(connection);
+        _rebinding = _bindSession(connection);
         unawaited(
           _rebinding.catchError((Object error) => _log('新会话绑定失败：$error')),
         );
@@ -770,19 +995,42 @@ class StdioDshTransport
   Stream<String> send(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) => _sendReplies(text, attachments).map((blocks) => blocks.join());
+  }) => _sendReplies([SendDraft(text: text, attachments: attachments)])
+      .map((reply) => reply.blocks.join());
 
   @override
   Stream<ChatChunk> sendChunked(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) => chatChunksFromReplies(_sendReplies(text, attachments));
+  }) => sendBatch([SendDraft(text: text, attachments: attachments)]);
 
-  Stream<List<String>> _sendReplies(
+  @override
+  Stream<ChatChunk> sendObserved(
     String text,
     List<ChatAttachment> attachments,
-  ) {
-    final turn = _Turn();
+    InspectedTurn inspection,
+  ) => sendBatch([SendDraft(text: text, attachments: attachments)], inspection: inspection);
+
+  @override
+  Stream<ChatChunk> sendBatch(
+    List<SendDraft> messages, {
+    InspectedTurn? inspection,
+    bool confirmBubbles = false,
+  }) {
+    final chunks = ChatChunkSequence();
+    return _sendReplies(
+      messages,
+      inspection: inspection,
+      confirmBubbles: confirmBubbles,
+    ).expand((reply) => chunks.split(reply.blocks, onDisplayed: reply.confirm));
+  }
+
+  Stream<_Reply> _sendReplies(
+    List<SendDraft> messages, {
+    InspectedTurn? inspection,
+    bool confirmBubbles = false,
+  }) {
+    final turn = _Turn(inspection);
     turn.output.onListen = () {
       if (_active != null) {
         turn.finish(StateError('已有一轮对话正在生成'));
@@ -791,15 +1039,16 @@ class StdioDshTransport
       _active = turn;
       final settled = _turnSettled;
       if (settled == null) {
-        unawaited(_send(turn, text, attachments));
+        unawaited(_send(turn, messages, confirmBubbles));
       } else {
+        inspection?.mark('等待上一轮结束');
         turn.waitingForPreviousTurn = true;
         unawaited(
           settled.then<void>(
             (_) {
               turn.waitingForPreviousTurn = false;
               if (identical(_turnSettled, settled)) _turnSettled = null;
-              if (!turn.done) unawaited(_send(turn, text, attachments));
+              if (!turn.done) unawaited(_send(turn, messages, confirmBubbles));
             },
             onError: (Object error, StackTrace stack) {
               if (identical(_active, turn)) _active = null;
@@ -817,42 +1066,14 @@ class StdioDshTransport
 
   Future<void> _send(
     _Turn turn,
-    String text,
-    List<ChatAttachment> attachments,
+    List<SendDraft> messages,
+    bool confirmBubbles,
   ) async {
     StreamSubscription<RpcFrame>? sub;
     Timer? timer;
     try {
-      final blocks = <Map<String, dynamic>>[
-        {'type': 'text', 'text': text},
-      ];
-      final invalid = <String>[];
-      for (final attachment in attachments) {
-        final mime = attachment.mimeType;
-        if (mime == null) {
-          invalid.add('${attachment.name}（不支持的附件类型）');
-          continue;
-        }
-        try {
-          final bytes = await File(attachment.path).readAsBytes();
-          if (turn.done) return;
-          if (bytes.isEmpty) {
-            invalid.add('${attachment.name}（空文件）');
-            continue;
-          }
-          blocks.add({
-            'type': 'image',
-            'data': base64Encode(bytes),
-            'mimeType': mime,
-            'name': attachment.name,
-          });
-        } on FileSystemException {
-          invalid.add('${attachment.name}（无法读取）');
-        }
-      }
+      final blocks = await promptBlocks(messages, local: true, stopped: () => turn.done);
       if (turn.done) return;
-      // 附件错误走错误通道，不能伪装成模型正文或偷偷发送残缺内容。
-      if (invalid.isNotEmpty) throw StateError('附件发送失败：${invalid.join('、')}');
       await connect();
       if (turn.done) return;
       final connection = _connection!;
@@ -861,11 +1082,20 @@ class StdioDshTransport
       final sessionId = _sessionId ??= _newId();
       _stepStart = null;
       turn.sessionId = sessionId;
+      final inspection = turn.inspection;
+      final receipts = confirmBubbles && connection.bubbleReceipts;
+      inspection?.sessionId = sessionId;
+      inspection?.mark('会话已就绪');
       sub = connection.frames.stream.listen((frame) {
-        if (turn.done || frame.method != 'session.event') return;
+        if (turn.done) return;
+        if (frame.method != 'session.event' &&
+            !(receipts && frame.isRequest && frame.method == 'ondra/bubble') &&
+            !(frame.method == 'ondra.inspection' && inspection?.active == true)) {
+          return;
+        }
         final payload = frame.params;
         if (payload == null || payload['sessionId'] != sessionId) return;
-        turn.events.add(payload);
+        turn.events.add(frame);
       });
       timer = Timer(turnTimeout, () {
         if (!turn.done) {
@@ -878,18 +1108,63 @@ class StdioDshTransport
       final receipt = await (turn.receipt = _call(
         connection,
         'session/prompt',
-        {'sessionId': sessionId, 'contentBlocks': blocks},
+        {
+          'sessionId': sessionId,
+          'contentBlocks': blocks,
+          if (receipts) 'ondraBubbles': true,
+          'ondraInspect': ?inspection?.requestMode,
+        },
       ));
       if (turn.done) return;
       final messageId = receipt.result?['messageId'];
+      inspection?.mark('内核已接收');
       var belongsToPrompt = !connection.identifiedTurns;
-      await for (final payload in turn.events.stream) {
+      var deliveredBlocks = 0;
+      await for (final frame in turn.events.stream) {
         if (turn.done) return;
+        final payload = frame.params!;
+        if (frame.method == 'ondra/bubble') {
+          if (!belongsToPrompt || messageId == null || payload['messageId'] != messageId) {
+            continue;
+          }
+          final text = payload['text'];
+          if (text is! String || text.trim().isEmpty) {
+            throw StateError('分条回复正文为空');
+          }
+          turn.output.add((
+            blocks: [text],
+            confirm: () {
+              if (turn.done || connection.closing || !identical(_connection, connection)) return;
+              try {
+                connection.process!.stdin.writeln(jsonEncode({
+                  'jsonrpc': '2.0',
+                  'id': frame.id,
+                  'result': {'displayed': true},
+                }));
+              } catch (error, stack) {
+                _disconnect(connection, error, stack: stack);
+              }
+            },
+          ));
+          deliveredBlocks++;
+          continue;
+        }
+        if (frame.method == 'ondra.inspection') {
+          if (messageId != null && payload['messageId'] == messageId) {
+            inspection?.report(payload['report']);
+          }
+          continue;
+        }
         final event = payload['event'];
         if (event is Map && event['data'] is Map) {
           final id = event['data']['messageId'];
           if (event['type'] == 'turn/start' && id != null) {
             belongsToPrompt = id == messageId;
+            if (belongsToPrompt && inspection != null) {
+              final number = event['data']['turn'];
+              if (number is int) inspection.kernelTurn = number;
+              inspection.mark('内核开始处理');
+            }
           }
           if (isTurnEnd(payload) && id != null && id != messageId) continue;
         }
@@ -900,7 +1175,13 @@ class StdioDshTransport
         }
         if (error != null) throw StateError(error);
         final blocks = replyBlocksOfSessionEvent(payload);
-        if (blocks.isNotEmpty) turn.output.add(blocks);
+        if (blocks.isNotEmpty) {
+          // assistant/message closes the same SDK stream. Do not display it twice.
+          if (deliveredBlocks < blocks.length) {
+            turn.output.add((blocks: blocks.sublist(deliveredBlocks), confirm: null));
+          }
+          deliveredBlocks = 0;
+        }
         if (isTurnEnd(payload)) break;
       }
       if (turn.done) return;
@@ -936,6 +1217,9 @@ class StdioDshTransport
         bundledRoot: bundled.rootDir,
         securityPatch: bundled.securityPatchPath,
       );
+    }
+    if (Platform.isAndroid) {
+      throw StateError('未能加载安卓内核，请检查安装包架构与可用空间。');
     }
     return _KernelLaunch(exe: _systemDsh(), leadingArgs: const []);
   }
@@ -975,7 +1259,9 @@ class StdioDshTransport
   @override
   void dispose() {
     final connection = _connection;
-    if (connection != null) _disconnect(connection, StateError('传输层已释放'));
+    if (connection != null) {
+      _disconnect(connection, StateError('传输层已释放'), disposing: true);
+    }
   }
 
   @override
@@ -1058,11 +1344,21 @@ class StdioDshTransport
     }
   }
 
-  void _disconnect(_Connection connection, Object error, [StackTrace? stack]) {
+  void _disconnect(
+    _Connection connection,
+    Object error, {
+    StackTrace? stack,
+    bool disposing = false,
+  }) {
     if (connection.failure != null) return;
     if (_redact('$error') != '$error') error = StateError(_redact('$error'));
+    // 初始化与主动关停由调用者处理。旧进程退出不能把新连接标成离线。
+    final current = identical(_connection, connection);
+    final unexpected =
+        current && !connection.opening && !connection.closing && !disposing;
     connection.failure = error;
-    if (identical(_connection, connection)) {
+    if (current) {
+      statusEvents?.setAvailable(false);
       _connection = null;
       _retired = connection.closed.future;
       _lastError = '$error';
@@ -1073,6 +1369,7 @@ class StdioDshTransport
         _active = null;
       }
       _log('disconnected: $error');
+      if (!connection.closing && !connection.opening) onUnexpectedClose?.call();
     }
     for (final pending in connection.pending.values) {
       pending.completeError(error, stack);
@@ -1082,6 +1379,7 @@ class StdioDshTransport
       connection.ready.completeError(error, stack);
     }
     if (!connection.opening) unawaited(_close(connection));
+    if (unexpected) onDisconnected?.call(this, '$error');
   }
 
   Future<void> _close(_Connection connection, {bool graceful = false}) async {
@@ -1151,6 +1449,15 @@ class StdioDshTransport
       await connection.stderr?.cancel();
       await connection.frames.close();
     } finally {
+      if (connection.modelKey case final key?) modelPool?.revoke(key);
+      final launch = connection.roleLaunch;
+      if (launch != null) {
+        try {
+          await launch.delete(recursive: true);
+        } on FileSystemException {
+          // A stale private launch directory is never used again.
+        }
+      }
       final endpoint = connection.dailyLifeEndpoint;
       if (endpoint != null) {
         try {
@@ -1163,13 +1470,17 @@ class StdioDshTransport
     }
   }
 
-  Future<Map<String, dynamic>?> memoryArchive(Map<String, dynamic> params) async {
+  Future<Map<String, dynamic>?> memoryArchive(
+    Map<String, dynamic> params,
+  ) async {
     final connection = _connection;
     final owner = chatPersonaId;
     if (owner == null ||
         owner != params['personaId'] ||
+        dataMaintenance.locked ||
         !isConnected ||
-        connection == null) {
+        connection == null ||
+        connection.closing) {
       return null;
     }
     final response = await _call(
@@ -1183,18 +1494,21 @@ class StdioDshTransport
     return response.result;
   }
 
-  Future<Map<String, dynamic>?> readPluginStatus() async {
+  @override
+  Future<Map<String, dynamic>?> readPluginStatus({bool inspect = false}) async {
     final connection = _connection;
     if (!isConnected || connection == null) return null;
     try {
       final response = await _call(
         connection,
         'ondra/plugins/status',
-        const {},
+        inspect ? const {'ondraInspect': true} : const {},
         timeout: const Duration(seconds: 2),
         disconnectOnTimeout: false,
       );
-      return response.result;
+      return connection == _connection && !connection.closing
+          ? response.result
+          : null;
     } on Object {
       return null;
     }
@@ -1225,7 +1539,7 @@ class StdioDshTransport
       try {
         process.stdin.writeln(RpcFrame.encodeRequest(id, method, params));
       } catch (error, stack) {
-        _disconnect(connection, error, stack);
+        _disconnect(connection, error, stack: stack);
       }
       final frame = await response;
       if (frame.error != null) {
@@ -1235,7 +1549,7 @@ class StdioDshTransport
       }
       return frame;
     } on TimeoutException catch (error, stack) {
-      if (disconnectOnTimeout) _disconnect(connection, error, stack);
+      if (disconnectOnTimeout) _disconnect(connection, error, stack: stack);
       rethrow;
     } finally {
       connection.pending.remove(id);

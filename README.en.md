@@ -11,11 +11,11 @@ Technically, companionship is split into **separately engineered mechanisms**: e
 That value is immediate for left-behind children, empty-nest elders and others who are lonely: a companion that understands you better over time, while the data stays at home. This is Ondra's answer to the loneliness economy, the companionship economy and the silver economy.
 
 ![Status](https://img.shields.io/badge/status-stable-2ea44f?style=flat-square)
-[![Version](https://img.shields.io/badge/version-1.0.6-8957e5.svg?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-1.1.0-8957e5.svg?style=flat-square)](#)
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-924%20pass%20%2F%2020%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1012%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -31,7 +31,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 
 | Item | Value |
 |---|---|
-| Version | 1.0.6 (tag `1.0.6`) |
+| Version | 1.1.0 (tag `1.1.0`) |
 | Status | Stable release; see "Direct download" and the Release page for installers |
 | Platforms | macOS (`.dmg` / `.zip`) · Windows (installer / `.zip`, runtime bundled) · Android (`.apk`) · Web (builds, browser subprocess limits apply) |
 | Repository | <https://github.com/ntars/ondra> |
@@ -113,7 +113,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 
 - Multi-user accounts and cloud sync: data is local and there are no accounts;
 - Turnkey public services: there is no back end;
-- Full mobile experience: the three-column layout degrades to drawers on narrow screens, which is a non-goal.
+- Running multiple personas in the background on a phone. Android keeps one connection open for the selected persona.
 
 ### 2.6 Strengths and limitations
 
@@ -129,7 +129,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 |---|---|---|
 | Sandbox disabled on macOS | Cannot ship on the Mac App Store | Distribute a `.dmg` directly; documented in README and build script |
 | No subprocess on web | The right pane cannot reach the local kernel and says so | Use the desktop build |
-| Narrow screens are a non-goal | iOS / Android degrade to drawers | Preview targets only |
+| Android kernel | The bundled Node runtime and native modules require ARM64 | Use the ARM64 APK on a compatible device |
 
 ---
 
@@ -138,7 +138,11 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 | Feature | Trigger | Result |
 |---|---|---|
 | Three-column shell | Launch | 200 sidebar + 480 content + 280 chat, 960×600 content area |
-| Right-pane chat | Send a message | Spawns `dsh --profile ondra`, JSON-RPC over stdio, routed to the local gateway |
+| [Desktop persona switching](docs/desktop-personas.md) | Select a name above the chat | Each reply returns to its original chat. Drafts, unread counts and background activity settings stay with each persona. Up to 10 personas can be active. |
+| Android chat | Switch personas from the chat screen | The phone connects to the last persona selected and resumes that conversation. |
+| Chat rhythm | Choose immediate delivery or wait 2 seconds (default) or 5 seconds | Messages sent in quick succession share one request. Drafts stay local. If you stop a reply, the bundled kernel keeps only the bubbles already shown. |
+| [Developer mode](docs/developer-mode.md) | Enable it in About | View diagnostics in the chat and plugin pages. Off by default. |
+| Chat | Send a message | Spawns `dsh --profile ondra`, JSON-RPC over stdio, routed to the local gateway |
 | Plugin page | Open "Plugins" | Merges 18 bundled entries with the current assembly-layer entries; toggles apply on next kernel connection |
 | Memory map | Open "Memory" | Reads `memory_fact` / `memory_link` from `~/.ondra/user/ondra.db`, laid out deterministically by id hash |
 | History | Open "History" | Reads the kernel session store, titles from the first user message, newest activity first |
@@ -216,9 +220,9 @@ Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](T
 
 | Item | Requirement | Purpose |
 |---|---|---|
-| Flutter | 3.32+ (Dart 3.14+) | Desktop and web builds |
+| Flutter | stable (Dart 3.14+) | Desktop, Android and web builds |
 | Xcode | Full install | macOS build |
-| Node.js | 18+ | Kernel and plugins |
+| Node.js | 24.9+ | Kernel and plugins. Release builds use 24.x. |
 | llama.cpp | Optional, `brew install llama.cpp` | Local model deployment |
 
 ### 7.2 Install and run
@@ -231,7 +235,7 @@ flutter run -d macos
 
 ### 7.3 Direct download
 
-Installers for all three platforms live under `1.0.6` in [Releases](https://github.com/ntars/ondra/releases/tag/1.0.6), with `SHA256SUMS.txt`:
+Installers for all three platforms live under `1.1.0` in [Releases](https://github.com/ntars/ondra/releases/tag/1.1.0), with `SHA256SUMS.txt`:
 
 | Platform | Asset | Notes |
 |---|---|---|
@@ -250,7 +254,7 @@ flutter build macos --release
 ditto -c -k --norsrc --noextattr --keepParent "空谷 Ondra.app" Ondra-macos.zip
 hdiutil create -volname "空谷 Ondra" -srcfolder "空谷 Ondra.app" -ov -format UDZO Ondra-macos.dmg
 
-# Android: 18.6 MB for arm64 alone, 52.7 MB for every ABI
+# Android ARM64. Assemble the kernel and native libraries first as in .github/workflows/release.yml.
 flutter build apk --release --target-platform android-arm64
 
 # Web: static output, cannot reach the local kernel
@@ -404,11 +408,11 @@ Not measured: frame rate, memory footprint, cold start. No numbers are published
 |---|---|---|
 | macOS | Stable `.dmg` / `.zip` | Sandbox off; no title bar; 960×600 |
 | Windows | Stable installer / `.zip` | Runtime bundled; native window entry is still the generated Flutter shell |
-| Android | Stable `.apk` | Three columns degrade to drawers; not a primary form factor |
-| Linux / iOS / HarmonyOS | Projects generated | No `1.0.6` installer; narrow-screen targets are non-goals |
+| Android | Stable `.apk` | ARM64 local kernel, single-column chat and full-screen pages |
+| Linux / iOS / HarmonyOS | Projects generated | No `1.1.0` installer; narrow-screen targets are non-goals |
 | Web | builds | Full UI, no subprocess (browser limitation) |
 
-Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 18+. Missing fonts fall back to PingFang / Hiragino Sans GB / Microsoft YaHei / Source Han Sans.
+Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 24.9+. Missing fonts fall back to PingFang / Hiragino Sans GB / Microsoft YaHei / Source Han Sans.
 
 ---
 
@@ -419,7 +423,7 @@ Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 18+. Miss
 | Issue | Scope | Workaround | Tracking |
 |---|---|---|---|
 | Web cannot reach the kernel | Right pane unusable in browsers | Use the desktop build | By design |
-| Narrow-screen degradation | Limited mobile experience | Preview only | Unscheduled |
+| One active connection on Android | Switching personas requires a reconnect | Use the desktop app for concurrent replies | [Persona guide](docs/desktop-personas.md) |
 
 ### 15.2 Unimplemented features
 
@@ -452,7 +456,7 @@ All non-commitments.
 
 ## 18. Contributing
 
-- Environment: Flutter 3.32+ / Dart 3.14+ / Node.js 18+.
+- Environment: Flutter stable / Dart 3.14+ / Node.js 24.9+.
 - Three checks: `flutter analyze`, `flutter test`, `tool/typecheck_plugins.sh`.
 - Branches: `main` stays buildable; work on `feat/` or `fix/`.
 - Commit messages: `<type>(<scope>): <subject>`, scope from `ui` / `plugin` / `core` / `design` / `docs`.

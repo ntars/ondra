@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/app/data_maintenance.dart';
+import 'package:ondra/app/kernel_status.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
@@ -26,6 +28,84 @@ void main() {
 
   tearDown(() => fixture.dispose());
 
+  test('安卓状态广播复用现有连接，只发一次批量通知，断开后取消旧通知', () async {
+    final events = KernelStatus();
+    addTearDown(events.dispose);
+    final transport = fixture.transport(scenario: 'status-events', statusEvents: events);
+    await transport.connect();
+    expect(events.available, isTrue);
+    final before = (events.memory, events.emotion, events.relationship);
+    final received = Completer<void>();
+    var batches = 0;
+    events.addListener(() {
+      batches++;
+      if (!received.isCompleted) received.complete();
+    });
+    await transport.warmupModel();
+    await received.future.timeout(const Duration(seconds: 3));
+    expect(batches, 1);
+    expect((events.memory, events.emotion, events.relationship),
+        (before.$1 + 1, before.$2 + 1, before.$3 + 1));
+    expect(fixture.requests('initialize'), hasLength(1));
+    expect(fixture.requests('session/prompt'), isEmpty);
+    await transport.close();
+    expect(events.available, isFalse);
+    final stopped = events.memory;
+    events.receive(['memory']);
+    expect(events.memory, stopped);
+    await transport.connect();
+    expect(events.available, isTrue);
+    expect(events.memory, greaterThan(stopped));
+    await transport.close();
+  });
+
+  test('安卓内核空闲退出通知聊天和状态页，恢复连接和正常停机不误报', () async {
+    final events = KernelStatus();
+    addTearDown(events.dispose);
+    final client = ChatClient(history: MemoryChatHistoryStore());
+    addTearDown(client.dispose);
+    var disconnects = 0;
+    final transport = fixture.transport(
+      scenario: 'status-events',
+      statusEvents: events,
+      onDisconnected: (source, reason) {
+        disconnects++;
+        client.onTransportDisconnected(source, reason);
+      },
+    );
+    client.useTransport(transport);
+    await client.connect();
+    expect(client.connected, isTrue);
+    expect(events.available, isTrue);
+    // 直接通过传输层结束一轮，退出时 ChatClient 没有挂起的请求。
+    await transport.send('exit-idle').drain<void>();
+    await fixture.waitFor(() => !client.connected);
+    expect(client.offlineReason, contains('exit 21'));
+    expect(events.available, isFalse);
+    expect(fixture.requests('initialize'), hasLength(1));
+    await client.connect();
+    expect(client.connected, isTrue);
+    expect(client.offlineReason, isNull);
+    expect(events.available, isTrue);
+    client.onTransportDisconnected(transport, 'late close');
+    expect(client.connected, isTrue);
+    await client.pauseKernel();
+    await client.closeTransport();
+    expect(disconnects, 1);
+    expect(client.offlineReason, isNull);
+    expect(events.available, isFalse);
+  });
+
+  test('旧内核没有广播能力也能连接和使用原有请求', () async {
+    final events = KernelStatus();
+    addTearDown(events.dispose);
+    final transport = fixture.transport(statusEvents: events);
+    await transport.connect();
+    expect(events.available, isFalse);
+    await transport.warmupModel();
+    await transport.close();
+  });
+
   Matcher stateError(String message) => isA<StateError>().having(
     (error) => error.message,
     'message',
@@ -37,6 +117,25 @@ void main() {
         RegExp(r'^/private(?=/var/)'),
         '',
       );
+
+  test('重连读取消息间隔，关闭夜间放慢时不受本机时钟影响', () async {
+    final dshHome = '${fixture.home.path}/timing';
+    final transport = fixture.transport(dshHome: dshHome);
+    final patch = File('$dshHome/profiles/ondra/cordis.patch.yml');
+    for (final (speed, ms) in [(12, 150), (6, 300), (3, 600), (8, 225)]) {
+      patch.writeAsStringSync('''
+- insert:
+    - id: ondra-rhythm
+      name: '@ondra/cordis-plugin-ondra-rhythm'
+      config:
+        charsPerSecond: $speed
+        nightEnabled: false
+''');
+      await transport.connect();
+      expect(transport.gapBeforeBubble.inMilliseconds, ms);
+      await transport.close();
+    }
+  });
 
   test('桌面内核的多步回复按正文块逐条显示，重开保持同样的气泡', () async {
     final history = MemoryChatHistoryStore();
@@ -103,7 +202,11 @@ void main() {
     await open('role-a');
     expect(client.messages.single.text, '旧约定');
     expect(transport.sessionId, oldId);
-    expect((await transport.memoryArchive(firstArchive))?['items'], isEmpty);
+    final pendingArchive = transport.memoryArchive(firstArchive);
+    final reading = transport.working;
+    expect((await pendingArchive)?['items'], isEmpty);
+    expect(reading, isTrue, reason: '归档读取尚未完成，不能让角色休眠');
+    expect(transport.working, isFalse);
     expect(fixture.requests('session/prompt'), isEmpty);
     expect(transport.sessionId, oldId);
     await say('history');
@@ -142,6 +245,63 @@ void main() {
     expect(legacy.readAsStringSync(), oldText);
     expect(oldPointer.readAsStringSync(), oldId);
     await client.closeTransport();
+  });
+
+  test('安卓角色未绑定或握手身份不符时不接续会话，重连核实后才允许发送', () async {
+    String? owner;
+    final transport = fixture.transport(
+      scenario: 'persona',
+      activePersona: 'hero',
+      boundPersonaId: () => owner,
+    );
+    await expectLater(transport.connect(), throwsA(stateError('未能确认聊天记录')));
+    transport.preparePersona('hero');
+    await expectLater(transport.connect(), throwsA(stateError('未能确认聊天记录')));
+    expect(fixture.requests('initialize'), isEmpty);
+    owner = 'hero';
+    await expectLater(transport.connect(), throwsA(stateError('未加载当前角色')));
+    expect(transport.sessionId, isNull);
+    expect(fixture.requests('session/resume'), isEmpty);
+    expect(fixture.requests('session/working-directory/get'), isEmpty);
+    expect(fixture.requests('session/prompt'), isEmpty);
+    await transport.connect();
+    expect(await transport.send('确认').toList(), ['reply:确认']);
+    expect(fixture.requests('session/prompt'), hasLength(1));
+    await transport.close();
+  });
+
+  test('手机不开桌面主动消息，关闭进程后仍能续聊和按角色新建', () async {
+    Future<StdioDshTransport> open(String persona) async {
+      final transport = fixture.transport(activePersona: persona);
+      transport.preparePersona(persona);
+      expect(transport.chatPersonaId, persona);
+      await transport.connect();
+      return transport;
+    }
+
+    final first = await open('mobile-a');
+    final id = first.sessionId;
+    expect(id, isNotNull);
+    expect(await first.send('青瓷杯').toList(), ['reply:青瓷杯']);
+    await first.close();
+
+    final other = await open('mobile-b');
+    expect(other.sessionId, isNot(id));
+    await other.close();
+
+    final resumed = await open('mobile-a');
+    expect(resumed.sessionId, id);
+    expect(await resumed.send('history').toList(), ['青瓷杯']);
+    resumed.resetSession();
+    final nextId = resumed.sessionId;
+    expect(nextId, isNot(id));
+    expect(await resumed.send('新话题').toList(), ['reply:新话题']);
+    await resumed.close();
+
+    final restarted = await open('mobile-a');
+    expect(restarted.sessionId, nextId);
+    expect(await restarted.send('history').toList(), ['新话题']);
+    await restarted.close();
   });
 
   test('initialize 拒绝后清理进程，重连重新握手且清除旧错误', () async {
@@ -677,6 +837,43 @@ void main() {
     expect(transport.lastError, isNull, reason: 'Node 警告不能冒充失败');
   });
 
+  test('安卓维护不会中断回复，完成后先正常停机再写入并续聊', () async {
+    final transport = fixture.transport(activePersona: 'hero');
+    transport.preparePersona('hero');
+    final client = ChatClient(transport: transport, history: MemoryChatHistoryStore());
+    addTearDown(client.dispose);
+    final maintenance = DataMaintenance()
+      ..pause = (() => client.pauseKernel(graceful: true))
+      ..closeTransport = client.closeTransport
+      ..resume = client.resumeKernel;
+    addTearDown(maintenance.dispose);
+    await client.connect();
+    final id = transport.sessionId;
+    final reply = client.send('等待完成');
+    expect(client.busy, isTrue);
+    var wrote = false;
+    await expectLater(
+      maintenance.run(() async => wrote = true),
+      throwsA(stateError('回复')),
+    );
+    expect(wrote, isFalse);
+    expect(maintenance.locked, isFalse);
+    expect(await reply, SendOutcome.sent);
+    expect(client.messages.last.text, 'reply:等待完成');
+    expect(fixture.requests('shutdown'), isEmpty);
+    await maintenance.run(() async {
+      expect(fixture.requests('shutdown'), hasLength(1));
+      expect(transport.isConnected, isFalse);
+      wrote = true;
+    });
+    expect(wrote, isTrue);
+    expect(client.connected, isTrue);
+    expect(transport.sessionId, id);
+    expect(await client.send('history'), SendOutcome.sent);
+    expect(client.messages.last.text, '等待完成');
+    await client.closeTransport();
+  });
+
   test('close 先发 shutdown 并等进程落盘退出，再释放连接', () async {
     final transport = fixture.transport(shutdownDelayMs: 450);
     await transport.send('final').drain<void>();
@@ -734,6 +931,10 @@ class _Fixture {
   StdioDshTransport? _transport;
 
   StdioDshTransport transport({
+    String? activePersona,
+    String? Function()? boundPersonaId,
+    KernelStatus? statusEvents,
+    void Function(DshTransport, String)? onDisconnected,
     String scenario = '',
     bool desktopProactive = false,
     int exitDelayMs = 0,
@@ -748,9 +949,23 @@ class _Fixture {
     String? workingDirectory,
   }) {
     final kernelHome = dshHome ?? '${home.path}/.ondra/dsh';
-    // 预建隔离 profile，fixture 不加载真实内核或触发种子复制的权限操作。
-    Directory('$kernelHome/profiles/ondra').createSync(recursive: true);
+    final profile = Directory('$kernelHome/profiles/ondra')
+      ..createSync(recursive: true);
+    // 模拟设置页先保存选择，再停机绑定。否则随包种子会补入默认角色，
+    // 导致连接在握手前就因资料与会话不匹配而被正确拦下。
+    if (activePersona != null) {
+      File('${profile.path}/cordis.patch.yml').writeAsStringSync('''
+- insert:
+    - id: ondra-persona-loader
+      name: '@ondra/cordis-plugin-ondra-persona-loader'
+      config:
+        active-persona: $activePersona
+''');
+    }
     return _transport = StdioDshTransport(
+      boundPersonaId: boundPersonaId,
+      statusEvents: statusEvents,
+      onDisconnected: onDisconnected,
       desktopProactive: desktopProactive,
       inheritLoginShellEnvironment: false,
       binary: node,

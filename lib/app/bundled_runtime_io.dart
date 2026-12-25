@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data' show Uint8List;
 
 import 'package:archive/archive.dart';
@@ -22,7 +23,7 @@ class OndraBundledRuntime {
   });
 
   /// 动态库目录（安卓 = nativeLibraryDir，node 的依赖库都在那里；
-  /// 桌面 = null，依赖走系统路径）。启动子进程时要喂给 LD_LIBRARY_PATH。
+  /// 桌面 = null，依赖走系统路径）。安卓的可执行文件从这里启动。
   final String? libDir;
 
   /// `runtime/macos-arm64` 本身。排障时把它打进日志，一眼看出用的哪一份。
@@ -79,7 +80,9 @@ OndraBundledRuntime? get ondraBundledRuntime {
 }
 
 /// 测试用：清掉缓存，让下一页探测重新读磁盘。
-void debugResetBundledRuntime() {
+void debugResetBundledRuntime() => _resetRuntimeProbe();
+
+void _resetRuntimeProbe() {
   _probed = false;
   _cache = null;
 }
@@ -152,10 +155,8 @@ OndraBundledRuntime? _androidRuntime() {
 Future<void> initAndroidRuntimeAssets() async {
   if (!Platform.isAndroid) return;
   _androidLibDirCache = await androidNativeLibDir();
-  final zipDir = Directory(_androidRuntimeDir);
-  final manifestFile = File('$_androidRuntimeDir/MANIFEST');
-  final flockPath =
-      '$_androidRuntimeDir/node_modules/@deepseek-ai/node-addon-system/lib/flock.js';
+  final root = _androidRuntimeDir;
+  final manifestFile = File('$root/MANIFEST');
   try {
     // Gradle 把 `app/src/main/assets` 原样放进 APK 根的 assets/，而
     // rootBundle 只映射 Flutter 自己的 flutter_assets/。这个闭包不放在
@@ -169,28 +170,33 @@ Future<void> initAndroidRuntimeAssets() async {
     if (bytes == null || bytes.isEmpty) {
       throw StateError('APK 里没有 assets/ondra-dsh.zip');
     }
-    final expected = '${sha256.convert(bytes)}\n';
-    // 旧 MANIFEST 只写了 build=；旧目录也可能在解压中途被杀掉，留下
-    // MANIFEST 缺失但有半份文件的残骸。两种情况都整体重铺。
-    if (manifestFile.existsSync() &&
-        manifestFile.readAsStringSync().startsWith(expected) &&
-        _androidRuntimeLayoutComplete(zipDir)) {
-      // 老版本已经解压过同一份 APK，但那时没有这段补丁；不要因为跳过
-      // 解压就把它漏掉。
-      _patchAndroidFlockPlatform(flockPath);
-      return; // 已经解压过，同一份 zip。
-    }
-    final archive = ZipDecoder().decodeBytes(bytes);
-    await _extractArchive(archive, zipDir, manifestFile, expected);
-    // 上游 flock.js 的平台白名单只有 linux/darwin，但 Android 内核一样有
-    // flock(2)。这里补一个 android 分支，避免每次会话写入都被判为平台不支持。
-    // 幂等标记先查，引擎升级后锚点变了就跳过，不让启动失败。
-    _patchAndroidFlockPlatform(flockPath);
+    // 首次解压约九千个文件。私有目录只在主 isolate 初始化，在这里解析后传入。
+    final data = TransferableTypedData.fromList([bytes]);
+    await Isolate.run(
+      () => _installRuntime(root, data.materialize().asUint8List()),
+    );
   } on Exception {
-    // 解压失败（存储满、通道缺）：如实清空 MANIFEST，探测会返回 null，
-    // 界面按「内核不可用」处理——好过半解压的残骸被当成完整闭包。
     if (manifestFile.existsSync()) manifestFile.deleteSync();
+    _androidLibDirCache = null;
+    rethrow;
+  } finally {
+    _resetRuntimeProbe();
   }
+}
+
+void _installRuntime(String root, Uint8List bytes) {
+  final zipDir = Directory(root);
+  final manifestFile = File('$root/MANIFEST');
+  final expected = '${sha256.convert(bytes)}\n';
+  // 旧 MANIFEST 只写了 build=；旧目录也可能在解压中途被杀掉，留下
+  // MANIFEST 缺失但有半份文件的残骸。两种情况都整体重铺。
+  if (manifestFile.existsSync() &&
+      manifestFile.readAsStringSync().startsWith(expected) &&
+      _androidRuntimeLayoutComplete(zipDir)) {
+    return; // 已经解压过，同一份 zip。
+  }
+  final archive = ZipDecoder().decodeBytes(bytes);
+  _extractArchive(archive, zipDir, manifestFile, expected);
 }
 
 /// MANIFEST 丢失时不能完全相信目录里的文件：上次解压被系统杀掉会
@@ -200,35 +206,47 @@ bool _androidRuntimeLayoutComplete(Directory zipDir) => [
   'lib/bin.js',
   'profile/package.json',
   'profile/cordis.yml',
+  'security.patch.yml',
   'node_modules/@deepseek-ai/dsh-app-boot/package.json',
+  'node_modules/ondra-android-fs/publish.node',
+  'node_modules/ondra-android-fs/index.cjs',
 ].every((name) => File('${zipDir.path}/$name').existsSync());
-
-void _patchAndroidFlockPlatform(String path) {
-  const guard = "if (platform !== 'linux' && platform !== 'darwin') {";
-  const patched =
-      "if (platform !== 'linux' && platform !== 'darwin' && platform !== 'android') {";
-  const marker = "&& platform !== 'android'";
-  final file = File(path);
-  if (!file.existsSync()) return;
-  final source = file.readAsStringSync();
-  if (source.contains(marker) || !source.contains(guard)) return;
-  file.writeAsStringSync(source.replaceFirst(guard, patched), flush: true);
-}
 
 /// 把 APK asset 里的 zip 解压到应用私有目录。MANIFEST 只在全部写完后落盘，
 /// 中途失败不会让半份闭包被当成可用版本。
-Future<void> _extractArchive(
+void _extractArchive(
   Archive archive,
   Directory zipDir,
   File manifestFile,
   String expected,
-) async {
+) {
   if (zipDir.existsSync()) {
     zipDir.deleteSync(recursive: true);
   }
   zipDir.createSync(recursive: true);
   var files = 0;
+  final links = <Link, String>{};
+  final dependency = RegExp(r'^(?:\.\./)+\.dedupe/[a-zA-Z0-9@+._-]+$');
+  final base = zipDir.uri.resolve('node_modules/.dedupe/');
   for (final entry in archive) {
+    final name = entry.name;
+    if (name.startsWith('/') ||
+        name.contains('\\') ||
+        name.split('/').contains('..')) {
+      throw const FormatException('内核资源路径无效');
+    }
+    if (entry.isSymbolicLink) {
+      // 只允许装配脚本产生的包内依赖别名，绝不沿链接写入解压内容。
+      final link = Link('${zipDir.path}/$name');
+      final target = entry.symbolicLink!;
+      if (!name.startsWith('node_modules/') ||
+          !dependency.hasMatch(target) ||
+          link.uri.resolve(target).resolve('.') != base) {
+        throw const FormatException('内核依赖链接无效');
+      }
+      links[link] = target;
+      continue;
+    }
     if (entry.isFile) {
       final out = File('${zipDir.path}/${entry.name}');
       out.createSync(recursive: true);
@@ -237,6 +255,15 @@ Future<void> _extractArchive(
     } else {
       Directory('${zipDir.path}/${entry.name}').createSync(recursive: true);
     }
+  }
+  for (final entry in links.entries) {
+    final link = entry.key;
+    link.parent.createSync(recursive: true);
+    if (!File.fromUri(link.uri.resolve('${entry.value}/package.json'))
+        .existsSync()) {
+      throw const FormatException('内核缺少共享依赖');
+    }
+    link.createSync(entry.value);
   }
   manifestFile.writeAsStringSync('$expected\nfiles=$files\n', flush: true);
 }

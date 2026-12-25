@@ -1,6 +1,6 @@
 # ondra-onboarding
 
-五步初始引导：先认人，再调人设，接着选通道、接模型、查权限。
+桌面端通过五步引导设置称呼、人设、通道、模型和权限。手机端的欢迎页可直接打开模型设置，或开始使用。两端都沿用已有的完成标记。
 
 - 对外：首次使用的五步引导（`OnboardingWizard`）与 gate（`OnboardingGate`）
 - 存储：每步点「下一步」时落盘并写 `onboarding.step`，重启后从该步继续；最后一步或「跳过」才写 `onboardingDone`
