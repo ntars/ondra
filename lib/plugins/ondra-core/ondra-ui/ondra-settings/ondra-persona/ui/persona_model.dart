@@ -1,3 +1,9 @@
+/// Keep the old files until the desktop has safely reloaded a running role.
+typedef PublishPersona = Future<void> Function(
+  String id,
+  Future<void> Function() publish,
+);
+
 /// 人设包的视图模型（Cordis 运行时里 `ondra-persona` 插件的输出投影）。
 ///
 /// 字段**全部来自包里的文件**，不是 Dart 常量：`meta.json` 给名字、版本、

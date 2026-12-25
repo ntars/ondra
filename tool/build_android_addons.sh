@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# 构建 dsh 官方在 Android 上缺失的两个 N-API 绑定。
+# 构建 dsh 在 Android 上所需的 N-API 绑定。
 #
 # - node-addon-require-builtin：启动期访问 Node 内部模块必需；
 # - @deepseek-ai/node-addon-system：dsh 会话写入锁 flock 必需。
+# - ondra-android-fs：私有目录不能创建硬链接，改用不覆盖目标的原子移动。
 #
 # 输入来自已打包的 $DSH_HOME/node_modules、Node 头文件与 Android NDK；
 # 产物是可直接塞进 ondra-dsh.zip 的 npm 包目录。仅支持 Android arm64。
@@ -65,7 +66,7 @@ fetch_tar() {
   fi
 }
 
-# node_api.h 头文件版本必须与随包 Node 的运行时一致。
+# Node-API 使用稳定 ABI。固定头文件版本，产物只依赖 v8/v9 的接口。
 NODE_HEADERS="$CACHE/node-v$NODE_HEADERS_VERSION-headers"
 if [[ ! -f "$NODE_HEADERS/include/node/node_api.h" ]]; then
   mkdir -p "$NODE_HEADERS"
@@ -121,6 +122,7 @@ fi
 
 ROOT_COMMON=(
   -shared -fPIC -O2 -fvisibility=hidden
+  -Wl,-z,max-page-size=16384
   "-I$NODE_HEADERS/include/node"
 )
 
@@ -131,7 +133,7 @@ SRCS=$(find "$NARB_SRC/packages/native/src" -name '*.cc' \
   ! -name 'runtime_compat_nodeabi.cc' | sort)
 "$CXX" "${ROOT_COMMON[@]}" -std=c++17 -static-libstdc++ \
   -DNAPI_VERSION=9 -DNAPI_DISABLE_CPP_EXCEPTIONS \
-  -DNODE_ADDON_API_DISABLE_CPP_EXCEPTIONS -DNARB_BACKEND=1 -DNARB_PRODUCT=1 \
+  -DNARB_BACKEND=1 -DNARB_PRODUCT=1 \
   "-I$NAPI_API" $SRCS -o "$NARB_PKG/prebuilt/android-arm64-napi-v9.node" \
   -lm -ldl
 # 打包器会把 $OUT 下所有包一起合并进闭包 node_modules，
@@ -193,4 +195,15 @@ cat > "$SYSTEM_PKG/prebuilds.json" <<'JSON'
 }
 JSON
 
+# 3) 仅用于安卓的原子文件发布，在进程及工作线程中都要可用。
+PUBLISH_PKG="$OUT/ondra-android-fs"
+mkdir -p "$PUBLISH_PKG"
+"$CC" "${ROOT_COMMON[@]}" -std=c11 -DNAPI_VERSION=8 \
+  "$REPO/tool/android_fs/publish.c" -o "$PUBLISH_PKG/publish.node"
+cp "$REPO/tool/android_fs/index.cjs" "$PUBLISH_PKG/"
+
+# 编译 SQLite 的下一步复用同一 NDK，即使 runner 上装了多个版本。
+if [[ -n "${GITHUB_ENV:-}" ]]; then
+  printf 'ONDRA_ANDROID_NDK=%s\n' "$NDK" >> "$GITHUB_ENV"
+fi
 echo "已生成 Android arm64 原生绑定：$OUT"

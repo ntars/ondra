@@ -2,9 +2,36 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/home_dir.dart';
+import 'package:ondra/design/avatar.dart';
 import 'package:ondra/design/avatar_io.dart';
 
 void main() {
+  test('角色头像独立读取和重置，切换到无头像的角色不会保留旧图', () async {
+    final home = await Directory.systemTemp.createTemp('avatar-roles-');
+    final a = home.path;
+    final b = Directory('$a/role-b')..createSync();
+    final store = AvatarStore();
+    addTearDown(() async {
+      store.dispose();
+      await home.delete(recursive: true);
+    });
+    final original = File(avatarTargetPath(a))..writeAsBytesSync([1, 2]);
+    store.bindDesktop(a);
+    expect(store.bytes, [1, 2]);
+    store.bindDesktop(b.path);
+    expect(store.bytes, isNull);
+    File(avatarTargetPath(b.path)).writeAsBytesSync([3, 4]);
+    store.reload();
+    expect(store.bytes, [3, 4]);
+    store.reset();
+    expect(store.bytes, isNull);
+    expect(original.readAsBytesSync(), [1, 2]);
+    store.bindDesktop(a);
+    expect(store.bytes, [1, 2]);
+    store.bindDesktop(null);
+    expect(store.bytes, isNull);
+  });
+
   test('头像路径与读取端共用数据根目录', () {
     expect(avatarTargetPath(), '$ondraUserDataRoot/avatar.png');
     expect(

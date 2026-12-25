@@ -233,6 +233,23 @@ void main() {
     expect(overview.snapshots.length, lessThanOrEqualTo(2));
   });
 
+  test('内核数据库快照与界面清单共存，轮转不删数据库，未知文件仍拒绝', () async {
+    const dir = 'backups/snapshots';
+    const database = '$dir/ondra-20261216T091310Z-01.db';
+    await _write(database, 'kernel-owned');
+    await _write('$database-wal', 'wal');
+    await _write('$dir/ondra-20261215T091310Z-01.corrupt', 'quarantined');
+    await engine.writeSettings(const BackupSettings(keep: 1));
+    for (var i = 0; i < 3; i++) {
+      final result = await engine.create();
+      expect(result.ok, isTrue, reason: result.message);
+    }
+    expect((await engine.load()).snapshots, hasLength(1));
+    expect(await File('${tmp.path}/$database').readAsString(), 'kernel-owned');
+    await _write('$dir/unknown.db', 'unexpected');
+    await expectLater(engine.load(), throwsA(isA<FileSystemException>()));
+  });
+
   test('导出成一个自包含目录，再导回来', () async {
     await engine.create();
     final snapshot = (await engine.load()).snapshots.first;
@@ -652,7 +669,7 @@ void main() {
       statement,
     ]);
     expect(result.exitCode, 0, reason: '${result.stderr}');
-    return '${result.stdout}'.trim();
+    return const LineSplitter().convert('${result.stdout}').join('\n');
   }
 
   Future<Process> holdDatabase(String database, String statements) async {
@@ -1040,7 +1057,10 @@ void main() {
       'PRAGMA integrity_check; SELECT value FROM evidence;',
     ]);
     expect(query.exitCode, 0, reason: '${query.stderr}');
-    expect('${query.stdout}'.trim(), 'ok\ncommitted in WAL');
+    expect(const LineSplitter().convert('${query.stdout}'), [
+      'ok',
+      'committed in WAL',
+    ]);
     await _write('prefs.json', 'CURRENT');
     final result = await engine.restore(created.snapshotId!);
     expect(result.ok, isFalse);

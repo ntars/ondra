@@ -118,9 +118,20 @@ class BootIssue {
   bool get isError => level == 'ERROR';
 }
 
+/// 有内核推送时，database 为 null，记忆与情绪按各自的提交版本刷新。
+typedef StatusRevision = ({
+  int? database,
+  int memory,
+  int emotion,
+  int files,
+  int sessions,
+  int backups,
+});
+
 /// 一次状态总览。
 class StatusSnapshot {
   const StatusSnapshot({
+    this.revision,
     required this.facts,
     required this.raws,
     required this.links,
@@ -142,6 +153,7 @@ class StatusSnapshot {
     this.note = '',
   });
 
+  final StatusRevision? revision;
   final int facts;
   final int raws;
   final int links;

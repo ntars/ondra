@@ -108,7 +108,7 @@ class _OndraAppState extends State<OndraApp> {
     _applyBrowserDebugLaunch();
     // 调试直达：`?timeline=1` 一开机就推开时间线（见 `_debugTimeline`）。
     _state.timelineOpen = _debugTimeline();
-    // 头像读一次就好：文件在 `~/.ondra/avatar.png`，几十 KB，同步读完不会拖慢首帧。
+    // 移动端读本机头像，桌面端等角色绑定后再读取对应文件。
     // 放在这里而不是 `OndraAvatar` 的 initState，是因为那个组件有多处实例，
     // 每处都读一遍等于同一份文件解析 N 次。
     avatarStore.reload();

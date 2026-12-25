@@ -17,6 +17,7 @@ class OndraSettingSpec {
     required this.key,
     required this.label,
     this.description,
+    this.mobileText,
     this.options = const [],
     this.kind = OndraSettingKind.toggle,
     this.defaultValue,
@@ -28,6 +29,7 @@ class OndraSettingSpec {
   final String key;
   final String label;
   final String? description;
+  final ({String label, String? description})? mobileText;
   final OndraSettingKind kind;
 
   /// 单选：可选项；其余类型为空。
@@ -39,6 +41,10 @@ class OndraSettingSpec {
   final int? min;
   final int? max;
   final String? unit;
+
+  // 同一个设置共用取值和存储，只按设备说明实际操作方式。
+  ({String label, String? description}) textFor({required bool mobile}) =>
+      (mobile ? mobileText : null) ?? (label: label, description: description);
 
   String labelOf(String value) {
     for (final o in options) {
@@ -127,20 +133,10 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
   // 声音播放。挂一个可拨但永不生效的开关比没有更糟。
   // ── 对话 ────────────────────────────────────────────────────────────────
   OndraSettingSpec(
-    key: 'dialog.busySend',
-    label: '繁忙时的发送行为',
-    description: '智能体运行时 Enter 键和发送按钮的行为；⌘/Ctrl Enter 使用另一行为',
-    kind: OndraSettingKind.choice,
-    defaultValue: 'queue',
-    options: [
-      OndraSettingOption('queue', '排队发送'),
-      OndraSettingOption('steer', '插话发送'),
-    ],
-  ),
-  OndraSettingSpec(
     key: 'dialog.enterSend',
     label: '回车发送',
     description: '关掉后用 ⌘/Ctrl Enter 发送，回车换行',
+    mobileText: (label: '输入法发送键', description: '关闭后，回车键换行，点输入框右侧的箭头发送。'),
     defaultValue: true,
   ),
   OndraSettingSpec(
@@ -154,6 +150,17 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
     label: '引用记忆',
     description: '回答前先翻一遍相关的记忆点',
     defaultValue: true,
+  ),
+  OndraSettingSpec(
+    key: 'memory.assistedRecall',
+    label: '自主回忆',
+    description: '需开启「引用记忆」。每轮最多补查一次，只用还记得的内容，可能额外收费。',
+    kind: OndraSettingKind.choice,
+    defaultValue: 'off',
+    options: [
+      OndraSettingOption('off', '不补查'),
+      OndraSettingOption('search', '仅记忆'),
+    ],
   ),
   OndraSettingSpec(
     key: 'dialog.inferPreference',
@@ -343,6 +350,7 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
     key: 'privacy.screenRead',
     label: '允许读取屏幕',
     description: '插件需要时才能截取当前窗口',
+    mobileText: (label: '图片识别插件', description: '需要先配置视觉模型，供插件识别图片和提取文字。'),
     defaultValue: false,
   ),
   // 「API Key 存放」曾经是二选一（系统钥匙串 / 本地加密文件），但后者
@@ -350,6 +358,13 @@ const List<OndraSettingSpec> ondraSettingSpecs = [
   // 不如在界面那一行如实写「系统钥匙串」。见 `console_sheet` 的隐私段。
 
   // ── 关于空谷 ────────────────────────────────────────────────────────────
+  OndraSettingSpec(
+    key: 'about.developerMode',
+    label: '开发者模式',
+    description: '在聊天、状态、插件和设置中显示运行细节。高级日志在对话日志中，关闭后清空临时诊断。',
+    mobileText: (label: '开发者模式', description: '在原页面显示运行细节，关闭后清空临时诊断。'),
+    defaultValue: false,
+  ),
   OndraSettingSpec(
     key: 'about.channel',
     label: '更新通道',

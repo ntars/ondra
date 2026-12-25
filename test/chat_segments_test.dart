@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/app/notifier.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/speech_plan.dart';
+
+import 'support/isolated_chat.dart';
 
 /// W01：分条回复要变成多个气泡。
 ///
@@ -62,9 +65,12 @@ class _PlainTransport extends _TransportBase {
 Future<void> _settle() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  setUp(() => Notifier.probe = NotifierProbe());
+  tearDown(() => Notifier.probe = null);
+
   group('分条回复建多个气泡（W01）', () {
     test('三段各建一个气泡', () async {
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: '第一句。'),
           ChatChunk(segment: 1, text: '第二句。'),
@@ -79,7 +85,7 @@ void main() {
     });
 
     test('同一段的多块追加进同一个气泡', () async {
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: '她说'),
           ChatChunk(segment: 0, text: '了一半'),
@@ -95,7 +101,7 @@ void main() {
     });
 
     test('重发同段用覆盖而不是追加', () async {
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: '说错了半句'),
           ChatChunk(segment: 0, text: '说对了整句', replace: true),
@@ -109,7 +115,7 @@ void main() {
     });
 
     test('收尾时所有气泡都不再转圈', () async {
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: 'a'),
           ChatChunk(segment: 1, text: 'b'),
@@ -122,7 +128,7 @@ void main() {
     });
 
     test('不分条的传输层仍然只有一个气泡（降级不变形）', () async {
-      final client = ChatClient(transport: _PlainTransport());
+      final client = isolatedChat(transport: _PlainTransport());
       await client.send('你好');
       await _settle();
       final replies = client.messages.where((m) => m.role == ChatRole.assistant).toList();
@@ -131,7 +137,7 @@ void main() {
     });
 
     test('正文全在后面段里时不算空回答', () async {
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: ''),
           ChatChunk(segment: 1, text: '真正的正文'),
@@ -148,7 +154,7 @@ void main() {
   group('分条与朗读互不干扰（W01 / W10）', () {
     test('三段回答只念一次', () async {
       final speaker = _CountingSpeaker();
-      final client = ChatClient(
+      final client = isolatedChat(
         transport: _SegmentedTransport(const [
           ChatChunk(segment: 0, text: '第一句。'),
           ChatChunk(segment: 1, text: '第二句。'),

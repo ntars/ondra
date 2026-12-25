@@ -4,10 +4,13 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/text_i18n.dart';
 
+import '../../../../../app/android_native.dart';
+import '../../../../../app/background_startup.dart';
 import '../../../../../app/data_root.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/desktop_picker.dart';
 import '../../../../../app/i18n.dart';
+import '../../../../../app/platform_actions.dart';
 import '../../../../../app/platform_capabilities.dart';
 import '../../../../../app/prefs.dart';
 import '../../../../../app/update_check.dart';
@@ -16,16 +19,23 @@ import '../../../../../design/avatar.dart';
 import '../../../../../design/form_factor.dart';
 import '../../../../../design/brand.dart';
 import '../../../../../design/dialog.dart';
+import '../ondra-persona/ui/mobile_persona_avatar.dart';
 import '../ondra-persona/ui/persona_client.dart';
 import '../ondra-persona/ui/persona_model.dart';
 import '../../ondra-browser/ui/browser_client.dart';
 import '../../ui/shell_state.dart';
+import '../../ui/mobile_page_layer.dart';
+import './android_settings_widgets.dart';
 import './feedback.dart';
 import '../../../../../app/model_api_connection_stub.dart'
     if (dart.library.io) '../../../../../app/model_api_connection_io.dart';
+import '../../ondra-chat/ui/android_persona_switch.dart';
 import '../../ondra-chat/ui/chat_client.dart';
+import '../../ondra-chat/ui/role_inbox.dart';
 import './maintenance.dart';
 import './settings_client.dart';
+import '../../ondra-developer/ui/inspection_views.dart';
+import './settings_sections.dart';
 import './settings_spec.dart';
 import './settings_targets.dart';
 import '../../../../../design/glyph.dart';
@@ -34,7 +44,8 @@ import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 
-/// 设置面板：760 × 500、圆角 26、左栏 168。
+/// 安卓由设置首页打开单个详情，iOS 使用分类栏，桌面沿用左侧导航。
+/// 桌面设置面板为 760 × 500、圆角 26、左栏 168。
 ///
 /// 数值全部来自原实现：左栏 `bg #F3F3F3`、`pt-10 px-3 pb-3`，导航项
 /// 32 高 / 圆角 8 / 左右 12，选中 6% 黑底；右栏顶条 40 高放关闭键，
@@ -55,37 +66,31 @@ class ConsoleSheet extends StatefulWidget {
   State<ConsoleSheet> createState() => _ConsoleSheetState();
 }
 
-/// 左栏的条目。**一条到底，不分组、不加分割线**——设置项本来就是一个平铺的清单。
-///
-/// 三类，对应「谁在管」：应用怎么跑（通用）/ 这个人是谁（人设）/
-/// 剩下的都在关于里（版本、隐私、反馈）。
-///
-/// 合并过的东西与去处，都不是「删功能」，是「别占一格」：
-/// - 对话偏好、记忆与数据、语音与音色 → 人设设定：说话的方式、记住什么、什么声音，
-///   都是「这个人怎么样」，不是独立的一类；
-/// - 隐私与安全、问题反馈 → 关于空谷：边界与报障都属于「这台机器上的这个应用」。
-///
-/// 「插件设置」不在这里：插件的新增与卸载属于 `ondra-plugins` 页。
-enum _Pane {
-  general('通用设置'),
-  modelApi('模型连接'),
-  persona('人设设定'),
-  about('关于空谷');
-
-  const _Pane(this.label);
-
-  final String label;
-}
-
-List<_Pane> get _visiblePanes => [
-  for (final pane in _Pane.values)
-    if (pane != _Pane.modelApi ||
-        OndraPlatformCapabilities.current().localModel)
-      pane,
+// 桌面侧栏和 iOS 分类栏仍使用原来的四个大类。
+List<ShellPane> get _visiblePanes => [
+  ShellPane.general,
+  if (ondraCapabilities.modelApi) ShellPane.modelApi,
+  ShellPane.persona,
+  ShellPane.about,
 ];
 
 class _ConsoleSheetState extends State<ConsoleSheet> {
-  late _Pane _pane;
+  late ShellPane _pane;
+  final _settingsChanges = Listenable.merge([
+    settingsClient,
+    personaClient,
+    mobileStartupPending,
+    if (ondraIsAndroid) ...[
+      OndraI18n.instance,
+      androidPersonaSwitch,
+      dataMaintenance,
+    ],
+  ]);
+  bool get _needsRestart =>
+      settingsClient.restartRequired || personaClient.pendingRestart;
+  bool get _preparing =>
+      mobileStartupPending.value &&
+      (_pane == ShellPane.persona || _pane == ShellPane.modelApi);
   ModelApiConnection? _modelSource;
   bool _sourceUnreadable = false;
   bool _applyingSource = false;
@@ -102,13 +107,15 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   @override
   void initState() {
     super.initState();
-    if (OndraPlatformCapabilities.current().localModel) _loadModelSource();
-    _pane = switch (widget.initialPane) {
-      ShellPane.modelApi => _Pane.modelApi,
-      ShellPane.persona => _Pane.persona,
-      ShellPane.about => _Pane.about,
-      ShellPane.general || null => _Pane.general,
-    };
+    _pane = widget.initialPane ?? ShellPane.general;
+    if ((!ondraIsAndroid && !_visiblePanes.contains(_pane)) ||
+        (_pane == ShellPane.modelApi && !ondraCapabilities.modelApi)) {
+      _pane = ShellPane.general;
+    }
+    if (ondraCapabilities.modelApi &&
+        (!ondraIsAndroid || _pane == ShellPane.modelApi)) {
+      _loadModelSource();
+    }
   }
 
   /// 「开源许可」是否展开。放在这一层而不是 `_Row` 里，是因为许可文本要
@@ -130,6 +137,127 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsAndroid) {
+      return MobilePageLayer(
+        title: _pane.androidTitle,
+        onBack: widget.onClose,
+        headerAction: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * .53,
+            maxHeight: 48,
+          ),
+          child: ListenableBuilder(
+            listenable: _settingsChanges,
+            builder: (context, _) => _mobileStatus(s),
+          ),
+        ),
+        child: AndroidSettingsList(key: PageStorageKey(_pane), child: _body(s)),
+      );
+    }
+    if (ondraIsMobile) {
+      final panes = _visiblePanes;
+      return ColoredBox(
+        color: s.surface,
+        child: DefaultTabController(
+          length: panes.length,
+          initialIndex: panes.indexOf(_pane).clamp(0, panes.length - 1),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
+                child: Row(
+                  children: [
+                    GlyphButton(
+                      glyph: Glyphs.chevronLeft,
+                      tooltip: t('关闭设置'),
+                      hitSize: 48,
+                      glyphSize: 22,
+                      color: s.ink,
+                      onTap: widget.onClose,
+                    ),
+                    // 给错误详情与重连各留一个触控区域，长标题不能把操作挤出屏幕。
+                    Expanded(
+                      flex: 2,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            '设置',
+                            style: ondraText(18, weight: 600, color: s.ink),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: SizedBox(
+                        height: 48,
+                        child: ListenableBuilder(
+                          listenable: _settingsChanges,
+                          builder: (context, _) => _mobileStatus(s),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: PageStorageKey(_pane),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: _body(s),
+                    ),
+                  ),
+                ),
+              ),
+              // 外层手机壳已避让系统手势区和键盘，分类栏独立于正文滚动。
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: s.lineSoft)),
+                ),
+                child: TabBar(
+                  tabAlignment: TabAlignment.fill,
+                  labelPadding: const EdgeInsets.symmetric(horizontal: 3),
+                  labelStyle: ondraText(14, weight: 600, height: 1.25),
+                  unselectedLabelStyle: ondraText(14, height: 1.25),
+                  labelColor: s.ink,
+                  unselectedLabelColor: s.ink60,
+                  dividerHeight: 0,
+                  indicatorSize: TabBarIndicatorSize.label,
+                  indicator: BoxDecoration(
+                    border: Border(top: BorderSide(color: s.ink, width: 2.5)),
+                  ),
+                  tabs: [
+                    for (final pane in panes)
+                      Tab(
+                        height: 54,
+                        child: Text(
+                          pane.label,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          softWrap: true,
+                        ),
+                      ),
+                  ],
+                  onTap: (i) {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    setState(() => _pane = panes[i]);
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return CallbackShortcuts(
       bindings: {
         const SingleActivator(LogicalKeyboardKey.escape): widget.onClose,
@@ -178,7 +306,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                           // 看起来像弹窗高度没对齐。宽度改由外层 SizedBox 给。
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // 手机（<560dp）没有左导航的生存空间：140dp 的导航
+                            // 窄桌面窗口（<560dp）没有左导航的生存空间：140dp 的导航
                             // 只给右列留 92dp，连一行字都放不下。窄屏改成
                             // 顶部横向分类条，内容区独占整行宽。
                             if (w >= 560)
@@ -213,7 +341,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                                   ),
                                   _Header(pane: _pane),
                                   if (w < 560)
-                                    _MobilePaneBar(
+                                    _CompactDesktopPaneBar(
                                       pane: _pane,
                                       onPane: (p) => setState(() => _pane = p),
                                     ),
@@ -254,18 +382,75 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     return false;
   }
 
+  // 只更新标题栏右侧。向滚动区开头插入提示卡会把用户正在点的设置推离原位。
+  Widget _mobileStatus(OndraSkin s) {
+    Widget progress(String message) => Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: ondraText(13, color: s.ink60),
+      ),
+    );
+    if (_preparing) {
+      return Align(alignment: Alignment.centerRight, child: progress('正在准备…'));
+    }
+    return Row(
+      mainAxisSize: ondraIsAndroid ? MainAxisSize.min : MainAxisSize.max,
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        if (settingsClient.applicationErrors.isNotEmpty)
+          IconButton(
+            tooltip: t('未应用的设置'),
+            icon: const Icon(Icons.error_outline, color: OndraColor.danger),
+            onPressed: _showSettingErrors,
+          ),
+        if (_needsRestart && ondraCapabilities.localSubprocess)
+          Flexible(
+            child: ListenableBuilder(
+              listenable: dataMaintenance,
+              builder: (context, _) => dataMaintenance.locked
+                  ? progress('正在重连…')
+                  : _mobileAction(
+                      context,
+                      '重连生效',
+                      _restartKernel,
+                      singleLine: true,
+                    ),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _body(OndraSkin s) {
     // 设置值统一由 ondra-settings 的投影提供：任一开关 / 选项变化都要重建，
     // 所以整页包一层 AnimatedBuilder，而不是让每个控件自己管状态。
     return AnimatedBuilder(
-      animation: Listenable.merge([settingsClient, personaClient]),
+      animation: _settingsChanges,
       builder: (context, _) {
         final pane = switch (_pane) {
-          _Pane.general => _general(s),
-          _Pane.modelApi => _modelConnection(s),
-          _Pane.persona => _persona(s),
-          _Pane.about => _about(s),
+          ShellPane.general => _general(),
+          ShellPane.modelApi => _modelConnection(s),
+          ShellPane.persona => _persona(s),
+          ShellPane.about => _about(s),
+          ShellPane.conversation => _conversation(),
+          ShellPane.memory => _memory(),
+          ShellPane.voice => _voice(s),
+          ShellPane.notifications => _notifications(),
+          ShellPane.storage => _stack([
+            _data(),
+            _Section(children: [_wipeDataRow()]),
+          ]),
+          ShellPane.privacy => _stack([
+            _privacy(),
+            _Section(children: [_permissionsRow()]),
+            _browsing(),
+          ]),
+          ShellPane.feedback => _stack(_feedbackForm(s)),
         };
+        if (ondraIsMobile) return pane;
         return _stack([
           if (settingsClient.applicationErrors.isNotEmpty)
             _Section(
@@ -278,7 +463,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                 ),
               ],
             ),
-          if (settingsClient.restartRequired || personaClient.pendingRestart)
+          if (_needsRestart)
             _Section(
               children: [
                 _Row(
@@ -294,16 +479,30 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                 ),
               ],
             ),
+          if (_preparing)
+            Text('正在准备本机资料，完成后即可保存。', style: ondraText(14, color: s.ink60)),
           pane,
         ]);
       },
     );
   }
 
+  bool _readyToChange() {
+    if (!mobileStartupPending.value) return true;
+    OndraToast.show(context, '正在准备本机资料，完成后即可保存。');
+    return false;
+  }
+
   Future<void> _restartKernel() async {
+    if (!_readyToChange()) return;
     if (dataMaintenance.locked) return;
-    if (chatClient.busy || personaClient.selecting) {
+    if (chatClient.busy || roleInbox.busy || personaClient.selecting) {
       OndraToast.show(context, '请等当前回复或保存结束后再重连', ok: false);
+      return;
+    }
+    if (ondraIsAndroid && personaClient.pendingPackChange) {
+      final error = await androidPersonaSwitch.select(personaClient.active);
+      if (mounted && error != null) OndraToast.show(context, error, ok: false);
       return;
     }
     try {
@@ -333,7 +532,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                   // prefs 里可能有已被移除的设置项（老版本写下的）：
                   // spec 表不再声明它们，直接跳过而不是把整页炸掉。
                   if (_declared(entry.key))
-                    '${ondraSettingSpec(entry.key).label}：${entry.value}'
+                    '${t(ondraSettingSpec(entry.key).textFor(mobile: ondraIsMobile).label)}：${entry.value}'
                   else
                     entry.key,
               ].join('\n\n'),
@@ -358,27 +557,69 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     }
   }
 
+  Future<void> _changeSetting(String key, Future<bool> Function() save) async {
+    final hadPending = _needsRestart;
+    final ok = await save();
+    if (!mounted || !ondraIsMobile) return;
+    if (!ok && settingsClient.errorFor(key) != null) {
+      OndraToast.show(context, '设置未应用，点右上角查看原因', ok: false);
+    } else if (ok &&
+        !hadPending &&
+        settingsClient.restartRequiredKeys.contains(key)) {
+      OndraToast.show(context, '已保存，重连后生效');
+    }
+  }
+
   /// 由声明生成一行设置：文案、默认值、选项都取自 `settings_spec.dart`，
   /// 页面里不再逐条手写开关。
   ///
   /// 每行都带一句「这一项在内核里有没有落点」的说明（见 [settings_targets.dart]）。
   /// 没有落点的项不假装生效——那一句小字就是它的诚实标签。
+  List<Widget> _specRows(ShellPane pane, {bool lastDivider = false}) {
+    final keys = pane.settingKeys;
+    return [
+      for (final key in keys)
+        _specRow(key, showDivider: lastDivider || key != keys.last),
+    ];
+  }
+
   Widget _specRow(String key, {bool showDivider = true}) {
     final spec = ondraSettingSpec(key);
-    final desc = _wiringNote(key, spec.description);
+    final text = spec.textFor(mobile: ondraIsMobile);
+    final desc = _wiringNote(key, text.description);
+    final diagnostic = settingsClient.developerMode && key != 'about.developerMode'
+        ? settingDiagnostic(key)
+        : null;
+    void update(Object value) =>
+        _changeSetting(key, () => settingsClient.set(key, value));
     // 这里**传中文原文**，翻译统一在 `_Row` / `_Section` 那两处做。
     // 在这里翻一次、`_Row` 里再翻一次会翻两遍——如果某个译文恰好等于
     // 另一条的中文键，第二次就会把它换掉，症状是「偶尔有一条英文变成了
     // 完全不相干的话」，极难查。一处翻译、一处渲染，边界才清楚。
     switch (spec.kind) {
       case OndraSettingKind.toggle:
+        final skin = OndraSkin.of(context);
         return _Row(
-          title: spec.label,
+          title: text.label,
           desc: desc,
-          action: OndraSwitch(
-            value: settingsClient.boolean(key),
-            onChanged: (v) => settingsClient.set(key, v),
-          ),
+          diagnostic: diagnostic,
+          onTap: ondraIsMobile
+              ? () => update(!settingsClient.boolean(key))
+              : null,
+          action: ondraIsAndroid
+              ? Switch(
+                  value: settingsClient.boolean(key),
+                  onChanged: update,
+                  activeTrackColor: skin.ink,
+                  activeThumbColor: skin.surface,
+                  inactiveTrackColor: skin.fill,
+                  inactiveThumbColor: skin.ink60,
+                  trackOutlineColor: WidgetStatePropertyAll(skin.line),
+                )
+              : OndraSwitch(
+                  value: settingsClient.boolean(key),
+                  onChanged: update,
+                ),
           showDivider: showDivider,
         );
       case OndraSettingKind.choice:
@@ -396,28 +637,53 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         final resolved = index < 0
             ? spec.options.indexWhere((o) => o.value == spec.defaultValue)
             : index;
+        void select(int i) {
+          if (ondraIsMobile &&
+              i == index &&
+              settingsClient.errorFor(key) == null) {
+            return;
+          }
+          update(spec.options[i].value);
+        }
+        final selected = resolved < 0 ? 0 : resolved;
+        if (ondraIsAndroid) {
+          return AndroidChoiceTile(
+            title: text.label,
+            description: desc,
+            diagnostic: diagnostic,
+            options: [for (final option in spec.options) option.label],
+            selected: selected,
+            onChanged: select,
+          );
+        }
         return _Row(
-          title: spec.label,
+          title: text.label,
           desc: desc,
+          diagnostic: diagnostic,
+          descMaxLines: key == 'memory.assistedRecall' ? 4 : 2,
           action: _PillSegmented(
-            value: resolved < 0 ? 0 : resolved,
+            value: selected,
             items: [
               for (final o in spec.options)
                 OndraI18nScope.translate(context, o.label),
             ],
-            onChanged: (i) => settingsClient.set(key, spec.options[i].value),
+            onChanged: select,
           ),
           showDivider: showDivider,
         );
       case OndraSettingKind.stepper:
         return _Row(
-          title: spec.label,
+          title: text.label,
           desc: desc,
+          diagnostic: diagnostic,
           action: _Stepper(
+            speechRate: ondraIsAndroid && key == 'voice.rate',
             value: settingsClient.number(key),
             unit: spec.unit ?? '',
-            onMinus: () => settingsClient.stepNumber(key, -1),
-            onPlus: () => settingsClient.stepNumber(key, 1),
+            onMinus: () =>
+                _changeSetting(key, () => settingsClient.stepNumber(key, -1)),
+            onPlus: () =>
+                _changeSetting(key, () => settingsClient.stepNumber(key, 1)),
           ),
           showDivider: showDivider,
         );
@@ -447,7 +713,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       ? '本项需要通道插件：未安装时只记录界面选择'
       : '本项只影响界面：内核还没有对应的配置段';
 
-  // ── 通用设置（权限 / 语言 / 字号，通知已并入） ───────────────────────────────
+  // ── 模型连接与通用设置 ───────────────────────────────
 
   Widget _modelConnection(OndraSkin s) => _stack([
     _Section(
@@ -455,7 +721,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       children: [
         _Row(
           title: 'Magpie 网关',
-          desc: '统一选择聊天使用的模型来源',
+          desc: ondraIsAndroid ? null : '统一选择聊天使用的模型来源',
           action: Text('已启用', style: ondraText(12, color: s.ink60)),
         ),
         _Row(
@@ -488,12 +754,16 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           ),
         ],
       ),
+    if (settingsClient.developerMode) const ModelInspection(),
   ]);
+
+  Future<T?> _edit<T>(Widget form) => ondraIsAndroid
+      ? Navigator.of(context).push(MaterialPageRoute<T>(builder: (_) => form))
+      : OndraDialog.show<T>(context, form);
 
   Future<void> _editModelSource() async {
     if (_applyingSource) return;
-    final result = await OndraDialog.show<(ModelApiConnection, String)>(
-      context,
+    final result = await _edit<(ModelApiConnection, String)>(
       _ModelSourceDialog(saved: _modelSource),
     );
     if (result != null && mounted) {
@@ -502,8 +772,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   }
 
   Future<void> _applyModelSource(ModelApiConnection? source, String key) async {
-    if (_applyingSource) return;
-    if (chatClient.busy) {
+    if (_applyingSource || !_readyToChange()) return;
+    if (chatClient.busy || roleInbox.busy) {
       OndraToast.show(context, '请等当前回复结束后再更换来源', ok: false);
       return;
     }
@@ -539,100 +809,107 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     }
   }
 
-  Widget _general(OndraSkin s) => _stack([
+  Widget _general() => _stack([
     _Section(
-      title: '外观',
+      title: ondraIsAndroid ? null : '外观',
       children: [
-        // 三种都真的能选：浅色 / 深色是应用自己的决定，跟随系统交给 macOS。
-        // 选择写进 `~/.ondra/prefs.json`，下次启动直接是这个外观，
-        // 不会先闪一帧浅色再切过去。
-        _Row(
-          title: '主题',
-          desc: _themeDesc(context),
-          action: const _ThemePicker(),
-        ),
-        _specRow('general.language'),
-        _specRow('general.fontFamily'),
-        _specRow('general.fontSize', showDivider: false),
+        if (ondraIsAndroid)
+          const _ThemePicker()
+        else
+          _Row(
+            title: '主题',
+            desc: _themeDesc(context),
+            action: const _ThemePicker(),
+          ),
+        ..._specRows(ShellPane.general),
       ],
     ),
     // 「权限」整节移除：内核没有会话文件权限接口，三档选择永远无法兑现。
     // 「专注时静音」移除：应用没有系统通知场景与声音播放，开关永不生效。
     // 两者等内核接口/通知场景落地后再恢复（spec 表里的注释记了原因）。
-    _Section(
-      title: '启动',
-      children: [
-        _specRow('general.launchAtLogin'),
-        _specRow('general.preventSleep', showDivider: false),
-      ],
-    ),
-    _Section(
-      title: '通知',
-      children: [
-        _specRow('general.notify'),
-        _specRow('general.notifySound', showDivider: false),
-      ],
-    ),
-    // 白名单是「被动网页」的唯一入口：浏览不挂在左栏，管理它的地方在这里。
-    AnimatedBuilder(
-      animation: browserClient,
-      builder: (context, _) => _Section(
-        title: '浏览',
+    if (!ondraIsMobile)
+      _Section(
+        title: '启动',
         children: [
-          _Row(
-            title: '网页白名单',
-            desc: '应用内打开的网页只能来自这份清单；当前 {n} 个站点',
-            descVars: {'n': browserClient.sites.length},
-            chevron: true,
-            onTap: () {
-              // 先关设置再露面：面板顶替中栏那一页，设置盖在上面会打架。
-              final shell = ShellScope.of(context);
-              if (ondraIsMobile) shell.mobilePageOpen = true;
-              widget.onClose();
-              browserClient.showList();
-            },
-            showDivider: false,
-          ),
+          _specRow('general.launchAtLogin'),
+          _specRow('general.preventSleep', showDivider: false),
         ],
       ),
-    ),
+    if (!ondraIsAndroid) ...[_notifications(), _browsing()],
   ]);
 
-  // ── 人设设定（对话 / 记忆 / 语音已并入） ────────────────────────────────────
+  Widget _notifications() => _Section(
+    title: ondraIsAndroid ? null : '通知',
+    children: _specRows(ShellPane.notifications),
+  );
 
+  Widget _browsing() => AnimatedBuilder(
+    animation: browserClient,
+    builder: (context, _) => _Section(
+      title: '浏览',
+      children: [
+        _Row(
+          title: '网页白名单',
+          desc: '应用内打开的网页只能来自这份清单；当前 {n} 个站点',
+          descVars: {'n': browserClient.sites.length},
+          chevron: true,
+          onTap: () {
+            if (!ondraIsAndroid) widget.onClose();
+            browserClient.showList();
+          },
+          showDivider: false,
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _usePack(OndraPersona pack) async {
+    if (ondraIsAndroid && androidPersonaSwitch.pending) {
+      final error = await androidPersonaSwitch.select(pack);
+      if (mounted && error != null) OndraToast.show(context, error, ok: false);
+      return;
+    }
+    final result = await personaClient.switchTo(pack.id);
+    if (mounted) OndraToast.show(context, result.message, ok: result.ok);
+  }
+
+  // 桌面和 iOS 将对话、记忆、数据与语音排在人设之后，安卓分别从设置首页进入。
   Widget _persona(OndraSkin s) {
     // 外层 _body 已监听 personaClient，头像、关系和人设列表在同一帧更新。
     final active = personaClient.active;
+    final target = ondraIsAndroid ? androidPersonaSwitch.target : null;
+    final locked = ondraIsAndroid && dataMaintenance.locked;
     final ready =
         personaClient.packs.isNotEmpty &&
+        !locked &&
         !personaClient.selecting &&
         !personaClient.loading;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 顶距比别的页小：这一页的第一屏是「头像 + 名字」，多留白会把
-        // 下面的设置挤出第一屏。
-        const SizedBox(height: 16),
-        const Center(child: _AvatarEditor()),
-        const SizedBox(height: 8),
-        Text(
-          active.name,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: ondraText(14, weight: 500, color: s.ink, height: 18 / 14),
-        ),
-        if (active.tagline.isNotEmpty) ...[
-          const SizedBox(height: 4),
+        if (!ondraIsAndroid) const SizedBox(height: 16),
+        Center(child: _AvatarEditor(persona: active)),
+        if (!ondraIsAndroid) ...[
+          const SizedBox(height: 8),
           Text(
-            active.tagline,
+            active.name,
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: ondraText(11, color: s.ink45, height: 15 / 11),
+            style: ondraText(14, weight: 500, color: s.ink, height: 18 / 14),
           ),
+          if (active.tagline.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              active.tagline,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: ondraText(11, color: s.ink45, height: 15 / 11),
+            ),
+          ],
         ],
-        const SizedBox(height: 20),
+        if (!ondraIsAndroid) const SizedBox(height: 20),
         _Section(
           title: '关系与称呼',
           children: [
@@ -654,12 +931,21 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
             ),
           ],
         ),
-        const SizedBox(height: 20),
+        if (!ondraIsAndroid) const SizedBox(height: 20),
         _Section(
           title: '人设包',
-          trailing: _LinkText(
-            label: '刷新列表',
-            onTap: () => personaClient.reload(),
+          trailing: locked ? null : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (personaClient.roleLimit case final limit?) ...[
+                Text(
+                  '${personaClient.packs.length} / $limit',
+                  style: ondraText(12, color: s.ink60),
+                ),
+                const SizedBox(width: 12),
+              ],
+              _LinkText(label: '刷新列表', onTap: () => personaClient.reload()),
+            ],
           ),
           children: [
             for (final pack in personaClient.packs)
@@ -667,117 +953,178 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                 title: pack.name,
                 desc: pack.builtIn ? '随包人设 · v{version}' : '已安装人设 · v{version}',
                 descVars: {'version': pack.version},
-                action: pack.id == active.id
+                action: pack.id == (target ?? active).id
                     ? Text(
-                        personaClient.pendingPackChange ? '待重连' : '当前',
+                        target != null
+                            ? '正在重连…'
+                            : (personaClient.pendingPackChange ? '待重连' : '当前'),
                         style: ondraText(12, color: s.ink60, height: 18 / 12),
                       )
+                    : locked && target == null
+                    ? null
                     : _LinkText(
-                        label: '使用',
-                        onTap: () async {
-                          final result = await personaClient.switchTo(pack.id);
-                          if (!mounted) return;
-                          OndraToast.show(
-                            context,
-                            result.message,
-                            ok: result.ok,
-                          );
-                        },
+                        label: personaClient.selectingId == pack.id
+                            ? '连接中…'
+                            : personaClient.supportsHotSwitch
+                            ? '切换'
+                            : '使用',
+                        onTap: () => _usePack(pack),
                       ),
+              ),
+            for (final pack in personaClient.deferred)
+              _Row(
+                title: pack.name,
+                desc: '人设包已保留，空出名额后可用',
+                action: pack.builtIn ? null : _LinkText(
+                  label: '导出',
+                  onTap: () => _exportPersona(pack.id),
+                ),
               ),
             if (personaClient.error != null)
               _Row(title: '人设操作未完成', desc: personaClient.error),
             _Row(
               title: '导入人设包',
-              desc: '选择 Markdown 文件、.skill、.zip 或 .ondra 人设包',
+              desc: personaClient.full
+                  ? '已达角色上限，仍可更新已有角色'
+                  : '选择 Markdown 文件、.skill、.zip 或 .ondra 人设包',
               chevron: true,
-              onTap: _importPersona,
+              onTap: locked ? null : _importPersona,
             ),
-            _Row(
-              title: '导入 Skill 文件夹',
-              desc: '导入 SKILL.md 和同一文件夹里的附件',
-              chevron: true,
-              onTap: () => _importPersona(folder: true),
-            ),
+            if (ondraCapabilities.filePicker)
+              _Row(
+                title: '导入 Skill 文件夹',
+                desc: '导入 SKILL.md 和同一文件夹里的附件',
+                chevron: true,
+                onTap: () => _importPersona(folder: true),
+              ),
             if (!active.builtIn && personaClient.packs.isNotEmpty) ...[
-              _Row(title: '导出当前人设', chevron: true, onTap: _exportPersona),
-              _Row(title: '删除当前人设', chevron: true, onTap: _removePersona),
+              _Row(
+                title: '导出当前人设',
+                chevron: true,
+                onTap: locked ? null : () => _exportPersona(active.id),
+              ),
+              _Row(
+                title: '删除当前人设',
+                destructive: true,
+                chevron: true,
+                onTap: locked ? null : _removePersona,
+              ),
             ],
             _Row(
               title: '重置为默认人设',
               desc: '只切回默认包，记忆不删',
-              onTap: () => personaClient.resetToDefault(),
+              onTap: locked ? null : () => personaClient.resetToDefault(),
               showDivider: false,
             ),
           ],
         ),
-        const SizedBox(height: 20),
-        // 对话行为：怎么发、发多长。之前是独立一类，现在归到「这个人怎么说话」。
-        _Section(
-          title: '对话',
-          children: [
-            _specRow('dialog.busySend'),
-            _specRow('dialog.enterSend'),
-            _specRow('dialog.replyLength'),
-            _specRow('dialog.timeMode', showDivider: false),
-          ],
-        ),
-        const SizedBox(height: 20),
-        // 记忆：记不记、怎么记、留多久。开关与保留策略放在一起才对得上——
-        // 「允许记住」和「留 30 天」本来就是同一件事的两端。
-        _Section(
-          title: '记忆',
-          children: [
-            _specRow('dialog.remember'),
-            _specRow('dialog.citeMemory'),
-            _specRow('dialog.inferPreference'),
-            _specRow('memory.retention'),
-            _specRow('memory.autoSummarize', showDivider: false),
-          ],
-        ),
-        const SizedBox(height: 20),
-        _Section(
-          title: '数据',
-          children: [
-            // 不给选择器：数据根目录由内核写死，改这里不会搬家。
-            // 显示真实路径，用户至少知道东西在哪、能自己去备份。
-            _Row(title: '数据位置', desc: '记忆、会话与配置都写在这里', value: ondraDataRoot),
-            _Row(
-              title: '导出全部数据',
-              desc: '记忆、会话、人设与配置打包；明文，自己挑存放位置',
-              chevron: true,
-              onTap: _exportAll,
-            ),
-            _Row(
-              title: '清空全部数据',
-              desc: '删掉记忆与会话，不可恢复',
-              chevron: true,
-              onTap: _wipeAll,
-              showDivider: false,
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        // 语音：念不念、什么音色、听哪种话。音色属于「这个人」，不属于应用。
-        _Section(
-          title: '语音',
-          children: [
-            _specRow('voice.tts'),
-            _specRow('voice.timbre'),
-            _specRow('voice.rate'),
-            _specRow('voice.asrLanguage', showDivider: false),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '音色与语速只影响朗读，不改文字语气；语气属于人设包。',
-          style: ondraText(11, color: s.ink30, height: 16 / 11),
-        ),
+        if (!ondraIsAndroid) ...[
+          const SizedBox(height: 20),
+          _conversation(),
+          const SizedBox(height: 20),
+          _memory(),
+          const SizedBox(height: 20),
+          _data(),
+          const SizedBox(height: 20),
+          _voice(s),
+        ],
       ],
     );
   }
 
-  // ── 关于空谷（隐私 / 反馈已并入） ──────────────────────────────────────────
+  Widget _conversation() {
+    final active = personaClient.active;
+    return _Section(
+      title: ondraIsAndroid ? null : '对话',
+      children: [
+        if (personaClient.supportsHotSwitch &&
+            roleInbox.pauseBackground != null)
+          ListenableBuilder(
+            listenable: roleInbox,
+            builder: (context, _) => _Row(
+              title: '允许后台活动',
+              desc: '切换到其他角色后，仍可主动联系和提醒。关闭后会先完成正在处理的回复。',
+              action: OndraSwitch(
+                value: !roleInbox[active.id].muted,
+                onChanged: (enabled) async {
+                  try {
+                    await roleInbox.pauseBackground?.call(
+                      active.id,
+                      !enabled,
+                    );
+                  } on Object catch (error) {
+                    if (context.mounted) {
+                      OndraToast.show(context, '后台设置未保存。$error', ok: false);
+                    }
+                  }
+                },
+              ),
+            ),
+          ),
+        ..._specRows(ShellPane.conversation),
+        if (settingsClient.developerMode) const TextCaptureOption(),
+      ],
+    );
+  }
+
+  Widget _memory() => _Section(
+    title: ondraIsAndroid ? null : '记忆',
+    children: [
+      ..._specRows(ShellPane.memory),
+      if (settingsClient.developerMode) const MemoryInspection(),
+    ],
+  );
+
+  Widget _data() => _Section(
+    title: ondraIsAndroid ? null : '数据',
+    children: [
+      // 不给选择器：数据根目录由内核写死，改这里不会搬家。
+      // 显示真实路径，用户至少知道东西在哪、能自己去备份。
+      _Row(
+        title: '数据位置',
+        desc: ondraIsAndroid ? null : '记忆、会话与配置都写在这里',
+        value: ondraIsMobile ? '应用私有目录' : ondraDataRoot,
+      ),
+      if (ondraIsAndroid) _clearCacheRow(),
+      _Row(
+        title: '导出全部数据',
+        desc: ondraIsAndroid
+            ? '包含记忆、会话、人设和配置。导出文件未加密。'
+            : '记忆、会话、人设与配置打包；明文，自己挑存放位置',
+        chevron: true,
+        onTap: _exportAll,
+      ),
+      if (!ondraIsAndroid) _wipeDataRow(),
+    ],
+  );
+
+  Widget _wipeDataRow() => _Row(
+    title: '清空全部数据',
+    destructive: true,
+    desc: '删掉记忆与会话，不可恢复',
+    chevron: true,
+    onTap: _wipeAll,
+    showDivider: false,
+  );
+
+  Widget _voice(OndraSkin s) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Section(
+        title: ondraIsAndroid ? null : '语音',
+        children: _specRows(ShellPane.voice),
+      ),
+      const SizedBox(height: 6),
+      _note(
+        s,
+        ondraIsMobile
+            ? '聊天朗读使用手机的系统语音。这里的音色和语速只用于语音合成插件。'
+            : '音色与语速只影响朗读，不改文字语气；语气属于人设包。',
+      ),
+    ],
+  );
+
+  // ── 关于空谷 ──────────────────────────────────────────────────────────
 
   Widget _about(OndraSkin s) => _stack([
     _Section(
@@ -790,7 +1137,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
             onTap: _checkUpdates,
           ),
         ),
-        _specRow('about.channel'),
+        ..._specRows(ShellPane.about, lastDivider: true),
         AnimatedBuilder(
           animation: personaClient,
           builder: (context, _) => _Row(
@@ -804,13 +1151,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     ),
     _Section(
       children: [
-        _Row(
-          title: '清除缓存',
-          desc: '清掉不会丢对话与记忆',
-          chevron: true,
-          onTap: _clearCache,
-        ),
-        _Row(title: '系统权限', chevron: true, onTap: _showPermissions),
+        if (!ondraIsAndroid) _clearCacheRow(),
+        if (!ondraIsMobile) _permissionsRow(),
         // 许可必须点得开：MiSans 许可协议第 2 条第 1 款要求「在软件中特别
         // 注明使用了 MiSans 字体」，一个点不动的行满足不了这条。
         _Row(
@@ -823,28 +1165,49 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         if (_licenseOpen) _licensePanel(s),
       ],
     ),
-    // 隐私与安全：本地优先产品的边界，不能只藏在版本号下面一行。
+    if (!ondraIsAndroid) ...[_privacy(), ..._feedbackForm(s)],
+  ]);
+
+  Widget _clearCacheRow() => _Row(
+    title: '清除缓存',
+    desc: ondraIsAndroid ? '保留聊天记录和记忆' : '清掉不会丢对话与记忆',
+    chevron: true,
+    onTap: _clearCache,
+  );
+
+  Widget _permissionsRow() => _Row(
+    title: '系统权限',
+    desc: ondraIsMobile ? '前往系统设置，查看或更改空谷的权限' : null,
+    chevron: true,
+    onTap: _showPermissions,
+  );
+
+  Widget _privacy() => _Section(
+    title: ondraIsAndroid ? null : '隐私与安全',
+    children: [
+      ..._specRows(ShellPane.privacy, lastDivider: true),
+      // 「API Key 存放」不给选择器：当前只有共享凭据文件一种实现，
+      // 「本地加密文件」这个选项背后没有代码。留一个选了会静默失效的
+      // 单选，用户会以为密钥存到了别处。
+      _Row(
+        title: 'API Key 存放',
+        desc: ondraIsAndroid ? null : '密钥只进本机凭据文件，不写进任何配置文件',
+        value: ondraCapabilities.credentialStore ? '本机凭据文件' : '当前环境不可用',
+        showDivider: false,
+      ),
+    ],
+  );
+
+  Widget _note(OndraSkin s, String text) => ondraIsAndroid
+      ? AndroidSettingsNote(text)
+      : Text(
+          text,
+          style: ondraText(11, color: s.ink30, height: 16 / 11),
+        );
+
+  List<Widget> _feedbackForm(OndraSkin s) => [
     _Section(
-      title: '隐私与安全',
-      children: [
-        _specRow('privacy.voiceCloud'),
-        _specRow('privacy.imageCloud'),
-        _specRow('privacy.screenRead'),
-        _specRow('privacy.redactLogs'),
-        // 「API Key 存放」不给选择器：当前只有共享凭据文件一种实现，
-        // 「本地加密文件」这个选项背后没有代码。留一个选了会静默失效的
-        // 单选，用户会以为密钥存到了别处。
-        _Row(
-          title: 'API Key 存放',
-          desc: '密钥只进本机凭据文件，不写进任何配置文件',
-          value: ondraCapabilities.credentialStore ? '本机凭据文件' : '当前环境不可用',
-          showDivider: false,
-        ),
-      ],
-    ),
-    // 问题反馈：与版本信息同屏，报问题时版本号就在上面。
-    _Section(
-      title: '问题反馈',
+      title: ondraIsAndroid ? null : '问题反馈',
       children: [
         _Row(
           title: '问题类型',
@@ -859,36 +1222,51 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
               : '${_feedbackBody.length} / 200 字',
           value: _feedbackBody.isEmpty ? null : _ellipsis(_feedbackBody, 18),
           multiline: _feedbackBody.isEmpty,
+          showDivider: ondraCapabilities.filePicker,
           action: _LinkText(
             label: _feedbackBody.isEmpty ? '填写' : '修改',
             onTap: _editFeedbackBody,
           ),
         ),
-        _Row(
-          title: '添加图片或视频',
-          desc: _attachments.isEmpty
-              ? '最多添加 3 个附件'
-              : '已选 ${_attachments.length} 个：${_attachmentNames()}',
-          descMaxLines: 2,
-          chevron: true,
-          onTap: _pickAttachments,
-          showDivider: false,
-        ),
+        if (ondraCapabilities.filePicker)
+          _Row(
+            title: '添加图片或视频',
+            desc: _attachments.isEmpty
+                ? '最多添加 3 个附件'
+                : '已选 ${_attachments.length} 个：${_attachmentNames()}',
+            descMaxLines: 2,
+            chevron: true,
+            onTap: _pickAttachments,
+            showDivider: false,
+          ),
       ],
     ),
-    Align(
-      alignment: Alignment.centerRight,
-      child: _PrimaryPill(
-        label: _savingFeedback ? '保存中…' : '保存反馈',
-        onTap: _submitFeedback,
+    if (ondraIsAndroid)
+      AndroidSettingsGroup(
+        children: [
+          AndroidSettingTile(
+            title: _savingFeedback ? '保存中…' : '保存反馈',
+            onTap: _savingFeedback ? null : _submitFeedback,
+          ),
+        ],
+      )
+    else ...[
+      Align(
+        alignment: Alignment.centerRight,
+        child: _PrimaryPill(
+          label: _savingFeedback ? '保存中…' : '保存反馈',
+          onTap: _submitFeedback,
+        ),
       ),
+      const SizedBox(height: 4),
+    ],
+    _note(
+      s,
+      ondraCapabilities.androidDocuments
+          ? '反馈保存在本机，可另存一份报告。报告含描述和最近日志，分享前请检查隐私信息。'
+          : '只保存到本机，不会自动上传或发送。日志仅尽力脱敏；描述和附件未自动脱敏，分享前请检查。',
     ),
-    const SizedBox(height: 4),
-    Text(
-      '只保存到本机，不会自动上传或发送。日志仅尽力脱敏；描述和附件未自动脱敏，分享前请检查。',
-      style: ondraText(11, color: s.ink30, height: 16 / 11),
-    ),
-  ]);
+  ];
 
   // ── 人设：装包与称呼 ────────────────────────────────────────────────────
 
@@ -906,6 +1284,22 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   /// 全在 `PersonaStore.install` 里做。界面层如果自己也判一遍，两处的规则
   /// 迟早会分叉——一处放行、另一处拒绝，用户看到的是「选完没反应」。
   Future<void> _importPersona({bool folder = false}) async {
+    if (!_readyToChange()) return;
+    if (ondraCapabilities.androidDocuments && !folder) {
+      try {
+        final r = await importAndroidDocument(const [
+          'md',
+          'markdown',
+          'skill',
+          'zip',
+          'ondra',
+        ], (path) => personaClient.importPack(archivePath: path));
+        if (mounted && r != null) OndraToast.show(context, r.message, ok: r.ok);
+      } catch (error) {
+        _fileError(error);
+      }
+      return;
+    }
     if (!ondraCapabilities.filePicker && mounted) {
       OndraToast.show(context, '这台系统还没有接入文件选择面板', ok: false);
       return;
@@ -919,17 +1313,39 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     OndraToast.show(context, r.message, ok: r.ok);
   }
 
-  Future<void> _exportPersona() async {
+  void _fileError(Object error) {
+    if (!mounted) return;
+    final message = error is PlatformException ? error.message : null;
+    OndraToast.show(context, message ?? '文件操作未完成，请检查文件和可用空间。', ok: false);
+  }
+
+  Future<void> _exportPersona(String id) async {
+    if (!_readyToChange()) return;
+    if (ondraCapabilities.androidDocuments) {
+      try {
+        final r = await exportAndroidDocument((dir) async {
+          final path = '$dir/$id.skill.zip';
+          final result = await personaClient.exportPack(id, targetZip: path);
+          return (result: result, path: result.ok ? path : null);
+        });
+        if (mounted && r != null) {
+          OndraToast.show(context, r.ok ? '人设包已保存' : r.message, ok: r.ok);
+        }
+      } catch (error) {
+        _fileError(error);
+      }
+      return;
+    }
     if (!ondraCapabilities.filePicker) {
       OndraToast.show(context, '这台系统还没有接入文件选择面板', ok: false);
       return;
     }
     final path = await DesktopPicker.saveFile(
-      prompt: '导出当前人设',
-      defaultName: '${personaClient.active.id}.skill.zip',
+      prompt: '导出人设包',
+      defaultName: '$id.skill.zip',
     );
     if (path == null) return;
-    final result = await personaClient.exportActive(targetZip: path);
+    final result = await personaClient.exportPack(id, targetZip: path);
     if (mounted) OndraToast.show(context, result.message, ok: result.ok);
   }
 
@@ -964,35 +1380,21 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       if (PersonaRelation.legacy.containsKey(current.id))
         current.id: current.label,
     };
-    final key = await OndraDialog.show<String>(
-      context,
-      OndraDialog(
-        title: '这个角色是你的谁？',
-        body: 'Skill 已写明关系时沿用原设定。选择身份只影响这个角色，保留原有的对话和相处进展。',
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final item in choices.entries)
-              _kindOption(
-                item.key == 'custom' && current.custom.isNotEmpty
-                    ? OndraI18nScope.translate(context, '自定义 · {name}', {
-                        'name': current.custom,
-                      })
-                    : item.value,
-                selected: current.id == item.key,
-                result: item.key,
-              ),
-          ],
-        ),
-        actions: const [OndraDialogButton(label: '取消')],
-      ),
+    if (current.custom.isNotEmpty) {
+      choices['custom'] = OndraI18nScope.translate(context, '自定义 · {name}', {
+        'name': current.custom,
+      });
+    }
+    final key = await _chooseOption(
+      title: '这个角色是你的谁？',
+      description: 'Skill 已写明关系时沿用原设定。选择身份只影响这个角色，保留原有的对话和相处进展。',
+      options: choices,
+      selected: current.id,
     );
     if (key == null || !mounted) return;
     var choice = PersonaRelation(key);
     if (key == 'custom') {
-      final controller = TextEditingController(text: current.custom);
-      final name = await OndraDialog.show<String>(
-        context,
+      final name = await _edit<String>(
         _TextPromptDialog(
           title: '角色是我的…',
           hint: '例如老师、青梅竹马，最多 16 个字',
@@ -1000,10 +1402,9 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
               ? null
               : '请输入 1 到 16 个字的关系名称，只写身份。',
           maxLength: 16,
-          controller: controller,
+          initialValue: current.custom,
         ),
       );
-      controller.dispose();
       if (name == null || !mounted) return;
       choice = PersonaRelation('custom', name.trim());
     }
@@ -1014,17 +1415,14 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
 
   /// 改称呼：一个输入框、一句话说明。
   Future<void> _editNickname() async {
-    final controller = TextEditingController(text: _nickname);
-    final value = await OndraDialog.show<String>(
-      context,
+    final value = await _edit<String>(
       _TextPromptDialog(
         title: '我的界面昵称',
         hint: '留空表示不指定',
-        controller: controller,
+        initialValue: _nickname,
         maxLength: 16,
       ),
     );
-    controller.dispose();
     if (value == null) return; // 取消。
     writePref(_nicknameKey, value.trim());
     if (mounted) setState(() {});
@@ -1049,6 +1447,27 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
 
   /// 导出全部数据：挑目录 → 复制成 `ondra-export/` → 报文件数与体积。
   Future<void> _exportAll() async {
+    if (!_readyToChange()) return;
+    if (ondraCapabilities.androidDocuments) {
+      try {
+        final r = await exportAndroidDocument((dir) async {
+          final result = await _runMaintenance(
+            () => _maintenance.exportAll(dir),
+          );
+          return (result: result, path: result.ok ? result.path : null);
+        });
+        if (mounted && r != null) {
+          OndraToast.show(
+            context,
+            r.ok ? '资料已保存为 ZIP 文件' : r.message,
+            ok: r.ok,
+          );
+        }
+      } catch (error) {
+        _fileError(error);
+      }
+      return;
+    }
     if (!ondraCapabilities.filePicker) {
       OndraToast.show(context, '这台系统还没有接入文件选择面板', ok: false);
       return;
@@ -1065,13 +1484,14 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   Future<void> _wipeAll() async {
     final confirmed = await OndraDialog.show<bool>(
       context,
-      const OndraDialog(
+      OndraDialog(
         title: '清空全部数据？',
-        body:
-            '会删掉记忆、会话与设备缓存，以及设置里的全部偏好。'
-            '插件装配表与你导入的人设包会保留——删掉它们应用就起不来了。\n\n'
-            '这一步不可恢复，也没有回收站。想留一份就先「导出全部数据」。',
-        actions: [
+        body: ondraIsAndroid
+            ? '聊天、记忆、缓存和设置偏好将被永久删除。已导入的人设包和插件装配表会保留。如需备份，请先选择「导出全部数据」。'
+            : '会删掉记忆、会话与设备缓存，以及设置里的全部偏好。'
+                  '插件装配表与你导入的人设包会保留——删掉它们应用就起不来了。\n\n'
+                  '这一步不可恢复，也没有回收站。想留一份就先「导出全部数据」。',
+        actions: const [
           OndraDialogButton(label: '取消', value: false),
           OndraDialogButton(
             label: '确认清空',
@@ -1085,7 +1505,10 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     if (confirmed != true) return;
     final r = await _runMaintenance(() async {
       final result = await _maintenance.wipeAll();
-      if (result.ok) await settingsClient.resetAll();
+      if (result.ok) {
+        if (ondraIsAndroid) chatClient.discardAfterWipe();
+        await settingsClient.resetAll();
+      }
       return result;
     }, refresh: true);
     if (!mounted) return;
@@ -1125,11 +1548,22 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       context,
       OndraDialog(
         title: '发现新版本',
-        body: '${r.message}\n\n$url\n\n仅打开官方发行页，不会自动下载或安装。',
-        actions: const [
-          OndraDialogButton(label: '稍后', value: 'later'),
-          OndraDialogButton(label: '复制链接', value: 'copy'),
-          OndraDialogButton(label: '打开发行页', filled: true, value: 'open'),
+        body: ondraIsMobile
+            ? '${r.message}\n\n$url\n\n${t('复制链接后，在浏览器中打开发行页。')}'
+            : '${r.message}\n\n$url\n\n仅打开官方发行页，不会自动下载或安装。',
+        actions: [
+          const OndraDialogButton(label: '稍后', value: 'later'),
+          OndraDialogButton(
+            label: '复制链接',
+            filled: ondraIsMobile,
+            value: 'copy',
+          ),
+          if (!ondraIsMobile)
+            const OndraDialogButton(
+              label: '打开发行页',
+              filled: true,
+              value: 'open',
+            ),
         ],
       ),
     );
@@ -1149,6 +1583,13 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   }
 
   Future<void> _showPermissions() async {
+    if (ondraIsMobile) {
+      final opened = await PlatformActions.openAppSettings();
+      if (!opened && mounted) {
+        OndraToast.show(context, '请在系统设置中打开「应用 → 空谷 → 权限」', ok: false);
+      }
+      return;
+    }
     final list = await _maintenance.permissions();
     if (!mounted) return;
     await OndraDialog.show<void>(
@@ -1229,30 +1670,61 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   final List<String> _attachments = [];
 
   Future<void> _pickFeedbackKind() async {
-    final chosen = await OndraDialog.show<String>(
+    final chosen = await _chooseOption(
+      title: '问题类型',
+      options: {for (final k in FeedbackStore.kinds) k: k},
+      selected: _feedbackKind,
+    );
+    if (chosen == null || !mounted) return;
+    setState(() => _feedbackKind = chosen);
+  }
+
+  Future<String?> _chooseOption({
+    required String title,
+    String? description,
+    required Map<String, String> options,
+    required String? selected,
+  }) {
+    if (ondraIsAndroid) {
+      return showAndroidOptions<String>(
+        context,
+        title: title,
+        description: description,
+        options: options,
+        selected: selected,
+      );
+    }
+    return OndraDialog.show<String>(
       context,
       OndraDialog(
-        title: '问题类型',
+        title: title,
+        body: description,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final k in FeedbackStore.kinds)
-              _kindOption(k, selected: k == _feedbackKind),
+            for (final item in options.entries)
+              _kindOption(
+                item.value,
+                selected: item.key == selected,
+                result: item.key,
+              ),
           ],
         ),
         actions: const [OndraDialogButton(label: '取消')],
       ),
     );
-    if (chosen == null) return;
-    setState(() => _feedbackKind = chosen);
   }
 
-  Widget _kindOption(String kind, {required bool selected, String? result}) {
+  Widget _kindOption(
+    String kind, {
+    required bool selected,
+    required String result,
+  }) {
     return Builder(
       builder: (dialogContext) {
         final s = OndraSkin.of(dialogContext);
         return OndraPressable(
-          onTap: () => OndraDialog.close(dialogContext, result ?? kind),
+          onTap: () => OndraDialog.close(dialogContext, result),
           child: Container(
             margin: const EdgeInsets.only(bottom: 2),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -1278,20 +1750,17 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   }
 
   Future<void> _editFeedbackBody() async {
-    final controller = TextEditingController(text: _feedbackBody);
-    final value = await OndraDialog.show<String>(
-      context,
+    final value = await _edit<String>(
       _TextPromptDialog(
         title: '建议详情',
         hint: '具体说说你遇到的情况：做了什么、看到什么、期望什么',
-        controller: controller,
+        initialValue: _feedbackBody,
         maxLength: 200,
         minLines: 4,
         maxLines: 8,
       ),
     );
-    controller.dispose();
-    if (value == null) return;
+    if (value == null || !mounted) return;
     setState(() => _feedbackBody = value.trim());
   }
 
@@ -1333,6 +1802,22 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       if (!mounted) return;
       if (!r.ok) {
         OndraToast.show(context, r.message, ok: false);
+        return;
+      }
+      if (ondraIsMobile) {
+        try {
+          final saved =
+              ondraCapabilities.androidDocuments &&
+              r.path != null &&
+              await saveAndroidDocumentCopy(r.path!);
+          if (mounted) {
+            OndraToast.show(context, saved ? '反馈报告已另存' : '反馈已保存在应用内');
+          }
+        } catch (_) {
+          if (mounted) {
+            OndraToast.show(context, '反馈已保存在应用内，未能另存副本', ok: false);
+          }
+        }
         return;
       }
       final open = await OndraDialog.show<bool>(
@@ -1433,7 +1918,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (var i = 0; i < children.length; i++) ...[
-        if (i > 0) const SizedBox(height: 20),
+        if (i > 0) SizedBox(height: ondraIsAndroid ? 10 : 20),
         children[i],
       ],
     ],
@@ -1443,7 +1928,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
 class _Header extends StatelessWidget {
   const _Header({required this.pane});
 
-  final _Pane pane;
+  final ShellPane pane;
 
   @override
   Widget build(BuildContext context) {
@@ -1467,13 +1952,12 @@ class _Header extends StatelessWidget {
   }
 }
 
-/// 左栏：168 宽、比面板再深一档的底、右侧 6% 发丝线。
-/// 手机（<560dp）的分类条：横排 pills，可滚动，替代 140dp 的左导航。
-class _MobilePaneBar extends StatelessWidget {
-  const _MobilePaneBar({required this.pane, required this.onPane});
+/// 窄桌面窗口的横向分类条，替代 140dp 的左导航。
+class _CompactDesktopPaneBar extends StatelessWidget {
+  const _CompactDesktopPaneBar({required this.pane, required this.onPane});
 
-  final _Pane pane;
-  final ValueChanged<_Pane> onPane;
+  final ShellPane pane;
+  final ValueChanged<ShellPane> onPane;
 
   @override
   Widget build(BuildContext context) {
@@ -1500,11 +1984,12 @@ class _MobilePaneBar extends StatelessWidget {
   }
 }
 
+/// 左栏：168 宽、比面板再深一档的底、右侧 6% 发丝线。
 class _NavPane extends StatelessWidget {
   const _NavPane({required this.pane, required this.onPane});
 
-  final _Pane pane;
-  final ValueChanged<_Pane> onPane;
+  final ShellPane pane;
+  final ValueChanged<ShellPane> onPane;
 
   @override
   Widget build(BuildContext context) {
@@ -1528,7 +2013,7 @@ class _NavPane extends StatelessWidget {
     );
   }
 
-  Widget _group(List<_Pane> items, OndraSkin s) => Column(
+  Widget _group(List<ShellPane> items, OndraSkin s) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (final p in items)
@@ -1651,6 +2136,13 @@ class _Section extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsAndroid) {
+      return AndroidSettingsGroup(
+        title: title,
+        trailing: trailing,
+        children: children,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1715,7 +2207,7 @@ class _ThemePicker extends StatelessWidget {
 
   /// 三格的**原文**。渲染前按当前语言翻译，量宽也用量出来的结果——
   /// 拿中文原文量宽、画英文，滑片就会与文字错位（这是之前那版的做法）。
-  static const List<String> _labels = ['浅色', '深色', '跟随系统'];
+  static final _labels = [for (final mode in _modes) mode.settingLabel];
   static const List<ThemeMode> _modes = [
     ThemeMode.light,
     ThemeMode.dark,
@@ -1753,11 +2245,27 @@ class _ThemePicker extends StatelessWidget {
     final st = ShellScope.of(context);
     final index = _modes.indexOf(st.themeMode).clamp(0, _modes.length - 1);
 
+    if (ondraIsAndroid) {
+      return AndroidChoiceTile(
+        title: '主题',
+        description: _ConsoleSheetState._themeDesc(context),
+        options: _labels,
+        selected: index,
+        onChanged: (i) => st.themeMode = _modes[i],
+      );
+    }
     // 先翻译再量宽：`_cellWidth` 量的是「画出来的那串字」，
     // 不是源语言的字。两者用同一份 labels，滑片才对得上格。
     final labels = [
       for (final l in _labels) OndraI18nScope.translate(context, l),
     ];
+    if (ondraIsMobile) {
+      return _PillSegmented(
+        value: index,
+        items: labels,
+        onChanged: (i) => st.themeMode = _modes[i],
+      );
+    }
     final widths = [for (final l in labels) _cellWidth(context, l)];
     final offsets = <double>[];
     var x = 0.0;
@@ -1858,17 +2366,20 @@ class _Row extends StatelessWidget {
     required this.title,
     this.desc,
     this.descVars,
+    this.diagnostic,
     this.value,
     this.action,
     this.chevron = false,
     this.onTap,
     this.showDivider = true,
+    this.destructive = false,
     this.multiline = false,
     this.descMaxLines = 2,
   });
 
   final String title;
   final String? desc;
+  final String? diagnostic;
 
   /// `desc` 里的 `{name}` 占位符取值。
   ///
@@ -1882,6 +2393,7 @@ class _Row extends StatelessWidget {
   final bool chevron;
   final VoidCallback? onTap;
   final bool showDivider;
+  final bool destructive;
 
   /// 无右侧控件时，标题按正文排版（说明性长句）。
   final bool multiline;
@@ -1893,6 +2405,78 @@ class _Row extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsAndroid) {
+      return AndroidSettingTile(
+        title: title,
+        description: desc == null
+            ? null
+            : OndraI18nScope.translate(context, desc!, descVars),
+        diagnostic: diagnostic,
+        value: value,
+        action: action,
+        onTap: onTap,
+        chevron: chevron,
+        destructive: destructive,
+      );
+    }
+    if (ondraIsMobile) {
+      final stacked =
+          action is _PillSegmented ||
+          action is _ThemePicker ||
+          action is _Stepper;
+      final info = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: ondraText(16, weight: 500, color: s.ink, height: 1.4),
+          ),
+          if (desc != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              OndraI18nScope.translate(context, desc!, descVars),
+              style: ondraText(13, color: s.ink60, height: 1.5),
+            ),
+          ],
+          if (diagnostic != null)
+            Text(diagnostic!, style: ondraText(12, color: s.ink60, height: 1.4)),
+          if (value != null && value!.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(value!, style: ondraText(14, color: s.ink80, height: 1.5)),
+          ],
+          if (stacked) ...[const SizedBox(height: 10), action!],
+        ],
+      );
+      final item = Container(
+        constraints: const BoxConstraints(minHeight: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        decoration: BoxDecoration(
+          border: showDivider
+              ? Border(bottom: BorderSide(color: s.lineSoft))
+              : null,
+        ),
+        child: Row(
+          children: [
+            Expanded(child: info),
+            if (action != null && !stacked) ...[
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * .34,
+                ),
+                child: action!,
+              ),
+            ],
+            if (chevron) ...[
+              const SizedBox(width: 8),
+              Glyph(Glyphs.chevronRight, size: 18, color: s.ink45),
+            ],
+          ],
+        ),
+      );
+      if (onTap == null) return item;
+      return OndraPressable(onTap: onTap, scale: false, child: item);
+    }
     final content = Container(
       constraints: const BoxConstraints(minHeight: 42),
       // 左右 16 与设置面板的分组卡一致；行内不再接受自定义内距，
@@ -1930,6 +2514,13 @@ class _Row extends StatelessWidget {
                     maxLines: descMaxLines,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(11, color: s.ink45, height: 14 / 11),
+                  ),
+                ],
+                if (diagnostic != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    diagnostic!,
+                    style: ondraText(11, color: s.ink60, height: 1.4),
                   ),
                 ],
               ],
@@ -1991,18 +2582,17 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// 字号加减控件：− [14 px] ＋。官方外观页就是这个形状，
-/// 不做滑块——字号要的是「一格一格」，滑块的连续值反而选不准。
-/// 字号加减控件：− [14 px] ＋。官方外观页就是这个形状，
-/// 不做滑块——字号要的是「一格一格」，滑块的连续值反而选不准。
+/// 字号和语速沿用同一组加减键。
 class _Stepper extends StatelessWidget {
   const _Stepper({
+    required this.speechRate,
     required this.value,
     required this.unit,
     required this.onMinus,
     required this.onPlus,
   });
 
+  final bool speechRate;
   final int value;
   final String unit;
   final VoidCallback onMinus;
@@ -2011,19 +2601,34 @@ class _Stepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    final reading = Text(
+      '$value$unit',
+      textAlign: TextAlign.center,
+      style: ondraText(ondraIsAndroid ? 14 : 12, color: s.ink80, height: 1.5),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _StepKey(glyph: Glyphs.chevronLeft, onTap: onMinus, label: '减小字号'),
-        SizedBox(
-          width: 52,
-          child: Text(
-            '$value$unit',
-            textAlign: TextAlign.center,
-            style: ondraText(12, color: s.ink80, height: 18 / 12),
-          ),
+        _StepKey(
+          glyph: Glyphs.chevronLeft,
+          onTap: onMinus,
+          label: speechRate ? '降低语速' : '减小字号',
         ),
-        _StepKey(glyph: Glyphs.chevronRight, onTap: onPlus, label: '增大字号'),
+        if (ondraIsAndroid)
+          // 同字号下保持两键位置不动。窄屏仅压缩读数，两侧仍各有 48dp。
+          Flexible(
+            child: SizedBox(
+              width: MediaQuery.textScalerOf(context).scale(14) * 3.5,
+              child: FittedBox(fit: BoxFit.scaleDown, child: reading),
+            ),
+          )
+        else
+          SizedBox(width: 52, child: reading),
+        _StepKey(
+          glyph: Glyphs.chevronRight,
+          onTap: onPlus,
+          label: speechRate ? '提高语速' : '增大字号',
+        ),
       ],
     );
   }
@@ -2050,6 +2655,17 @@ class _StepKeyState extends State<_StepKey> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsMobile) {
+      return IconButton(
+        tooltip: t(widget.label),
+        onPressed: widget.onTap,
+        constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        icon: Icon(
+          widget.glyph == Glyphs.chevronLeft ? Icons.remove : Icons.add,
+          color: s.ink,
+        ),
+      );
+    }
     return Tooltip(
       message: widget.label,
       child: MouseRegion(
@@ -2080,6 +2696,30 @@ class _StepKeyState extends State<_StepKey> {
   }
 }
 
+Widget _mobileAction(
+  BuildContext context,
+  String label,
+  VoidCallback onTap, {
+  bool singleLine = false,
+}) {
+  final skin = OndraSkin.of(context);
+  final text = Text(
+    label,
+    textAlign: TextAlign.center,
+    style: ondraText(14, weight: 500, color: skin.ink),
+  );
+  return TextButton(
+    onPressed: onTap,
+    style: TextButton.styleFrom(
+      foregroundColor: skin.ink,
+      backgroundColor: ondraIsAndroid ? Colors.transparent : skin.fill,
+      minimumSize: const Size(48, 48),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    child: singleLine ? FittedBox(fit: BoxFit.scaleDown, child: text) : text,
+  );
+}
+
 class _LinkText extends StatelessWidget {
   const _LinkText({required this.label, required this.onTap});
 
@@ -2088,6 +2728,7 @@ class _LinkText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ondraIsMobile) return _mobileAction(context, label, onTap);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -2115,6 +2756,7 @@ class _SmallPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ondraIsMobile) return _mobileAction(context, label, onTap);
     return GestureDetector(
       onTap: onTap,
       // 不用 alignment：带 alignment 的 Container 在松约束（Align / Center 之下）
@@ -2148,6 +2790,7 @@ class _PrimaryPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (ondraIsMobile) return _mobileAction(context, label, onTap);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -2194,6 +2837,44 @@ class _PillSegmented extends StatelessWidget {
     //
     // `Flexible` + `ellipsis` 的取舍：宁可把某格文字截断，也不能溢出——
     // 溢出的黄黑条会盖住整行，而截断至少还能靠 hover title 读到全文。
+    if (ondraIsMobile) {
+      return Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Semantics(
+              selected: value == i,
+              button: true,
+              child: OndraPressable(
+                onTap: () => onChanged(i),
+                radius: 14,
+                child: AnimatedContainer(
+                  duration: OndraMotion.durationOf(context, OndraMotion.snap),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 13,
+                  ),
+                  decoration: BoxDecoration(
+                    color: value == i ? s.inverse : s.fill,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Text(
+                    items[i],
+                    style: ondraText(
+                      14,
+                      weight: 500,
+                      color: value == i ? s.surface : s.ink80,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -2244,7 +2925,7 @@ class _TextPromptDialog extends StatefulWidget {
   const _TextPromptDialog({
     required this.title,
     required this.hint,
-    required this.controller,
+    required this.initialValue,
     this.validate,
     this.maxLength = 200,
     this.minLines = 1,
@@ -2253,7 +2934,7 @@ class _TextPromptDialog extends StatefulWidget {
 
   final String title;
   final String hint;
-  final TextEditingController controller;
+  final String initialValue;
   final String? Function(String)? validate;
   final int maxLength;
   final int minLines;
@@ -2264,63 +2945,71 @@ class _TextPromptDialog extends StatefulWidget {
 }
 
 class _TextPromptDialogState extends State<_TextPromptDialog> {
-  @override
-  void initState() {
-    super.initState();
-    // 字数提示要跟着输入走。
-    widget.controller.addListener(_onChanged);
-  }
+  late final _controller = TextEditingController(text: widget.initialValue);
 
   @override
   void dispose() {
-    widget.controller.removeListener(_onChanged);
+    _controller.dispose();
     super.dispose();
-  }
-
-  void _onChanged() {
-    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final input = widget.controller.text;
+    final input = _controller.text;
     final error = widget.validate?.call(input);
     final over = widget.validate == null && input.length > widget.maxLength;
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: s.field,
+        borderRadius: BorderRadius.circular(OndraRadius.lg),
+        border: Border.all(color: s.line),
+      ),
+      child: TextField(
+        controller: _controller,
+        onChanged: (_) => setState(() {}),
+        autofocus: true,
+        maxLength: ondraIsAndroid ? widget.maxLength : null,
+        minLines: widget.minLines,
+        maxLines: widget.maxLines,
+        obscureText: false,
+        cursorColor: s.ink,
+        style: ondraText(
+          ondraIsAndroid ? 16 : 13,
+          color: s.ink,
+          height: ondraIsAndroid ? 1.5 : 20 / 13,
+        ),
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          contentPadding: EdgeInsets.zero,
+          hintText: OndraI18nScope.translate(context, widget.hint),
+          errorText: error != null && input.isNotEmpty
+              ? OndraI18nScope.translate(context, error)
+              : null,
+          errorMaxLines: 2,
+          hintStyle: ondraText(12, color: s.ink25, height: 19 / 12),
+          counterText: ondraIsAndroid ? null : '',
+        ),
+      ),
+    );
+    if (ondraIsAndroid) {
+      return AndroidSettingsForm(
+        title: widget.title,
+        submitLabel: '保存',
+        onSubmit: over || error != null
+            ? null
+            : () => Navigator.pop(context, input),
+        child: content,
+      );
+    }
     return OndraDialog(
       title: widget.title,
       width: widget.maxLines > 1 ? 460 : 380,
-      content: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: s.field,
-          borderRadius: BorderRadius.circular(OndraRadius.lg),
-          border: Border.all(color: s.line),
-        ),
-        child: TextField(
-          controller: widget.controller,
-          autofocus: true,
-          minLines: widget.minLines,
-          maxLines: widget.maxLines,
-          obscureText: false,
-          cursorColor: s.ink,
-          style: ondraText(13, color: s.ink, height: 20 / 13),
-          decoration: InputDecoration(
-            isDense: true,
-            border: InputBorder.none,
-            enabledBorder: InputBorder.none,
-            focusedBorder: InputBorder.none,
-            contentPadding: EdgeInsets.zero,
-            hintText: OndraI18nScope.translate(context, widget.hint),
-            errorText: error != null && input.isNotEmpty
-                ? OndraI18nScope.translate(context, error)
-                : null,
-            errorMaxLines: 2,
-            hintStyle: ondraText(12, color: s.ink25, height: 19 / 12),
-            counterText: '', // 自绘：Material 的计数器位置与这套内距对不上
-          ),
-        ),
-      ),
+      content: content,
       actions: [
         const OndraDialogButton(label: '取消'),
         OndraDialogButton(
@@ -2328,7 +3017,7 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
           filled: true,
           // 称呼可以留空，自定义身份沿用保存时的有效性检查。
           closeAfter: !over && error == null,
-          value: widget.controller.text,
+          value: _controller.text,
         ),
       ],
     );
@@ -2341,7 +3030,9 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
 /// 不给「上传」单独做一页——头像是一个文件，不是一项配置；把它做成设置项
 /// 列表里的一行，用户每次换头像都要多跳一层。
 class _AvatarEditor extends StatefulWidget {
-  const _AvatarEditor();
+  const _AvatarEditor({required this.persona});
+
+  final OndraPersona persona;
 
   @override
   State<_AvatarEditor> createState() => _AvatarEditorState();
@@ -2351,8 +3042,7 @@ class _AvatarEditorState extends State<_AvatarEditor> {
   bool _hover = false;
 
   Future<void> _pick() async {
-    // 通道不支持（安卓没有 ondra/avatar）：如实提示。不拦的话用户看到
-    // 的是「点了没反应」，会以为是卡死。用户取消则一声不吭。
+    // 通道不可用时提示，用户取消选择则保持原样。
     if (!avatarStore.pickerSupported) {
       if (mounted) {
         OndraToast.show(context, '这台系统还没有接入头像选择，换头像需要桌面版。', ok: false);
@@ -2370,6 +3060,29 @@ class _AvatarEditorState extends State<_AvatarEditor> {
     return AnimatedBuilder(
       animation: avatarStore,
       builder: (context, _) {
+        if (ondraIsAndroid) {
+          final persona = widget.persona;
+          return AndroidSettingsGroup(
+            children: [
+              AndroidSettingTile(
+                leading: MobilePersonaAvatar(persona: persona, size: 52),
+                title: persona.name,
+                description: persona.tagline.isEmpty ? null : persona.tagline,
+                onTap: persona.builtIn ? _pick : null,
+              ),
+              AndroidSettingTile(
+                title: persona.builtIn ? '更换头像' : '更换内置角色头像',
+                onTap: _pick,
+                chevron: true,
+              ),
+              if (avatarStore.isCustom)
+                AndroidSettingTile(
+                  title: persona.builtIn ? '恢复默认' : '恢复内置角色默认头像',
+                  onTap: avatarStore.reset,
+                ),
+            ],
+          );
+        }
         return Column(
           children: [
             MouseRegion(
@@ -2387,7 +3100,10 @@ class _AvatarEditorState extends State<_AvatarEditor> {
                     // 常驻一个相机角标会让默认头像看起来「坏了一块」。
                     AnimatedOpacity(
                       opacity: _hover ? 1 : 0,
-                      duration: OndraMotion.durationOf(context, OndraMotion.hover),
+                      duration: OndraMotion.durationOf(
+                        context,
+                        OndraMotion.hover,
+                      ),
                       child: Container(
                         width: 54,
                         height: 54,
@@ -2490,13 +3206,21 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
   }
 
   void submit() {
+    if (mobileStartupPending.value) {
+      setState(() => error = '正在准备本机资料，完成后即可保存。');
+      return;
+    }
     try {
       final source = ModelApiConnection(address.text, model.text);
       if (keyField.text.trim().isEmpty &&
           source.baseUrl != widget.saved?.baseUrl) {
         throw const FormatException('请填写该地址的 API Key。');
       }
-      OndraDialog.close(context, (source, keyField.text));
+      if (ondraIsAndroid) {
+        Navigator.pop(context, (source, keyField.text));
+      } else {
+        OndraDialog.close(context, (source, keyField.text));
+      }
     } on FormatException catch (e) {
       setState(() => error = e.message);
     }
@@ -2515,10 +3239,23 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: ondraText(12, weight: 500, color: s.ink)),
+          Text(
+            label,
+            style: ondraText(
+              ondraIsMobile ? 14 : 12,
+              weight: 500,
+              color: s.ink,
+            ),
+          ),
           const SizedBox(height: 4),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            constraints: ondraIsMobile
+                ? const BoxConstraints(minHeight: 50)
+                : null,
+            padding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: ondraIsMobile ? 13 : 8,
+            ),
             decoration: BoxDecoration(
               color: s.field,
               borderRadius: BorderRadius.circular(OndraRadius.lg),
@@ -2526,16 +3263,25 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
             ),
             child: TextField(
               controller: ctrl,
+              keyboardType: ctrl == address
+                  ? TextInputType.url
+                  : TextInputType.text,
+              textInputAction: secret
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onChanged: (_) {
+                if (error != null) setState(() => error = null);
+              },
               obscureText: secret,
               enableSuggestions: false,
               autocorrect: false,
-              cursorColor: OndraColor.accent,
-              style: ondraText(13, color: s.ink),
+              cursorColor: s.ink,
+              style: ondraText(ondraIsMobile ? 16 : 13, color: s.ink),
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
-                hintText: hint,
+                hintText: t(hint),
                 hintStyle: ondraText(12, color: s.ink40),
               ),
             ),
@@ -2543,24 +3289,40 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
         ],
       ),
     );
+    final form = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        field('API 基础地址', address, 'https://api.openai.com/v1'),
+        field('模型 ID', model, '服务商提供的模型名称'),
+        field(
+          'API Key',
+          keyField,
+          widget.saved == null ? '服务商提供的密钥' : '地址相同时留空可沿用密钥',
+          secret: true,
+        ),
+        if (error != null)
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              error!,
+              style: ondraText(14, color: OndraColor.danger, height: 1.5),
+            ),
+          ),
+      ],
+    );
+    if (ondraIsAndroid) {
+      return AndroidSettingsForm(
+        title: '配置自定义 API',
+        submitLabel: '保存并使用',
+        onSubmit: submit,
+        child: form,
+      );
+    }
     return OndraDialog(
       title: '配置自定义 API',
       width: 420,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          field('API 基础地址', address, 'https://api.openai.com/v1'),
-          field('模型 ID', model, '服务商提供的模型名称'),
-          field(
-            'API Key',
-            keyField,
-            widget.saved == null ? '服务商提供的密钥' : '地址相同时留空可沿用密钥',
-            secret: true,
-          ),
-          if (error != null) Text(error!, style: ondraText(12, color: s.ink)),
-        ],
-      ),
+      content: form,
       actions: [
         const OndraDialogButton(label: '取消'),
         OndraDialogButton(

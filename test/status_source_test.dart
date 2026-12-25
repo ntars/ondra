@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,11 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/memory_views.dart';
 
+import 'package:ondra/app/home_dir_io.dart';
 import 'package:ondra/app/sqlite_cli.dart';
+import 'package:ondra/app/kernel_status.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_actions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-backup/ui/backup_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_source_io.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart';
 
 /// 状态面板读数的真目录测试。
 ///
@@ -27,6 +31,217 @@ void main() {
 
   tearDown(() async {
     if (await tmp.exists()) await tmp.delete(recursive: true);
+  });
+
+  test('空闲、读库与共享内存不触发检查，WAL 连写合并，日志原子替换也能发现', () async {
+    final root = '${tmp.path}/.ondra';
+    final db = await File('$root/user/ondra.db').create(recursive: true);
+    final log = await File('$root/logs/window.log').create(recursive: true);
+    final wal = File('${db.path}-wal');
+    final outer = Zone.current;
+    var probes = 0;
+    await IOOverrides.runZoned(
+      () async {
+        final seen = <StatusRevision>[];
+        var next = Completer<StatusRevision>();
+        final sub = watchStatusRevisions(home: tmp.path).listen((value) {
+          seen.add(value);
+          if (!next.isCompleted) next.complete(value);
+        });
+        addTearDown(sub.cancel);
+        Future<StatusRevision> change() =>
+            next.future.timeout(const Duration(seconds: 4));
+        final start = await change();
+        final initial = probes;
+        expect(initial, greaterThan(0));
+        await db.readAsBytes();
+        await File('${db.path}-shm').writeAsString('lock');
+        await File('$root/logs/other.log').writeAsString('noise');
+        await Future<void>.delayed(const Duration(milliseconds: 1150));
+        expect(probes, initial);
+        expect(seen, [start]);
+
+        next = Completer<StatusRevision>();
+        for (var i = 0; i < 4; i++) {
+          await wal.writeAsString('commit', mode: FileMode.append);
+        }
+        final committed = await change();
+        expect(committed.database, isNot(start.database));
+        expect(committed.files, start.files);
+        expect(probes, initial + 1);
+        next = Completer<StatusRevision>();
+        final temp = await File('${log.path}.tmp').writeAsString('event');
+        await temp.rename(log.path);
+        final replaced = await change();
+        expect(replaced.database, committed.database);
+        expect(replaced.files, isNot(start.files));
+
+        next = Completer<StatusRevision>();
+        await wal.delete();
+        expect((await change()).database, start.database);
+        expect(seen, hasLength(4));
+        await log.writeAsString('pending');
+        await sub.cancel();
+        final stopped = probes;
+        await wal.writeAsString('after cancel');
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(probes, stopped);
+      },
+      stat: (path) {
+        if (path.endsWith('/ondra.db')) probes++;
+        return outer.run(() => FileStat.stat(path));
+      },
+    );
+  });
+
+  test('目录延迟创建、同项目的新会话、快照清单和替换目录都能继续监听', () async {
+    final root = '${tmp.path}/.ondra';
+    final project = '$root/dsh/sessions/project';
+    StreamIterator<StatusRevision> subscribe() =>
+        StreamIterator(watchStatusRevisions(home: tmp.path));
+    var updates = subscribe();
+    addTearDown(() => updates.cancel());
+    Future<StatusRevision> next() async {
+      expect(
+        await updates.moveNext().timeout(const Duration(seconds: 4)),
+        isTrue,
+      );
+      return updates.current;
+    }
+
+    expect((await next()).sessions, 0);
+    await File('$project/a/session.v4.jsonl').create(recursive: true);
+    expect((await next()).sessions, 1);
+    await File('$project/b/session.v4.jsonl').create(recursive: true);
+    final both = await next();
+    expect(both.sessions, 2);
+    final dir = await Directory('$root/backups/snapshots/one')
+        .create(recursive: true);
+    final pending = await next();
+    expect(pending.backups, isNot(both.backups));
+    await File('${dir.path}/manifest.json').writeAsString('{}');
+    expect((await next()).backups, isNot(pending.backups));
+
+    // Windows 的目录句柄会阻止改名，在该平台模拟切走期间的替换。
+    if (Platform.isWindows) await updates.cancel();
+    await Directory('$root/dsh/sessions').rename('$root/dsh/old');
+    await File('$project/c/session.v4.jsonl').create(recursive: true);
+    if (Platform.isWindows) updates = subscribe();
+    expect((await next()).sessions, 1);
+    await File('$project/c/session.v4.jsonl').delete();
+    expect((await next()).sessions, 0);
+    await updates.cancel();
+  });
+
+  test('内核接入后不再订阅数据库文件，分开刷新情绪和记忆，断开后恢复文件通知', () async {
+    final db = '${tmp.path}/.ondra/user/ondra.db';
+    await _seedDb(db, now: now);
+    final events = KernelStatus()..setAvailable(true);
+    addTearDown(events.dispose);
+    var backups = 0;
+    backupOverviewLoader = () async {
+      backups++;
+      return BackupOverview.empty;
+    };
+    final versions = StreamIterator(
+      watchStatusRevisions(home: tmp.path, events: events),
+    );
+    addTearDown(versions.cancel);
+    Future<StatusRevision> next() async {
+      expect(
+        await versions.moveNext().timeout(const Duration(seconds: 4)),
+        isTrue,
+      );
+      return versions.current;
+    }
+
+    final first = await next();
+    expect(first.database, isNull);
+    final start = await loadStatus(home: tmp.path, revision: first);
+    expect(start.raws, 3);
+    expect(start.emotion, isNull);
+    await _runSql(db, """
+      insert into memory_raw (id,turn_id,role,text,created_at)
+        values ('late','t','user','later',1);
+      create view v_emotion_current as select 0.3 pleasure, 0.2 arousal,
+        0.1 dominance, 0.5 mood, 46 energy, 0.2 tension, '[]' labels, 1 updated_at;
+    """);
+    // 两处已真实写入。只通知情绪时，记忆值仍来自上一份快照。
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    events.receive(['relationship']);
+    events.receive(['emotion']);
+    final mood = await next();
+    expect(mood.emotion, first.emotion + 1);
+    expect(mood.memory, first.memory);
+    final emotional = await loadStatus(
+      home: tmp.path,
+      revision: mood,
+      previous: start,
+    );
+    expect(emotional.emotion?.energy, 46);
+    expect(emotional.raws, 3);
+    expect(emotional.metrics, same(start.metrics));
+    await _runSql(db, 'drop view v_emotion_current;');
+    events.receive(['memory']);
+    final more = await next();
+    final remembered = await loadStatus(
+      home: tmp.path,
+      revision: more,
+      previous: emotional,
+    );
+    expect(remembered.raws, 4);
+    expect(remembered.emotion, same(emotional.emotion));
+    expect(backups, 1);
+    events.setAvailable(false);
+    final fallback = await next();
+    expect(fallback.database, isNotNull);
+    await File('$db-wal').writeAsString('changed');
+    expect((await next()).database, isNot(fallback.database));
+    events.setAvailable(true);
+    expect((await next()).database, isNull);
+    await versions.cancel();
+  });
+
+  test('星图无推送时跟踪数据库，恢复后忽略文件、关系和情绪变化', () async {
+    final root = '${tmp.path}/.ondra';
+    final db = await File('$root/user/ondra.db').create(recursive: true);
+    final log = await File('$root/logs/window.log').create(recursive: true);
+    final events = KernelStatus();
+    addTearDown(events.dispose);
+    final updates = StreamIterator(
+      watchStatusRevisions(home: tmp.path, events: events, memoryOnly: true),
+    );
+    addTearDown(updates.cancel);
+    Future<StatusRevision> next() async {
+      expect(
+        await updates.moveNext().timeout(const Duration(seconds: 4)),
+        isTrue,
+      );
+      return updates.current;
+    }
+
+    final before = await next();
+    expect(before.database, isNotNull);
+    await log.writeAsString('unrelated');
+    await File('${db.path}-wal').writeAsString('update');
+    final changed = await next();
+    expect(changed.database, isNot(before.database));
+    expect(changed.files, before.files);
+    events.setAvailable(true);
+    final active = await next();
+    expect(active.database, isNull);
+    await db.writeAsString('unrelated');
+    events.receive(['relationship', 'emotion']);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    events.receive(['memory']);
+    final memory = await next();
+    expect(memory.memory, active.memory + 1);
+    expect(memory.emotion, active.emotion);
+    events.setAvailable(false);
+    final fallback = await next();
+    await db.writeAsString('next change');
+    expect((await next()).database, isNot(fallback.database));
+    await updates.cancel();
   });
 
   test('没有库时如实说没有，不报错', () async {
@@ -167,6 +382,52 @@ plugins:
     expect(snap.bootIssues.first.isError, isTrue);
     expect(snap.bootIssues.length, 2);
     expect(snap.bootClean, isFalse);
+  });
+
+  test('切换时已发出的情绪读取归原会话，新角色无情绪库时不借用原角色的情绪', () async {
+    final shared = '${tmp.path}/.ondra/user/ondra.db';
+    final other = File(
+      '${tmp.path}/.ondra/user/desktop-roles/role-second/user/emotion.db',
+    );
+    await _seedDb(shared, now: now);
+    await other.parent.create(recursive: true);
+    for (final (db, energy) in [(shared, 16), (other.path, 92)]) {
+      await _runSql(db, '''
+create view v_emotion_current as select 0.6 pleasure, 0.5 arousal,
+  0.2 dominance, 0.3 mood, $energy energy, 0.4 tension, '[]' labels,
+  ${now.millisecondsSinceEpoch} updated_at;
+''');
+    }
+    final saved = chatClient;
+    ChatClient client(String id) => ChatClient(
+      desktopScope: (
+        id: id,
+        database: shared,
+        emotionDatabase: id == 'first' ? shared : other.path,
+        original: id == 'first',
+        sessions: () => <String>{},
+      ),
+    );
+    final first = client('first');
+    final second = client('second');
+    debugSetMobileHomeForTest(tmp.path);
+    addTearDown(() {
+      foregroundChat.value = saved;
+      debugSetMobileHomeForTest(null);
+      first.dispose();
+      second.dispose();
+    });
+    foregroundChat.value = first;
+    final a = loadStatus(now: () => now);
+    foregroundChat.value = second;
+    final b = loadStatus(now: () => now);
+    expect((await a).emotion?.energy, 16);
+    expect((await b).emotion?.energy, 92);
+    await other.delete();
+    expect((await loadStatus(now: () => now)).emotion, isNull);
+    expect(other.existsSync(), isFalse);
+    foregroundChat.value = first;
+    expect((await loadStatus(now: () => now)).emotion?.energy, 16);
   });
 
   test('情绪表有值就出读数，零行时给的是空而不是 0', () async {

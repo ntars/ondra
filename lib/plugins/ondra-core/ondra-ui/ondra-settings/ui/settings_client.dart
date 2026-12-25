@@ -31,6 +31,7 @@ class SettingsClient extends ChangeNotifier {
   final _applied = <String, Object?>{};
 
   bool get loaded => _loaded;
+  bool get developerMode => boolean('about.developerMode');
   Map<String, Object?> get values => Map.unmodifiable(_values);
   Map<String, Object?> get appliedValues => Map.unmodifiable(_applied);
   Map<String, String> get applicationErrors => Map.unmodifiable(_errors);
@@ -137,7 +138,7 @@ class SettingsClient extends ChangeNotifier {
       }
       _apply(spec.key, _values[spec.key]);
     }
-    _restoreAutoLaunch();
+    if (PlatformActions.canAutoLaunch) _restoreAutoLaunch();
     _notify();
   }
 
@@ -413,17 +414,22 @@ class SettingsClient extends ChangeNotifier {
   bool isWired(String key) => ondraSettingIsWired(key);
   void toggle(String key) => set(key, !boolean(key));
 
-  void stepNumber(String key, int delta) {
+  Future<bool> stepNumber(String key, int delta) {
     final spec = ondraSettingSpec(key);
     final next = number(key) + delta;
-    if (next < (spec.min ?? next) || next > (spec.max ?? next)) return;
-    set(key, next);
+    if (next < (spec.min ?? next) || next > (spec.max ?? next)) {
+      return Future.value(true);
+    }
+    return set(key, next);
   }
 
   /// 逐项真实保存默认值并推送配置，平台动作也等待结果；部分失败如实保留错误。
   Future<bool> resetAll() async {
     final results = await Future.wait([
-      for (final spec in ondraSettingSpecs) set(spec.key, spec.defaultValue),
+      for (final spec in ondraSettingSpecs)
+        if (spec.key != 'general.launchAtLogin' ||
+            PlatformActions.canAutoLaunch)
+          set(spec.key, spec.defaultValue),
     ]);
     return results.every((ok) => ok);
   }
@@ -458,6 +464,8 @@ class SettingsClient extends ChangeNotifier {
           : null;
     }
     if (spec.defaultValue is int) return int.tryParse(raw);
+    // 旧版「含原话」只保留查记忆的权限，界面和内核读取旧偏好时保持一致。
+    if (spec.key == 'memory.assistedRecall' && raw == 'verify') return 'search';
     return raw;
   }
 }

@@ -1,11 +1,16 @@
 import '../../../../../app/demo_flag.dart';
 import 'status_types.dart';
 
+Stream<StatusRevision> watchStatusRevisions({bool memoryOnly = false}) =>
+    Stream.value((database: 0, memory: 0, emotion: 0, files: 0, sessions: 0, backups: 0));
+
 /// 浏览器预览里的读数：一律返回空。
 ///
 /// 「浏览器里看不到本机文件」是**环境事实**，不是「空谷现在很空」。
 /// 两者的区别决定用户是去聊两句，还是去打开桌面版，所以这句必须说出来。
 Future<StatusSnapshot> loadStatus({
+  StatusRevision? revision,
+  StatusSnapshot? previous,
   DateTime Function()? now,
   String? home,
 }) async {

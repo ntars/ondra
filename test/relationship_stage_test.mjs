@@ -9,6 +9,44 @@ import { SqliteStore } from '../plugin-profile/node_modules/@ondra/cordis-plugin
 
 const start = Date.UTC(2026, 0, 1)
 
+test('承诺按确认日分角色计奖，跨午夜延迟、超额、重放和写入失败都不制造互动', t => {
+  const f = fixture(t, '', new Date(2026, 1, 7, 23, 59).getTime())
+  let service = f.boot()
+  const at = f.now()
+  service.recordExchange('first', 'photo', false, at, 8)
+  f.db.exec('UPDATE relationship SET trust = 0.40')
+  const before = service.read()
+  const event = {personaId:'first', replyKey:'photo', party:'user', outcome:'kept', promiseId:'p1', at}
+  f.advance(120000)
+  f.switchTo('second')
+  const other = service.recordExchange('second', 'other')
+  const close = () => true
+  for (const override of [{replyKey:'unknown'}, {personaId:'second'}, {party:'self'}, {outcome:'fake'}]) {
+    assert.equal(service.recordPromise({...event,...override}, () => assert.fail()),false)
+  }
+  assert.equal(service.recordPromise(event, () => false),false)
+  f.db.exec("CREATE TABLE closed (id TEXT); CREATE TRIGGER busy BEFORE INSERT ON relationship_promise BEGIN SELECT RAISE(ABORT,'busy'); END")
+  assert.throws(() => service.recordPromise(event, () => { f.db.exec("INSERT INTO closed VALUES ('p1')"); return true }))
+  assert.equal(f.db.prepare('SELECT count(*) AS n FROM closed').get().n,0)
+  assert.deepEqual(service.read('owner:first'),before)
+  f.db.exec('DROP TRIGGER busy')
+  assert.ok(service.recordPromise(event, close))
+  service = f.boot()
+  assert.equal(service.recordPromise(event, () => assert.fail()),false)
+  assert.equal(Math.round(service.read('owner:first').trust * 100),42)
+  for (const id of ['p2','p3','p4']) {
+    assert.ok(service.recordPromise({...event,promiseId:id,party:'shared'},close))
+  }
+  assert.equal(Math.round(service.read('owner:first').trust * 100),46)
+  for (const [outcome,points] of [['minor',46],['moderate',44],['severe',39],['kept',41]]) {
+    assert.ok(service.recordPromise({...event,at:f.now(),promiseId:outcome,outcome},close))
+    assert.equal(Math.round(service.read('owner:first').trust * 100),points)
+  }
+  assert.deepEqual({...service.read('owner:first'),trust:before.trust},before)
+  assert.deepEqual(service.read(),other)
+  assert.equal(service.recordPromise({...event,at:f.now(),promiseId:'p4'}, () => assert.fail()),false)
+})
+
 function fixture(t, sql = '', from = start) {
   const db = new DatabaseSync(':memory:')
   const store = new SqliteStore(db, ':memory:', ':memory:', {}, false)
@@ -62,6 +100,30 @@ const seven = `
   INSERT INTO emotion_relation_state VALUES ('singleton', 0.67, 0.41, 0, 89,
     ${start - 70 * DAY}, 'settled', ${start - 5 * DAY}, 1, ${start - DAY}, ${start - 10000});
 `
+
+test('后台角色先醒也不能认领未标注角色的旧关系和日额', t => {
+  const f = fixture(t, five)
+  const env = process.env
+  for (const key of ['ONDRA_DESKTOP_ROLE', 'ONDRA_DESKTOP_PRIVATE_STATE']) {
+    const old = env[key]
+    t.after(() => { if (old === undefined) delete env[key]; else env[key] = old })
+  }
+  env.ONDRA_DESKTOP_ROLE = 'second'
+  env.ONDRA_DESKTOP_PRIVATE_STATE = '1'
+  f.switchTo('second')
+  const other = f.boot()
+  assert.equal(other.peerId, 'owner:second')
+  assert.notEqual(other.snapshot().trust, 0.57)
+  assert.throws(() => other.peerFor('first'), /不一致/)
+  other.recordExchange('second', 'new')
+  env.ONDRA_DESKTOP_ROLE = 'first'
+  env.ONDRA_DESKTOP_PRIVATE_STATE = '0'
+  f.switchTo('first')
+  const original = f.boot()
+  assert.equal(original.snapshot().trust, 0.57)
+  assert.equal(original.checkProactive().reason, '今日额度用完')
+  assert.equal(original.peerId, 'owner')
+})
 
 test('两份旧档同时存在时保留面板原值，只补缺项，保留日额、零值和未改写的旧表', t => {
   const f = fixture(t, five + seven)

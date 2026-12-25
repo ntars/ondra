@@ -1,5 +1,36 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 
+import '../../../../design/form_factor.dart';
+
+/// 一级导航与桌面模块 ID 分开，历史 ID「status」实际代表聊天。
+enum AndroidTab {
+  chat('聊天'),
+  status('状态'),
+  plugins('插件'),
+  settings('设置');
+
+  const AndroidTab(this.label);
+  final String label;
+}
+
+/// 从设置首页进入的分组。搜索结果直接打开目标页，不插入中间分组。
+enum AndroidSettingsSection {
+  data('数据与备份'),
+  help('帮助与反馈');
+
+  const AndroidSettingsSection(this.title);
+  final String title;
+}
+
+/// 设置搜索和主题选择器使用同一组名称。
+extension ShellThemeLabel on ThemeMode {
+  String get settingLabel => switch (this) {
+    ThemeMode.light => '浅色',
+    ThemeMode.dark => '深色',
+    ThemeMode.system => '跟随系统',
+  };
+}
+
 /// 壳层状态：当前页、两栏开合、沉浸式对话、登录态、设置开关。
 ///
 /// 没有引入状态管理库——骨架阶段这些状态只被外壳与页面读，用
@@ -27,18 +58,52 @@ class ShellState extends ChangeNotifier {
   bool _timelineOpen = false;
   ThemeMode _themeMode;
 
-  /// 手机上是否正停留在某个功能页。
-  ///
-  /// **只在手机布局里有意义**（见 `design/form_factor.dart` 的 `ondraIsMobile`）。
-  /// 桌面是三栏并置，页面与对话同时在场，不存在「离开聊天」这件事；
-  /// 手机只有一列，聊天是主界面，点侧栏里的一项就等于离开聊天去看那一页。
-  ///
-  /// 用一个布尔而不是复用 `activeId`：`activeId` 是「选中了哪一项」，
-  /// 桌面切页时它变但人还在三栏里；手机需要额外知道「现在到底盖没盖住聊天」。
-  /// 两者混用会出现「抽屉关掉后聊天没回来」或者「切了页但还显示聊天」。
+  /// 功能详情盖在当前一级页面上，返回后仍停在进入它的分区。
   bool _mobilePageOpen = false;
+  AndroidTab _androidTab = AndroidTab.chat;
+  AndroidTab get androidTab => _androidTab;
 
-  String get activeId => _activeId;
+  // 设置的页面栈独立保留，聊天历史和记忆星图不能覆盖正在看的日志或表单。
+  String? _settingsModule;
+  String? get settingsModule => _settingsModule;
+  AndroidSettingsSection? _settingsSection;
+  AndroidSettingsSection? get settingsSection => _settingsSection;
+  set settingsSection(AndroidSettingsSection? value) {
+    if (_settingsSection == value) return;
+    _settingsSection = value;
+    notifyListeners();
+  }
+
+  AndroidTab? _returnFromSettings;
+  bool _searchingSettings = false;
+  bool get searchingSettings => _searchingSettings;
+  set searchingSettings(bool value) {
+    if (_searchingSettings == value) return;
+    _searchingSettings = value;
+    notifyListeners();
+  }
+
+  void selectAndroidTab(AndroidTab tab) {
+    if (tab == _androidTab) {
+      if (tab == AndroidTab.settings) {
+        settingsPane = null;
+        _settingsModule = null;
+        _settingsSection = null;
+        _searchingSettings = false;
+        _timelineOpen = false;
+      } else if (!_mobilePageOpen) {
+        return;
+      }
+    }
+    _returnFromSettings = null;
+    _androidTab = tab;
+    _mobilePageOpen = false;
+    notifyListeners();
+  }
+
+  String get activeId => _androidTab == AndroidTab.settings
+      ? _settingsModule ?? _activeId
+      : _activeId;
 
   ThemeMode get themeMode => _themeMode;
 
@@ -60,18 +125,20 @@ class ShellState extends ChangeNotifier {
   /// 否则会出现「左栏收了但右栏还是 280」这种中间态。
   bool get chatFocus => _chatFocus;
 
-  bool get settingsOpen => _settingsOpen;
+  bool get settingsOpen => ondraIsAndroid
+      ? _androidTab == AndroidTab.settings && settingsPane != null
+      : _settingsOpen;
 
-  /// 打开设置面板时落在哪一栏。由入口（如侧栏账户行 → 人设）指定，
-  /// 面板取走后清空：下一次从菜单进，还是落回通用。
   /// 打开设置面板时落在哪一栏。由入口（如侧栏账户行 → 人设）指定，
   /// 面板取走后清空：下一次从菜单进，还是落回通用。
   ShellPane? settingsPane;
 
-  /// 手机上是否正盖着功能页（false = 正在看聊天）。
+  /// 手机上是否正盖着功能详情页。
   ///
   /// 见 [_mobilePageOpen] 的说明。桌面布局不读它，恒为 false。
-  bool get mobilePageOpen => _mobilePageOpen;
+  bool get mobilePageOpen => _androidTab == AndroidTab.settings
+      ? _settingsModule != null
+      : _mobilePageOpen;
 
   /// 时间线：把整个窗口接管过去。
   ///
@@ -101,16 +168,26 @@ class ShellState extends ChangeNotifier {
   /// 不是「盖一张聊天上去」。真盖上去会得到两层聊天——下面那层还活着、
   /// 上面这层是新的实例，草稿与滚动位置都对不上。
   void openMobilePage(String id, {String? chatId}) {
+    if (_androidTab == AndroidTab.settings) {
+      _settingsModule = id;
+      settingsPane = null;
+      notifyListeners();
+      return;
+    }
     _activeId = id;
     _mobilePageOpen = id != chatId;
     _sidebarOpen = false;
     notifyListeners();
   }
 
-  /// 手机上从功能页回到聊天。
+  /// 手机上从功能页返回其上一级。
   void closeMobilePage() {
-    if (!_mobilePageOpen) return;
-    _mobilePageOpen = false;
+    if (!mobilePageOpen) return;
+    if (_androidTab == AndroidTab.settings) {
+      _settingsModule = null;
+    } else {
+      _mobilePageOpen = false;
+    }
     notifyListeners();
   }
 
@@ -138,6 +215,26 @@ class ShellState extends ChangeNotifier {
   }
 
   set settingsOpen(bool value) {
+    if (ondraIsAndroid) {
+      if (value) {
+        if (_androidTab != AndroidTab.settings) {
+          // 首次引导和聊天页的模型入口，系统返回仍回到来源页。
+          _returnFromSettings = _androidTab;
+          _androidTab = AndroidTab.settings;
+          _settingsSection = null;
+          _searchingSettings = false;
+          _timelineOpen = false;
+        }
+        _settingsModule = null;
+        settingsPane ??= ShellPane.general;
+      } else {
+        settingsPane = null;
+        _androidTab = _returnFromSettings ?? _androidTab;
+        _returnFromSettings = null;
+      }
+      notifyListeners();
+      return;
+    }
     if (value == _settingsOpen) return;
     _settingsOpen = value;
     notifyListeners();
@@ -168,6 +265,23 @@ class ShellScope extends InheritedNotifier<ShellState> {
   }
 }
 
-/// 设置面板的初始落点。与设置面板自己的枚举同形：壳层只说「想去哪一类」，
-/// 面板把它翻译成自己的 pane，两边不互相 import 私有类型。
-enum ShellPane { general, modelApi, persona, about }
+/// 设置入口与详情页共用名称。桌面和 iOS 只列出原有的四个大类。
+enum ShellPane {
+  general('通用设置', androidTitle: '外观与语言'),
+  modelApi('模型连接'),
+  persona('人设设定', androidTitle: '人设管理'),
+  about('关于空谷'),
+  conversation('对话偏好'),
+  memory('记忆'),
+  voice('语音'),
+  notifications('通知'),
+  privacy('隐私与安全'),
+  storage('存储管理'),
+  feedback('问题反馈');
+
+  const ShellPane(this.label, {String? androidTitle})
+    : androidTitle = androidTitle ?? label;
+
+  final String label;
+  final String androidTitle;
+}

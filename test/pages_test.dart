@@ -42,7 +42,7 @@ void main() {
     backupOverviewLoader = () async =>
         BackupOverview.empty.copyWithNote('测试环境');
     // 状态面板与导入导出页也会读库（同样走子进程），一并换成空读数。
-    statusSnapshotLoader = () async => StatusSnapshot.empty;
+    statusSnapshotLoader = ({revision, previous}) async => StatusSnapshot.empty;
     transferLoader = () async => TransferSnapshot.empty;
     // 设置面板打开时会查钥匙串里有没有 QQ 密钥。真查要起 `security` 子进程，
     // 在 fake_async 里同样走不完——换成「没有」，这一页只验版式。

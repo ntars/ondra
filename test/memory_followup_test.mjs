@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { pipeline } from './support/memory_pipeline.mjs'
 import { apply as prospective } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-prospective/lib/index.js'
 import { apply as gap } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-drive-gap/lib/index.js'
+import { apply as dedupe } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-dedupe/lib/index.js'
 
 function setup({ctx}) {
   prospective(ctx,{})
@@ -49,6 +50,41 @@ test('从原话到承诺、待办和没答上的问题，切换和重启后各�
   h.select('bob')
   assert.equal(again.plans.listOpen()[0].promise.id,b.id)
   assert.equal(again.gaps.list().length,1)
+})
+
+test('五个独立内核在同一毫秒收发相同的话，各自留下原话、约定、待办和问题', async t => {
+  const h = pipeline(t, {batchSize:12, complete:() => ({facts:[]}), setup(host) {
+    setup(host)
+    dedupe(host.ctx,{})
+  }})
+  const text = '我答应你明天把读书笔记发给你'
+  const ids = new Map()
+  for (const owner of ['alice','bob','cedar','daisy','elm']) {
+    h.select(owner)
+    // 每个角色都从第一轮开始，与桌面分进程共用一个库的情况一致。
+    h.boot()
+    const {plans,gaps} = services(h)
+    const raw = await h.say(text,'好，等你发。','room',0)
+    assert.ok(raw.rawId,h.warnings.join('\n'))
+    const promise = plans.listOpen()[0].promise
+    assert.equal(promise.sourceRawId,raw.rawId)
+    const todo = plans.addTodo('给小禾带花',h.now())
+    const question = gaps.open({text:'白榆湾的潮汐时间还没查到',source:'model-unsure'},h.now())
+    assert.ok(question.created,h.warnings.join('\n'))
+    const decision = h.ctx.get('ondra-memory-dedupe').settle({text,at:h.now(),subject:'user',category:'promise'})
+    assert.ok(decision.logged,h.warnings.join('\n'))
+    ids.set(owner,{raw:raw.rawId, promise:promise.id, todo:todo.id, gap:question.gap.id})
+  }
+  assert.equal(h.db.prepare('select count(*) n from memory_raw').get().n,10)
+  for (const [owner,own] of ids) {
+    h.select(owner)
+    h.boot()
+    const {plans,gaps} = services(h)
+    assert.deepEqual(plans.listOpen().map(p=>p.promise.id),[own.promise])
+    assert.deepEqual(plans.listTodos().map(p=>p.id),[own.todo])
+    assert.deepEqual(gaps.list().map(p=>p.id),[own.gap])
+    for (const [other,row] of ids) assert.equal(h.core.getRaw(row.raw)?.text,owner===other ? text : undefined)
+  }
 })
 
 test('旧承诺跟随绑定事实，无法确认的多角色待办和提问只保留在库内', async t => {

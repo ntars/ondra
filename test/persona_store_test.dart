@@ -134,6 +134,159 @@ void main() {
     Set<String> builtIn = const {},
   }) => store.install(archivePath: path, builtInSlugs: builtIn);
 
+  test('桌面含内置共十个名额，满额导入不落盘，仍可更新原包和释放名额', () async {
+    var selected = 'built-in';
+    final client = PersonaClient(
+      store: store,
+      bundle: _Bundle(),
+      configReader: (_, key) => key == 'active-persona' ? selected : null,
+      configWriter: (_, _, id) {
+        selected = id as String;
+        return true;
+      },
+    )..activateChat = (_, save) => save();
+    addTearDown(client.dispose);
+    Future<PersonaIoResult> addPack(String id, String line) async {
+      final dir = Directory('${temp.path}/src/$id')..createSync(recursive: true);
+      File('${dir.path}/meta.json')
+          .writeAsStringSync(jsonEncode({'slug': id, 'name': id}));
+      File('${dir.path}/SKILL.md').writeAsStringSync('# $id\n\n$line');
+      return client.importPack(archivePath: dir.path);
+    }
+
+    for (var n = 1; n <= 9; n++) {
+      final result = await addPack('role-$n', '第一版');
+      expect(result.ok, isTrue, reason: result.message);
+    }
+    expect(client.packs, hasLength(10));
+    expect(selected, 'role-9');
+    final rejected = await addPack('new-role', '不应写入');
+    expect(rejected.ok, isFalse);
+    expect(rejected.message, contains('10'));
+    expect(Directory('${store.root}/new-role').existsSync(), isFalse);
+    expect(File('${store.kernelRoot}/new-role.skill.zip').existsSync(), isFalse);
+    expect(client.active.id, 'role-9');
+    expect(selected, 'role-9');
+    expect((await addPack('role-3', '第二版')).ok, isTrue);
+    expect(File('${store.root}/role-3/SKILL.md').readAsStringSync(), contains('第二版'));
+    expect(client.installed, hasLength(10));
+    expect((await client.remove('role-3')).ok, isTrue);
+    expect((await addPack('new-role', '现在有名额')).ok, isTrue);
+    expect(client.installed, hasLength(10));
+    expect(client.active.id, 'new-role');
+  });
+
+  test('两处同时导入不同人设，最后一个名额只发布一份目录和内核包', () async {
+    for (var n = 1; n <= 8; n++) {
+      final dir = Directory('${store.root}/role-$n')..createSync(recursive: true);
+      File('${dir.path}/meta.json').writeAsStringSync('{"slug":"role-$n"}');
+      File('${dir.path}/SKILL.md').writeAsStringSync('# 角色$n');
+    }
+    PersonaClient open() {
+      final client = PersonaClient(
+        home: store.home,
+        bundle: _Bundle(),
+        configWriter: (_, _, _) => true,
+      );
+      addTearDown(client.dispose);
+      return client;
+    }
+
+    final first = open(), second = open();
+    final a = await archive(slug: 'new-a');
+    final b = await archive(slug: 'new-b');
+    await Future.wait([first.load(), second.load()]);
+    expect(first.packs, hasLength(9));
+    final results = await Future.wait([
+      first.importPack(archivePath: a),
+      second.importPack(archivePath: b),
+    ]);
+    expect(results.where((r) => r.ok), hasLength(1));
+    expect(results.singleWhere((r) => !r.ok).message, contains('10'));
+    await first.reload();
+    expect(first.installed, hasLength(10));
+    final winner = results.first.ok ? 'new-a' : 'new-b';
+    expect(store.installedSlugs().where((s) => s.startsWith('new-')), [winner]);
+    expect(
+      Directory(store.kernelRoot).listSync().single.path,
+      endsWith('$winner.skill.zip'),
+    );
+  });
+
+  test('另一个进程持有人设写锁时不发布半包，进程退出后可以重试', () async {
+    final path = await archive();
+    Directory(store.home).createSync(recursive: true);
+    final owner = await Process.start(
+      Platform.isWindows ? 'python' : 'python3',
+      [
+        '-I',
+        '-c',
+        r'''
+import os, sys
+with open(sys.argv[1], 'a+b') as f:
+    if os.name == 'nt':
+        import msvcrt
+        msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    print('locked', flush=True)
+    sys.stdin.readline()
+''',
+        '${store.home}/.persona-write.lock',
+      ],
+    );
+    try {
+      final ready = owner.stdout.transform(utf8.decoder).transform(const LineSplitter());
+      expect(await ready.first, 'locked');
+      final blocked = await install(path);
+      expect(blocked.ok, isFalse);
+      expect(blocked.message, contains('正在更新人设包'));
+      expect(store.installedSlugs(), isEmpty);
+      expect(Directory(store.kernelRoot).listSync(), isEmpty);
+    } finally {
+      await owner.stdin.close();
+      await owner.exitCode;
+    }
+    expect((await install(path)).ok, isTrue);
+    expect(store.installedSlugs(), ['hero']);
+  });
+
+  test('恢复超额资料优先接回原角色，保留其余人设，空出名额后可以继续', () async {
+    for (var n = 10; n <= 20; n++) {
+      final dir = Directory('${store.root}/role-$n')..createSync(recursive: true);
+      File('${dir.path}/meta.json').writeAsStringSync('{"slug":"role-$n","name":"旧友"}');
+      File('${dir.path}/SKILL.md').writeAsStringSync('# 旧友\n\n原有资料 $n');
+    }
+    final client = PersonaClient(
+      store: store,
+      bundle: _Bundle(),
+      configReader: (_, key) => key == 'active-persona' ? 'role-20' : null,
+      configWriter: (_, _, _) => true,
+    )..activateChat = (_, save) => save();
+    addTearDown(client.dispose);
+    await client.load();
+    expect(client.installed, hasLength(12));
+    expect(client.packs, hasLength(10));
+    expect(client.active.id, 'role-20');
+    expect(client.desktopStartId('role-19'), 'role-19');
+    client.bindChat('role-19');
+    expect(client.active.id, 'role-19');
+    final held = client.deferred.first;
+    expect((await client.switchTo(held.id)).ok, isFalse);
+    expect(client.active.id, 'role-19');
+    final output = '${temp.path}/held.skill.zip';
+    expect((await client.exportPack(held.id, targetZip: output)).ok, isTrue);
+    expect(File(output).existsSync(), isTrue);
+    await client.reload();
+    expect(client.packs.map((p) => p.id), contains('role-19'));
+    expect((await client.remove('role-10')).ok, isTrue);
+    expect(client.packs, hasLength(10));
+    expect((await client.switchTo(held.id)).ok, isTrue);
+    expect(client.active.id, held.id);
+    expect(store.readInstalled(held.slug)?.id, held.id);
+  });
+
   test('平铺与一层目录包往返，旧目录保留且内核 ZIP 可直接加载', () async {
     final result = await install(
       await archive(wrapper: 'Hero.skill', slug: 'Hero'),
@@ -417,6 +570,48 @@ if (!result.detail || result.detail.id !== 'hero' || result.detail.skillChars ==
     expect((await install(await archive(slug: 'Hero'))).ok, isTrue);
     expect((await install(await archive(slug: 'hero'))).ok, isFalse);
     expect(store.installedSlugs(), ['Hero']);
+  });
+
+  test('同名目录换 ID 时保护旧身份，即使仅剩内核包也不允许覆盖', () async {
+    final old = await archive(meta: {'slug': 'My.Role', 'name': 'first-id'});
+    final other = await archive(meta: {'slug': 'My.Role', 'name': 'second-id'});
+    expect((await install(old)).id, 'first-id');
+    final kernel = File('${store.kernelRoot}/My.Role.skill.zip');
+    final bytes = kernel.readAsBytesSync();
+    expect((await install(other)).ok, isFalse);
+    expect(store.readInstalled('My.Role')?.id, 'first-id');
+    await Directory('${store.root}/My.Role').rename('${temp.path}/saved');
+    expect((await install(other)).ok, isFalse);
+    expect(kernel.readAsBytesSync(), bytes);
+    expect(store.readInstalled('My.Role'), isNull);
+  });
+
+  test('运行中的内核拒绝新包时还原两份旧包，发布期间不允许交错切换', () async {
+    await install(await archive(skill: 'old skill'));
+    final kernel = File('${store.kernelRoot}/hero.skill.zip');
+    final bytes = kernel.readAsBytesSync();
+    final client = PersonaClient(store: store, bundle: _Bundle());
+    addTearDown(client.dispose);
+    var checked = false;
+    client.publishPersona = (id, publish) async {
+      await publish();
+      expect(
+        File('${store.root}/hero/SKILL.md').readAsStringSync(),
+        'new skill',
+      );
+      expect((await client.switchTo('built-in')).ok, isFalse);
+      checked = id == 'hero' && client.selecting;
+      throw StateError('无法验证新角色');
+    };
+    final result = await client.importPack(
+      archivePath: await archive(skill: 'new skill'),
+    );
+    expect(checked, isTrue);
+    expect(result.ok, isFalse);
+    expect(result.message, contains('无法验证新角色'));
+    expect(client.selecting, isFalse);
+    expect(kernel.readAsBytesSync(), bytes);
+    expect(File('${store.root}/hero/SKILL.md').readAsStringSync(), 'old skill');
   });
 
   test('缺 slug 时使用稳定包文件名而不是随机临时目录', () async {

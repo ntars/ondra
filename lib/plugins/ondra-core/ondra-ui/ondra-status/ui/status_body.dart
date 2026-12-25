@@ -8,6 +8,7 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import '../../ondra-chat/ui/relationship_builder.dart';
 import '../../ondra-chat/ui/relationship_reading.dart';
+import '../../ondra-developer/ui/inspection_views.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'status_source.dart';
 import 'status_types.dart';
@@ -92,6 +93,7 @@ class StatusBody extends StatelessWidget {
               : _EmotionBody(reading: snap.emotion!),
         ),
         SizedBox(height: gap),
+        StatusInspection(snapshot: snap, gap: gap),
         OndraPanel(
           title: '监测源',
           padding: pad,
@@ -157,8 +159,12 @@ String _emotionMeta(EmotionReading e) {
 /// 状态面板的取数入口。测试把它换成空实现，页面就能在 `fake_async` 里跑完
 /// ——`initState` 里起子进程会让测试卡在「Timer is still pending」。
 StatusSnapshotLoader statusSnapshotLoader = loadStatus;
+Stream<StatusRevision> Function() statusRevisions = watchStatusRevisions;
 
-typedef StatusSnapshotLoader = Future<StatusSnapshot> Function();
+typedef StatusSnapshotLoader = Future<StatusSnapshot> Function({
+  StatusRevision? revision,
+  StatusSnapshot? previous,
+});
 
 /// 表头接入状态与对话客户端保持一致。
 class StatusLivePill extends StatelessWidget {

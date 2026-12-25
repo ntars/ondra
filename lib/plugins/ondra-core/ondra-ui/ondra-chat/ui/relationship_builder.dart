@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../../../../../app/i18n.dart';
+import '../../../../../app/kernel_status.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import './chat_client.dart';
 import './relationship_reading.dart';
@@ -21,6 +22,9 @@ class RelationshipBuilder extends StatelessWidget {
 
   static final _source = _RelationshipSource();
 
+  /// 内核也会在一轮对话结束后异步写入关系，沿用同一份共享读数。
+  static void refresh() => _source.refresh();
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _source,
@@ -29,22 +33,25 @@ class RelationshipBuilder extends StatelessWidget {
 }
 
 class _RelationshipSource extends ChangeNotifier {
+  ChatClient? _client;
   RelationshipReading? reading;
   bool loaded = false;
   late bool _busy;
   late bool _connected;
   int _request = 0;
 
+  void refresh() {
+    if (hasListeners) _load();
+  }
+
   @override
   void addListener(VoidCallback listener) {
     final first = !hasListeners;
     super.addListener(listener);
     if (!first) return;
-    _busy = chatClient.busy;
-    _connected = chatClient.connected;
     personaClient.addListener(_onPersonaChanged);
-    chatClient.addListener(_onChatChanged);
-    _load();
+    foregroundHistory.addListener(_bind);
+    _bind();
   }
 
   @override
@@ -52,10 +59,22 @@ class _RelationshipSource extends ChangeNotifier {
     super.removeListener(listener);
     if (hasListeners) return;
     personaClient.removeListener(_onPersonaChanged);
-    chatClient.removeListener(_onChatChanged);
+    foregroundHistory.removeListener(_bind);
+    _client?.removeListener(_onChatChanged);
+    _client = null;
     _request++;
     reading = null;
     loaded = false;
+  }
+
+  void _bind() {
+    _client?.removeListener(_onChatChanged);
+    _client = chatClient..addListener(_onChatChanged);
+    _busy = chatClient.busy;
+    _connected = chatClient.connected;
+    reading = null;
+    loaded = false;
+    _load();
   }
 
   void _onChatChanged() {
@@ -63,7 +82,7 @@ class _RelationshipSource extends ChangeNotifier {
     final connected = !_connected && chatClient.connected;
     _busy = chatClient.busy;
     _connected = chatClient.connected;
-    if (completed || connected) _load();
+    if (!kernelStatus.available && (completed || connected)) _load();
   }
 
   void _onPersonaChanged() {

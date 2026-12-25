@@ -158,13 +158,22 @@ void main() {
       });
       expect(drafts, hasLength(1));
       expect(jsonEncode(drafts.single), contains('只返回约定的 JSON'));
-      final saved = await client.dailyLife({
+      final saving = client.dailyLife({
         'action': 'save',
         'revision': view['revision'],
         'rules': draft['rules'],
         'weekStart': view['weekStart'],
         'enable': true,
       });
+      final writing = transport.working;
+      final saved = await saving;
+      expect(writing, isTrue, reason: '保存课表过程中不能休眠内核');
+      expect(transport.working, isFalse);
+      await expectLater(
+        client.dailyLife({'action': 'week', 'personaId': 'other-role'}),
+        throwsStateError,
+      );
+      expect(transport.working, isFalse, reason: '拒绝跨角色请求后应释放占用');
       expect(
         ((saved['days'] as List)[1]['items'] as List).single['title'],
         '还书',

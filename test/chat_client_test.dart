@@ -5,7 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/notifier.dart';
 import 'package:ondra/app/prefs.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
+
+import 'support/isolated_chat.dart';
 
 /// 右栏与内核之间只有一个契约：要么给出增量，要么如实说明为什么没有。
 /// 内核没起来时**不允许**假装回一句话——这是这个测试守的东西。
@@ -16,9 +19,6 @@ void main() {
   setUp(() {
     prefHome = Directory.systemTemp.createTempSync('ondra-prefs-');
     setPrefHome(prefHome.path);
-    // 「繁忙时的发送行为」默认是排队。每个用例显式写清自己要的策略，
-    // 免得测试之间靠执行顺序串味。
-    settingsClient.set('dialog.busySend', 'queue');
     // 通知的全局开关也是**真值**：某个用例关掉它之后，下一个用例
     // 会看到「一条通知都没发」，然后错怪被测代码。每轮都推回默认值。
     settingsClient.set('general.notify', true);
@@ -37,33 +37,32 @@ void main() {
   });
 
   test('内核不可用时：消息入列，并追加一条系统提示说明原因', () async {
-    final client = ChatClient();
+    final client = isolatedChat();
     await client.connect();
     expect(client.offlineReason, isNotNull);
 
     await client.send('你好');
 
-    expect(client.messages.length, 1);
-    expect(client.messages.last.role, ChatRole.system);
+    expect(client.messages.map((m) => m.role), [ChatRole.user, ChatRole.system]);
     expect(client.messages.last.text, contains('未启动'));
     expect(client.busy, isFalse);
   });
 
   test('空内容不发；上一轮结束后还能接着发', () async {
-    final client = ChatClient();
+    final client = isolatedChat();
     await client.send('   ');
     expect(client.messages, isEmpty);
   });
 
   test('上一轮结束后还能接着发', () async {
-    final client = ChatClient(transport: _EchoTransport());
+    final client = isolatedChat(transport: _EchoTransport());
     await client.send('第一句');
     await client.send('第二句'); // 上一轮结束后 busy 为假，这里也应能发
     expect(client.messages.where((m) => m.role == ChatRole.user).length, 2);
   });
 
   test('有增量时按流拼接成一条回复', () async {
-    final client = ChatClient(transport: _EchoTransport());
+    final client = isolatedChat(transport: _EchoTransport());
     await client.send('在吗');
     final reply = client.messages.last;
     expect(reply.role, ChatRole.assistant);
@@ -71,112 +70,57 @@ void main() {
     expect(reply.streaming, isFalse);
   });
 
-  test('排队发送：生成期间发的话进队列，这一轮结束后依次发出', () async {
-    settingsClient.set('dialog.busySend', 'queue');
+  test('老回复继续生成，期间的补充立即显示且合成下一轮', () async {
     final gate = Completer<void>();
     final transport = _GatedTransport(gate);
-    final client = ChatClient(transport: transport);
-
-    // 第一轮卡在 gate 上不结束。
+    final client = isolatedChat(transport: transport);
     final first = client.send('第一句');
     await Future<void>.delayed(Duration.zero);
-    expect(client.busy, isTrue);
-
-    // 生成期间发第二句：不该丢，也不该插进去，而是进队列。
     await client.send('第二句');
-    expect(client.queued, ['第二句']);
-    // 队列里的还没有变成界面上的用户消息。
-    expect(client.messages.where((m) => m.role == ChatRole.user).length, 1);
-
-    // 放行第一轮，队列里的话应当自动接着发。
+    await client.send('第三句');
+    expect(client.queued, ['第二句', '第三句']);
+    expect(client.messages.where((m) => m.role == ChatRole.user).map((m) => m.text),
+        ['第一句', '第二句', '第三句']);
+    expect(transport.sent, hasLength(1));
     gate.complete();
     await first;
-
-    expect(client.queued, isEmpty);
-    final users = client.messages
-        .where((m) => m.role == ChatRole.user)
-        .toList();
-    expect(users.map((m) => m.text), ['第一句', '第二句']);
-    expect(client.busy, isFalse);
-  });
-
-  test('插话发送：生成期间发的话立刻发，并作废上一轮的半条回答', () async {
-    settingsClient.set('dialog.busySend', 'steer');
-    final gate = Completer<void>();
-    final transport = _GatedTransport(gate, stallFirst: true);
-    final client = ChatClient(transport: transport);
-
-    final first = client.send('第一句');
-    await Future<void>.delayed(Duration.zero);
-    expect(client.busy, isTrue);
-
-    // 插话：不等第一轮，直接发。
-    final second = client.send('第二句');
-    await second;
-
-    // 第一轮被作废：不会往队列里塞，也不会留下一条说到一半的回答。
-    gate.complete();
-    await first;
-
-    final users = client.messages
-        .where((m) => m.role == ChatRole.user)
-        .toList();
-    expect(users.map((m) => m.text), ['第一句', '第二句']);
-    expect(client.queued, isEmpty);
-    // 被作废那轮的流式气泡不能挂在界面上。
+    expect(transport.sent.map((draft) => draft.text), ['第一句', '第二句\n第三句']);
     expect(client.messages.where((m) => m.streaming), isEmpty);
-    // 当前传输层没有原生 steer，降级要如实写进对话，不能冒充内核插话。
-    expect(
-      client.messages.where((m) => m.text.contains('降级为停止后重发')),
-      hasLength(1),
-    );
     expect(client.busy, isFalse);
   });
 
-  test('停止保留队列：取消当前轮不撤掉用户已经提交的话', () async {
-    settingsClient.set('dialog.busySend', 'queue');
-    final gate = Completer<void>();
-    final client = ChatClient(transport: _GatedTransport(gate));
-    addTearDown(client.dispose);
-
-    final first = client.send('第一句');
-    await Future<void>.delayed(Duration.zero);
-    await client.send('第二句');
-    expect(client.queued, isNotEmpty);
-
-    client.stop();
-    expect(client.queued, ['第二句']);
-    expect(client.busy, isFalse);
-
-    gate.complete();
-    await first;
-  });
-
-  test('停止后的队列不会自动续发，交给下一次主动提交', () async {
-    settingsClient.set('dialog.busySend', 'queue');
+  test('停止后不自动续发，补充内容只随下一次主动发送提交一次', () async {
     final gate = Completer<void>();
     final transport = _GatedTransport(gate);
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
-
+    final client = isolatedChat(transport: transport);
     final first = client.send('第一句');
     await Future<void>.delayed(Duration.zero);
     await client.send('第二句');
     client.stop();
-    gate.complete();
-    await first;
-    await Future<void>.delayed(Duration.zero);
+    expect(client.busy, isFalse);
+    expect(client.hasPausedSubmissions, isTrue);
 
-    expect(transport.sent.map((item) => item.text), ['第一句']);
-    expect(client.queued, ['第二句']);
+    gate.complete();
+    expect(await first, SendOutcome.stopped);
+    expect(transport.sent.single.text, '第一句');
+
+    expect(await client.send('第三句'), SendOutcome.sent);
+    expect(client.hasPausedSubmissions, isFalse);
+    expect(await client.send('第四句'), SendOutcome.sent);
+    expect(transport.sent.map((item) => item.text), [
+      '第一句', '第二句\n第三句', '第四句',
+    ]);
+    expect(
+      client.messages.where((m) => m.role == ChatRole.user).map((m) => m.text),
+      ['第一句', '第二句', '第三句', '第四句'],
+    );
   });
 
   test('失败后恢复原文与附件，不保留伪造的半截回答', () async {
     final probe = NotifierProbe();
     Notifier.probe = probe;
     final transport = _FailingGatedTransport();
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     client.attach(
       const ChatAttachment(path: '/tmp/fail.png', name: 'fail.png'),
     );
@@ -185,7 +129,8 @@ void main() {
 
     expect(result, SendOutcome.failed);
     expect(client.messages.where((m) => m.streaming), isEmpty);
-    expect(client.messages.where((m) => m.role == ChatRole.user), isEmpty);
+    expect(client.messages.where((m) => m.role == ChatRole.user).single.text, contains('要重试的话'));
+    expect(client.messages.where((m) => m.role == ChatRole.assistant), isEmpty);
     expect(client.queued, isEmpty);
     final restored = client.takeFailedDraft();
     expect(restored?.text, '要重试的话');
@@ -194,11 +139,28 @@ void main() {
     expect(probe.sent.last.title, '这一轮没走通');
   });
 
+  test('后台排队的下一句发送成功，先前失败的草稿和附件仍能取回一次', () async {
+    final gate = Completer<void>();
+    final transport = _GatedTransport(gate, stallFirst: true);
+    final client = isolatedChat(transport: transport);
+    client.attach(const ChatAttachment(path: '/one.txt', name: 'one.txt'));
+    final first = client.send('要重试的话');
+    await Future<void>.delayed(Duration.zero);
+    expect(await client.send('下一句'), SendOutcome.queued);
+    gate.completeError(StateError('连接已断开'));
+    expect(await first, SendOutcome.failed);
+    expect(transport.sent.last.attachments, isEmpty);
+    expect(client.messages.last.text, '下一句 的回答');
+    final draft = client.takeFailedDraft();
+    expect(draft?.text, '要重试的话');
+    expect(draft?.attachments.single.name, 'one.txt');
+    expect(client.takeFailedDraft(), isNull);
+  });
+
   test('仅图片也可发送，发送后立即清理本条附件', () async {
     final gate = Completer<void>();
     final transport = _GatedTransport(gate);
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     client.attach(const ChatAttachment(path: '/tmp/one.png', name: 'one.png'));
     final sending = client.send('');
     expect(client.attachments, isEmpty);
@@ -211,8 +173,7 @@ void main() {
   test('队列保留各条附件，上一轮结束不清掉后来添加的草稿', () async {
     final gate = Completer<void>();
     final transport = _GatedTransport(gate);
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     client.attach(
       const ChatAttachment(path: '/tmp/first.png', name: 'first.png'),
     );
@@ -235,8 +196,7 @@ void main() {
 
   test('停止立即撤掉流式气泡，新建会话清理附件', () async {
     final gate = Completer<void>();
-    final client = ChatClient(transport: _GatedTransport(gate));
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: _GatedTransport(gate));
     final sending = client.send('第一句');
     client.stop();
     expect(client.messages.any((message) => message.streaming), isFalse);
@@ -252,8 +212,7 @@ void main() {
   });
 
   test('清空当前屏会重置首轮状态和准备模型计时器', () async {
-    final client = ChatClient(transport: _EchoTransport());
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: _EchoTransport());
     await client.send('第一句');
     expect(client.hasCompletedTurn, isTrue);
 
@@ -263,11 +222,13 @@ void main() {
     expect(client.hasCompletedTurn, isFalse);
   });
 
-  test('构造时传入的传输层也接收用量', () async {
+  test('角色切换保留各自的用量和待发内容，新对话和恢复备份后不沿用旧值', () async {
     final transport = _UsageTransport();
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     addTearDown(transport.steps.close);
+    final first = MemoryChatHistoryStore();
+    final second = MemoryChatHistoryStore();
+    await client.usePersonaHistory(first, personaId: 'first');
     transport.steps.add(
       const StepUsage(
         tokens: TokenUsage(inputTokens: 5, outputTokens: 3),
@@ -277,18 +238,52 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(client.usage.totalTokens, 8);
     expect(client.usage.tps, 3);
+
+    final gate = Completer<void>();
+    client.useTransport(_GatedTransport(gate));
+    final sending = client.send('正在回复');
+    await Future<void>.delayed(Duration.zero);
+    await client.send('稍后再发');
+    client.stop();
+    gate.complete();
+    await sending;
+    final attachment = ChatAttachment.fromPath('/tmp/draft.png');
+    client.attach(attachment);
+
+    await client.usePersonaHistory(second, personaId: 'second');
+    expect(client.usage.totalTokens, 0);
+    expect(client.attachments, isEmpty);
+    expect(client.queued, isEmpty);
+    client.attach(ChatAttachment.fromPath('/tmp/second.png'));
+    await client.usePersonaHistory(first, personaId: 'first');
+    expect(client.usage.totalTokens, 8);
+    expect(client.attachments, [attachment]);
+    expect(client.queued, ['稍后再发']);
+
+    await client.newConversation();
+    await client.usePersonaHistory(second, personaId: 'second');
+    expect(client.attachments.single.name, 'second.png');
+    await client.usePersonaHistory(first, personaId: 'first');
+    expect(client.usage.totalTokens, 0);
+    expect(client.attachments, isEmpty);
+    expect(client.queued, isEmpty);
+    await client.usePersonaHistory(first, personaId: 'first', reload: true);
+    await client.usePersonaHistory(second, personaId: 'second');
+    expect(client.attachments, isEmpty);
   });
 
   test('旧连接完成不能覆盖新连接的失败原因', () async {
     final gate = Completer<void>();
-    final client = ChatClient(transport: _ConnectingTransport(gate));
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: _ConnectingTransport(gate));
     final old = client.connect();
+    expect(client.connecting, isTrue);
     client.useTransport(const UnavailableTransport());
+    expect(client.connecting, isFalse);
     await client.connect();
     final reason = client.offlineReason;
     gate.complete();
     await old;
+    expect(client.connecting, isFalse);
     expect(client.offlineReason, reason);
     expect(reason, isNotNull);
   });
@@ -299,8 +294,7 @@ void main() {
 
   test('模型/过滤错误但连接仍在：不置离线，也不重复显示错误', () async {
     final transport = _FailingConnectedTransport('输出过滤后没有可发送正文');
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     await client.connect();
 
     await client.send('在吗');
@@ -317,10 +311,9 @@ void main() {
     final transport = _FailingConnectedTransport('当前远端模型缺少密钥');
     // modelConfigError 是接口的一部分：用一个很薄的包装把它置上，
     // 保持其余传输行为不变。
-    final client = ChatClient(
+    final client = isolatedChat(
       transport: _ModelConfigErrorTransport(transport, '当前远端模型缺少密钥'),
     );
-    addTearDown(client.dispose);
     await client.connect();
 
     expect(client.connected, isFalse);
@@ -329,8 +322,7 @@ void main() {
 
   test('传输层真正断开：置离线并保留本轮错误', () async {
     final transport = _FailingDisconnectedTransport('内核进程已退出');
-    final client = ChatClient(transport: transport);
-    addTearDown(client.dispose);
+    final client = isolatedChat(transport: transport);
     await client.connect();
 
     await client.send('在吗');
@@ -349,7 +341,7 @@ void main() {
     addTearDown(() => Notifier.probe = null);
 
     // 默认两条都开：回答完成要发一条、带声音。
-    final a = ChatClient(transport: _EchoTransport());
+    final a = isolatedChat(transport: _EchoTransport());
     await a.send('在吗');
     expect(probe.sent, hasLength(1));
     expect(probe.sent.single.title, '空谷回你了');
@@ -357,14 +349,14 @@ void main() {
 
     // 关掉提示音：仍然发（用户要「安静地知道」），只是不响。
     settingsClient.set('general.notifySound', false);
-    final b = ChatClient(transport: _EchoTransport());
+    final b = isolatedChat(transport: _EchoTransport());
     await b.send('在吗');
     expect(probe.sent, hasLength(2));
     expect(probe.sent.last.sound, isFalse);
 
     // 关掉总开关：一条都不发。
     settingsClient.set('general.notify', false);
-    final c = ChatClient(transport: _EchoTransport());
+    final c = isolatedChat(transport: _EchoTransport());
     await c.send('在吗');
     expect(probe.sent, hasLength(2));
   });
@@ -374,7 +366,7 @@ void main() {
     Notifier.probe = probe;
     addTearDown(() => Notifier.probe = null);
 
-    final client = ChatClient(transport: _LongTransport());
+    final client = isolatedChat(transport: _LongTransport());
     await client.send('讲个长故事');
     expect(probe.sent, hasLength(1));
     expect(probe.sent.single.body.length, lessThanOrEqualTo(61)); // 60 字 + 省略号
@@ -386,7 +378,7 @@ void main() {
     Notifier.probe = probe;
     addTearDown(() => Notifier.probe = null);
 
-    final client = ChatClient(transport: _FailingTransport());
+    final client = isolatedChat(transport: _FailingTransport());
     await client.send('在吗');
     expect(probe.sent, hasLength(1));
     expect(probe.sent.single.title, '这一轮没走通');

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
+import 'file_perms_io.dart';
 import 'home_dir.dart';
 import 'independent_chat.dart';
 import 'keychain_secret.dart';
@@ -211,11 +212,7 @@ class Keychain {
         f.writeAsStringSync(next.join('\n'), flush: true);
       }
     }
-    try {
-      Process.runSync('chmod', ['600', f.path]);
-    } catch (_) {
-      // Windows 无 chmod：NTFS ACL 默认用户私有，可接受。
-    }
+    tightenFilePermissions(f);
   }
 
   /// 旧存储（macOS 钥匙串）的一次性迁移：有值就搬进文件。旧记录保留。

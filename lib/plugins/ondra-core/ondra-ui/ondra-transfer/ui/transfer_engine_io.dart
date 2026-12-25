@@ -13,7 +13,7 @@ import 'transfer_model.dart';
 import 'shared_memory_file.dart';
 import '../../ondra-memory/ui/memory_scope.dart';
 import '../../ondra-settings/ui/maintenance_io.dart'
-    show maintenanceDataIsOffline, maintenanceOfflineHint;
+    show OndraMaintenance, maintenanceDataIsOffline, maintenanceOfflineHint;
 import '../../../../../app/home_dir.dart';
 import '../../../../../app/data_maintenance.dart';
 import '../../../../../app/runtime_seed.dart';
@@ -408,7 +408,7 @@ class TransferEngine {
 
   Future<TransferResult> _importDir(String path) async {
     // 设置页「导出全部数据」产出的是 ondra-export/：完整用户数据 + 说明。
-    // 它和备份引擎的整包不是同一种形状，但都带 ondra-snapshot.json。
+    // 它和备份引擎带 ondra-snapshot.json 的快照格式不同。
     // 先按说明文件认出它，再把树下的 user/、sessions/ 等按相对路径还原。
     final description = File('$path/ondra-export.json');
     if (description.existsSync()) {
@@ -436,13 +436,17 @@ class TransferEngine {
     final staged = await Directory.systemTemp.createTemp('ondra-full-import-');
     final targets = <String>[];
     try {
-      final trees = [
-        'user',
-        'sessions',
-        'dsh/sessions',
-        'personas',
-        'storages',
-      ];
+      final description = File('$path/ondra-export.json');
+      if (FileSystemEntity.isLinkSync(description.path)) {
+        throw const FormatException('导出说明不能是符号链接');
+      }
+      final manifest = jsonDecode(await description.readAsString());
+      if (manifest is! Map ||
+          manifest['version'] != 1 ||
+          manifest['included'] is! Map) {
+        throw const FormatException('无法识别整包的导出说明');
+      }
+      final trees = ['user', 'sessions', 'dsh/sessions', 'personas', 'storages'];
       final files = ['prefs.json', 'models.json', 'avatar.png'];
       for (final name in trees) {
         final src = Directory('$path/$name');
@@ -466,6 +470,16 @@ class TransferEngine {
       }
       if (targets.isEmpty) {
         return const TransferResult.fail('这份导出里没有可还原的用户数据。');
+      }
+      if (targets.contains('user')) {
+        await OndraMaintenance.verifyExportDatabase(
+          staged,
+          mustExist: File(dbPath).existsSync(),
+        );
+      }
+      if (targets.contains('prefs.json')) {
+        final prefs = File('${staged.path}/prefs.json');
+        _prefsFromJson(jsonDecode(await prefs.readAsString()));
       }
       for (final relative in targets) {
         _checkTarget(relative);

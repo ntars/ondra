@@ -21,6 +21,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ui/registry.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 
 import 'support/form_factor.dart';
+import 'support/shell_prefs.dart';
 
 /// 中栏 / 右栏的分工守卫。
 ///
@@ -39,12 +40,13 @@ void main() {
     PlatformActions.probe = const PlatformActionsProbe();
     backupOverviewLoader = () async =>
         BackupOverview.empty.copyWithNote('测试环境');
-    statusSnapshotLoader = () async => StatusSnapshot.empty;
+    statusSnapshotLoader = ({revision, previous}) async => StatusSnapshot.empty;
     transferLoader = () async => TransferSnapshot.empty;
     Keychain.existsProbe = (_) async => false;
   });
 
   Future<void> pumpShell(WidgetTester tester, Size size) async {
+    useReturningUserPrefs();
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -176,7 +178,7 @@ void main() {
   testWidgets('右栏状态面板读的是 statusSnapshotLoader，不是写死的数', (tester) async {
     // 取数那一层从页面搬到了右栏，所以「换一个 loader，屏上数字就变」这件事
     // 必须在右栏上验一遍：搬过去忘了接线，界面会安静地显示一排破折号。
-    statusSnapshotLoader = () async => const StatusSnapshot(
+    statusSnapshotLoader = ({revision, previous}) async => const StatusSnapshot(
       facts: 12,
       raws: 34,
       links: 2,
@@ -215,7 +217,7 @@ void main() {
     // 读数用**真实形状**的：带千分位的值、带说明的长句、六轴情绪。
     // 这条用例的第一版喂的是空读数，于是「一行塞不下名字+说明+数值」的溢出
     // 在测试里完全看不见，只有截图上的黄黑条纹才发现得了。
-    statusSnapshotLoader = () async => StatusSnapshot(
+    statusSnapshotLoader = ({revision, previous}) async => StatusSnapshot(
       facts: 1284,
       raws: 3910,
       links: 226,

@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 ///
 /// 这两件事的**处置方式完全不同**：
 /// - 窄窗口：栏收起来当抽屉，其余照旧（这是 `chassis.dart` 的紧凑形态）；
-/// - 手机：聊天就是主界面，别的功能收进抽屉，布局按单列重排。
+/// - 手机：聊天就是主界面，布局按单列重排。
 ///
 /// 拿宽度当判据会让「把窗口拖窄」意外触发手机布局，用户会看到侧栏突然
 /// 变成全屏抽屉、页面标题挪位置——而他从没要求过这些。
@@ -29,6 +29,9 @@ bool get ondraIsMobile {
   return defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS;
 }
+
+bool get ondraIsAndroid =>
+    !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
 /// 手机上的底部安全距离：刘海屏的「home 指示条」会压住内容。
 ///

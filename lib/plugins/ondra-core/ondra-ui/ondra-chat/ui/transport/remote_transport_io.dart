@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import '../../../ondra-developer/ui/inspection.dart';
 import '../chat_client.dart';
+import 'prompt_blocks_io.dart';
 import 'rpc_frames.dart';
 
 /// R3：通过 `dsh web` 的 HTTP unary RPC + `/api/remote.mux` WebSocket 连内核。
@@ -11,7 +13,7 @@ import 'rpc_frames.dart';
 /// 这里只做协议与连接生命周期，不复制 UI 的业务语义。会话、模型选择、附件
 /// 和取消都走官方 endpoint；远程端可以用 `dsh web` 的浏览器 cookie 认证。
 class RemoteDshTransport
-    implements DshTransport, SegmentedTransport, ResumableDshTransport {
+    implements DshTransport, SegmentedTransport, BatchTransport, ResumableDshTransport {
   RemoteDshTransport({
     required this.baseUrl,
     this.launchToken = '',
@@ -376,15 +378,23 @@ class RemoteDshTransport
   Stream<String> send(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) => _sendReplies(text, attachments).map((blocks) => blocks.join());
+  }) => _sendReplies([SendDraft(text: text, attachments: attachments)])
+      .map((blocks) => blocks.join());
 
   @override
   Stream<ChatChunk> sendChunked(
     String text, {
     List<ChatAttachment> attachments = const [],
-  }) => chatChunksFromReplies(_sendReplies(text, attachments));
+  }) => sendBatch([SendDraft(text: text, attachments: attachments)]);
 
-  Stream<List<String>> _sendReplies(String text, List<ChatAttachment> attachments) {
+  @override
+  Stream<ChatChunk> sendBatch(
+    List<SendDraft> messages, {
+    InspectedTurn? inspection,
+    bool confirmBubbles = false,
+  }) => _sendReplies(messages).expand(ChatChunkSequence().split);
+
+  Stream<List<String>> _sendReplies(List<SendDraft> messages) {
     final controller = StreamController<List<String>>();
     final turn = _RemoteTurn(controller);
     if (_active != null) {
@@ -394,36 +404,19 @@ class RemoteDshTransport
       return controller.stream;
     }
     _active = turn;
-    unawaited(_runTurn(turn, text, attachments));
+    unawaited(_runTurn(turn, messages));
     return controller.stream;
   }
 
   Future<void> _runTurn(
     _RemoteTurn turn,
-    String text,
-    List<ChatAttachment> attachments,
+    List<SendDraft> messages,
   ) async {
     StreamSubscription<Map<String, dynamic>>? events;
     Timer? timer;
     try {
-      final content = <Map<String, dynamic>>[
-        {'type': 'text', 'text': text},
-      ];
-      for (final attachment in attachments) {
-        final mime = attachment.mimeType;
-        if (mime == null) {
-          throw StateError('附件发送失败：${attachment.name}（不支持的附件类型）');
-        }
-        final bytes = await File(attachment.path).readAsBytes();
-        if (bytes.isEmpty) {
-          throw StateError('附件发送失败：${attachment.name}（空文件）');
-        }
-        content.add({
-          'type': 'image',
-          'data': base64Encode(bytes),
-          'mimeType': mime,
-        });
-      }
+      final content = await promptBlocks(messages, local: false, stopped: () => turn.done);
+      if (turn.done) return;
       await connect();
       if (turn.done) return;
       events = _events.stream.listen((payload) {

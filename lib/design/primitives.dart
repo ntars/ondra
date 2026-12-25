@@ -1,7 +1,10 @@
 import '../app/i18n.dart';
+
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import 'text_i18n.dart';
 
+import 'form_factor.dart';
 import 'glyph.dart';
 import 'pressable.dart';
 
@@ -97,7 +100,10 @@ class OndraSwitch extends StatelessWidget {
                 child: Stack(
                   children: [
                     AnimatedPositioned(
-                      duration: OndraMotion.durationOf(context, OndraMotion.snap),
+                      duration: OndraMotion.durationOf(
+                        context,
+                        OndraMotion.snap,
+                      ),
                       curve: OndraMotion.curveOf(context, OndraMotion.expo),
                       left: value ? 13.5 : 1.5,
                       top: 1.5,
@@ -207,16 +213,17 @@ class OndraSettingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    final phone = ondraIsMobile;
     final Color titleColor = disabled
         ? s.ink30
         : danger
         ? OndraColor.danger
         : s.ink;
     final content = Container(
-      constraints: const BoxConstraints(minHeight: 42),
+      constraints: BoxConstraints(minHeight: phone ? 58 : 42),
       padding: EdgeInsets.symmetric(
         horizontal: horizontalPadding,
-        vertical: OndraSpace.x2,
+        vertical: phone ? 14 : OndraSpace.x2,
       ),
       decoration: BoxDecoration(
         border: showDivider
@@ -232,19 +239,24 @@ class OndraSettingRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  maxLines: 1,
+                  maxLines: phone ? null : 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ondraText(13, color: titleColor, height: 18 / 13),
+                  style: ondraText(
+                    phone ? 16 : 13,
+                    weight: phone ? 500 : OndraWeight.body,
+                    color: titleColor,
+                    height: 18 / 13,
+                  ),
                 ),
                 if (desc != null) ...[
                   const SizedBox(height: 2),
                   Text(
                     desc!,
-                    maxLines: 2,
+                    maxLines: phone ? null : 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      11,
-                      color: disabled ? s.ink25 : s.ink45,
+                      phone ? 13 : 11,
+                      color: disabled ? s.ink25 : (phone ? s.ink60 : s.ink45),
                       height: 14 / 11,
                     ),
                   ),
@@ -255,12 +267,18 @@ class OndraSettingRow extends StatelessWidget {
           if (value != null) ...[
             const SizedBox(width: OndraSpace.x3),
             ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 230),
+              constraints: BoxConstraints(
+                maxWidth: phone ? MediaQuery.sizeOf(context).width * .28 : 230,
+              ),
               child: Text(
                 value!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: ondraText(12, color: s.ink45, height: 18 / 12),
+                style: ondraText(
+                  phone ? 13 : 12,
+                  color: phone ? s.ink60 : s.ink45,
+                  height: 18 / 12,
+                ),
               ),
             ),
           ],
@@ -386,7 +404,10 @@ class OndraSegmented extends StatelessWidget {
                     height: height - 4,
                     child: Center(
                       child: AnimatedDefaultTextStyle(
-                        duration: OndraMotion.durationOf(context, OndraMotion.snap),
+                        duration: OndraMotion.durationOf(
+                          context,
+                          OndraMotion.snap,
+                        ),
                         curve: OndraMotion.curveOf(context, OndraMotion.expo),
                         style: ondraText(
                           13,
@@ -729,7 +750,8 @@ class _OndraScrollState extends State<OndraScroll> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = widget.controller ?? (widget.showBar ? _controller : null);
+    final controller =
+        widget.controller ?? (widget.showBar ? _controller : null);
     final list = SingleChildScrollView(
       controller: controller,
       primary: controller == null ? null : false,

@@ -73,9 +73,9 @@ test('default first turn respects an existing relationship and pauses old onboar
     assert.equal(runtime.get('ondra-relationship').read().interactions, 1);
     runtime.close();
     runtime = host(directory, { autoStart: true });
-    const onboarding = runtime.begin('local', 2, 'second', '你好');
+    const onboarding = runtime.begin('local', 2, 'second', '还记得我们上次去哪儿了吗？');
     assert.match(onboarding, /不许先要名字/);
-    assert.doesNotMatch(onboarding, /【接话参考】/);
+    assert.doesNotMatch(onboarding, /【接话参考】|【只用于回答往事】/);
     runtime.finish('local', 2);
     runtime.close();
     runtime = host(directory);
@@ -164,14 +164,17 @@ test('desktop rhythm uses only this role’s completed samples and keeps the Ski
     assert.match(before, /短气泡/);
     assert.doesNotMatch(before, /用户近期的表达习惯/);
     runtime.finish('A', 1);
-    const learned = runtime.begin('A', 2, 'after', '路上遇见一只猫');
+    const learned = runtime.begin('A', 2, 'after', '我上次在路上遇见的是谁来着');
     assert.match(learned, /用户近期的表达习惯.*措辞沿用角色设定/);
     assert.match(learned, /【接话参考】/);
-    assert.doesNotMatch(learned, /短气泡|第28趟车/);
+    assert.match(learned, /【只用于回答往事】/);
+    assert.doesNotMatch(learned, /短气泡|第28趟车|我上次在路上/);
+    const batch = runtime.begin('A', 2, 'more', '后来呢？');
+    assert.equal(batch, learned, '同轮追加追问不会重复插入提醒或改变角色语感');
     runtime.switchTo('other-role');
-    const other = runtime.begin('B', 1, 'other', '路上遇见一只猫');
+    const other = runtime.begin('B', 1, 'other', '我昨天路上捡到一只猫，接下来怎么办？');
     assert.match(other, /短气泡/);
-    assert.doesNotMatch(other, /用户近期的表达习惯/);
+    assert.doesNotMatch(other, /用户近期的表达习惯|【只用于回答往事】/);
 });
 
 test('an exhausted packing budget retains every persona boundary', () => {

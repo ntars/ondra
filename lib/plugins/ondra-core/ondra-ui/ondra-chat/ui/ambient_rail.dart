@@ -4,7 +4,15 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/text_i18n.dart';
 
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart'
+    show LogicalKeyboardKey, PlatformException;
+
+import '../../../../../app/android_native.dart';
+import '../../../../../app/background_startup.dart';
+import '../../../../../app/data_maintenance.dart';
+import '../../../../../design/form_factor.dart';
+import '../../ui/registry.dart';
+import '../../ondra-developer/ui/inspection_views.dart';
 
 import '../../../../../app/demo_flag.dart';
 import '../../../../../app/desktop_picker.dart';
@@ -18,16 +26,28 @@ import '../../../../../design/dialog.dart';
 import '../../../../../design/entrance.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
+import '../../../../../design/page_frame.dart' show OndraPanel, OndraStatusDot;
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
+import 'android_persona_switch.dart';
 import './chat_client.dart';
+import 'reply_window.dart';
+import './role_picker.dart';
+import 'message_bubble.dart';
 import './relationship_builder.dart';
 import './relationship_reading.dart';
 import './neuron_backdrop.dart';
 import './withdrawal_source_error.dart';
+import '../../ondra-browser/ui/browser_client.dart';
+import '../../ondra-settings/ondra-persona/ui/mobile_persona_avatar.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
+import '../../ondra-settings/ondra-persona/ui/persona_model.dart';
 import '../../ondra-settings/ui/settings_client.dart';
+import '../../ondra-status/ui/status_rail.dart';
+
+part 'mobile_chat.dart';
+part 'android_persona_wheel.dart';
 
 /// 右栏：跟 TA 说话的地方。
 ///
@@ -48,7 +68,6 @@ class OndraAmbientRail extends StatelessWidget {
   const OndraAmbientRail({
     super.key,
     this.focusAmount = 0,
-    this.onPolicyChanged,
   });
 
   /// 0 = 常驻第三栏，1 = 沉浸（右栏即整页）。
@@ -57,9 +76,6 @@ class OndraAmbientRail extends StatelessWidget {
   /// 特征，铺满整页时还画着就变成了第四块面板。宽度、留白、限宽都不看它，
   /// 由真实宽度自己算（见 `_RailBody`）。
   final double focusAmount;
-
-  /// 键盘投递策略变化的测试注入点；生产装配不传，ChatClient 自己读设置。
-  final void Function(bool steer)? onPolicyChanged;
 
   /// 常驻宽度，同时是**排版宽度下限**。
   ///
@@ -82,18 +98,22 @@ class OndraAmbientRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _RailBody(
-      focusAmount: focusAmount,
-      onPolicyChanged: onPolicyChanged,
+    return ValueListenableBuilder<ChatClient>(
+      valueListenable: foregroundChat,
+      builder: (context, client, _) => KeyedSubtree(
+        key: ObjectKey(client),
+        child: _RailBody(
+          focusAmount: focusAmount,
+        ),
+      ),
     );
   }
 }
 
 class _RailBody extends StatelessWidget {
-  const _RailBody({required this.focusAmount, required this.onPolicyChanged});
+  const _RailBody({required this.focusAmount});
 
   final double focusAmount;
-  final void Function(bool steer)? onPolicyChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -116,13 +136,16 @@ class _RailBody extends StatelessWidget {
           1e6,
         );
 
+        final mobile = ondraIsMobile;
+        final compact = mobile && box.maxHeight < 240;
+        final headerHeight = _MobileChatHeader.heightFor(box.maxHeight);
         return Container(
           decoration: BoxDecoration(
             // 右栏铺 `#f4f7fa`：不是为了「有底色」，而是为了让白底的输入盒浮起来。
             // 右栏和中栏现在同处一张白纸上，如果右栏也透明，输入盒就和纸一个颜色，
             // 那个 140 高的盒子会整个消失，只剩一颗加号和一个箭头飘着。
             // 参考应用的 copilot 栏本来就是这层浅灰（`--miclaw-copilot-background`）。
-            color: s.rail,
+            color: mobile ? s.surface : s.rail,
             // 分界线随沉浸程度淡出：铺满时它不是「第三栏」，左侧就不该有分界
             // ——它自己就是整页。硬切会在 280→整宽的过程中留下一条钉住的直线。
             border: Border(
@@ -139,7 +162,7 @@ class _RailBody extends StatelessWidget {
               //
               // 沉浸时淡出：那时右栏是一整页，一整页铺满连线的底纹会变成壁纸，
               // 长对话读起来到处都是噪点。纯色才是阅读的底色。
-              if (focusAmount < 1)
+              if (!mobile && focusAmount < 1)
                 Positioned.fill(
                   child: Opacity(
                     opacity: (1 - focusAmount).clamp(0.0, 1.0),
@@ -166,40 +189,58 @@ class _RailBody extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const _RailHeader(),
-                    // 关系一条：阶段与信任。放在表头下面第一行，是因为它是
-                    // 「现在跟这个人是什么关系」——读对话前先要知道这件事，
-                    // 而它不属于任何一条消息。
-                    const _RelationshipStrip(),
+                    if (mobile)
+                      if (headerHeight > 0)
+                        const _MobileChatHeader()
+                      else
+                        const SizedBox.shrink()
+                    else ...[const _RailHeader(), const _RelationshipStrip()],
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: inset),
-                        child: const _Conversation(),
+                        child: const _BoundChatContent(child: _Conversation()),
                       ),
                     ),
-                    // 离线提示压在输入盒上面：内核没接上时它必须在场——
-                    // 之前 offlineReason 只是记在 client 里没人显示，
-                    // 用户要发一句才知道没连上。带一颗「重连」。
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: inset),
-                      child: const _OfflineBanner(),
-                    ),
-                    const _WithdrawalRecovery(),
+                    if (mobile)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: compact
+                              ? 0
+                              : (box.maxHeight - (ondraIsAndroid ? headerHeight : 0)) * .25,
+                        ),
+                        child: const SingleChildScrollView(
+                          primary: false,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _MobileConnection(),
+                              _BoundChatContent(child: _WithdrawalRecovery()),
+                            ],
+                          ),
+                        ),
+                      )
+                    else ...[
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
+                        child: const _OfflineBanner(),
+                      ),
+                      const _WithdrawalRecovery(),
+                    ],
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: inset),
                       child: _RailComposer(
-                        hint: '想聊点什么？',
-                        onSend: chatClient.send,
-                        policyChanged: onPolicyChanged,
+                        hint: mobile ? '输入消息' : '想聊点什么？',
+                        availableHeight: box.maxHeight,
                       ),
                     ),
                     // 用量条压在输入盒下面（dsh 的 composer dock 位置）：
                     // 它描述的是「刚才这一轮花了多少」，紧贴发起动作的地方读起来
                     // 才顺；放到表头或对话顶上，就变成一块永远在跳的装饰。
-                    Padding(
-                      padding: EdgeInsets.symmetric(horizontal: inset),
-                      child: const _UsageDock(),
-                    ),
+                    if (!mobile)
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: inset),
+                        child: const _UsageDock(),
+                      ),
                   ],
                 ),
               ),
@@ -228,6 +269,37 @@ class _RelationshipStrip extends StatelessWidget {
   ) {
     final s = OndraSkin.of(context);
     // 还没读完时保持占位高度，避免读到数据那一刻整栏往上跳一格。
+    if (ondraIsMobile) {
+      if (reading == null) {
+        return Text(
+          !loaded
+              ? '正在读取…'
+              : (personaClient.pendingPackChange ? '重连后切换角色和对话' : '还没记下关系'),
+          style: ondraText(14, color: s.ink60),
+        );
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${reading.stageLabel} · ${reading.daysLabel(context)}',
+            style: ondraText(15, color: s.ink80, height: 1.5),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: [
+              for (final metric in reading.percentages.entries)
+                Text(
+                  '${t(metric.key)} ${metric.value}',
+                  style: ondraText(14, color: s.ink60),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
     if (!loaded) return const SizedBox(height: 26);
     if (reading == null) {
       return Padding(
@@ -310,7 +382,6 @@ class _RailHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
     return SizedBox(
       height: OndraAmbientRail.headerHeight,
       child: Padding(
@@ -320,25 +391,7 @@ class _RailHeader extends StatelessWidget {
           // 整行垂直居中：48 高的表头，文字与图标都落在中线上，
           // 和左栏第一项图标、中栏标题同一条水平线。
           children: [
-            Expanded(
-              // 标题只有一行。上一版在名字下面还压了一句「内容由 AI 生成，仅供参考」，
-              // 那是把免责声明当副标题用：它既不是信息，也不该常驻在每一次对话的顶端。
-              child: AnimatedBuilder(
-                animation: personaClient,
-                builder: (context, _) => Text(
-                  ondraPersonaName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  // 14/500/leading-none：`text-[14px] font-medium leading-none text-black/85`。
-                  style: ondraText(
-                    14,
-                    weight: OndraWeight.control,
-                    color: s.ink85,
-                    height: 1,
-                  ),
-                ),
-              ),
-            ),
+            const Expanded(child: ChatRoleTitle()),
             const SizedBox(width: 8),
             // 新建对话：24 圆。图标按**墨迹**对齐，不是按画布：
             // 气泡那条 SVG 描边几乎顶满 24 的 viewBox，渲染 20 时墨迹 18px；
@@ -725,6 +778,7 @@ class _Conversation extends StatefulWidget {
 
 class _ConversationState extends State<_Conversation> {
   final _scroll = ScrollController();
+  final _away = ValueNotifier(false);
 
   /// 用户是否还停在底部。滚上去看旧消息时不抢滚动位置；
   /// 停在底部时，新气泡和流式回复都继续跟到底。
@@ -742,7 +796,8 @@ class _ConversationState extends State<_Conversation> {
   void _trackScrollPosition() {
     if (!_scroll.hasClients) return;
     final position = _scroll.position;
-    _stickToBottom = position.pixels >= position.maxScrollExtent - 1;
+    _stickToBottom = position.extentAfter <= (ondraIsMobile ? 20 : 1);
+    if (ondraIsMobile) _away.value = position.extentAfter > 160;
   }
 
   /// 内容高度变化只能等这一帧布局结束后再量，否则跳到的还是旧底部。
@@ -759,8 +814,27 @@ class _ConversationState extends State<_Conversation> {
     });
   }
 
+  Widget _message(ChatMessage message) {
+    final bubble = _Bubble(message: message);
+    final turn = chatClient.inspectionFor(message);
+    if (turn == null) return bubble;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        bubble,
+        ChatTurnDetails(
+          key: ObjectKey(turn.id),
+          turn: turn,
+          // Expanding a long request must not scroll past its first line.
+          onExpand: () => _stickToBottom = false,
+        ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
+    _away.dispose();
     _scroll
       ..removeListener(_trackScrollPosition)
       ..dispose();
@@ -779,12 +853,18 @@ class _ConversationState extends State<_Conversation> {
           _lastMessageCount = 0;
           _hasSeenMessages = false;
           _stickToBottom = true;
-          return const _Welcome();
+          return ondraIsMobile ? const _MobileEmptyChat() : const _Welcome();
         }
         final msgs = chatClient.messages;
         // 新消息（用户发送或新一轮回答）总是带到底部；流式增量只刷新
         // 已有气泡，不改变条数，因此不会把已经向上翻看的用户拽回去。
-        if (!_hasSeenMessages || msgs.length > _lastMessageCount) {
+        // 追读较早消息时，流式分段不应把人拖回底部。自己发送仍然跟底。
+        if (!_hasSeenMessages ||
+            (msgs.length > _lastMessageCount &&
+                (!ondraIsMobile ||
+                    msgs
+                        .skip(_lastMessageCount)
+                        .any((m) => m.role == ChatRole.user)))) {
           _stickToBottom = true;
         }
         _hasSeenMessages = true;
@@ -793,24 +873,69 @@ class _ConversationState extends State<_Conversation> {
         // 对话流上下各留 28 的羽化：滚动时消息从表头与输入盒底下「化开」，
         // 而不是被一条硬边切断。这是整条对话流里最容易被忽略、又最影响
         // 「是否精致」的一处——截图看不出来，滚起来立刻有感。
-        return OndraScrollFade(
-          child: ListView.builder(
-            controller: _scroll,
-            // 对话流 `padding: 0 12px`，整块离表头再留 22（`.xu-flow{margin:22px auto 0}`），
-            // 每条之间 20（`.xu-flow-item{margin-top:20px}`）。
-            padding: const EdgeInsets.fromLTRB(12, 22, 12, 12),
-            itemCount: msgs.length,
-            itemBuilder: (context, i) => OndraEntrance(
-              // 按消息对象做 key：流式增量只改文本，同一条气泡不会重播入场；
-              // 新气泡才淡入上移一次。减少动画时这里直接返回 Padding。
-              key: ObjectKey(msgs[i]),
-              duration: OndraMotion.durationOf(context, OndraMotion.snap),
-              rise: 4,
-              child: Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 20),
-                child: _Bubble(message: msgs[i]),
+        final list = ListView.builder(
+          keyboardDismissBehavior: ondraIsMobile
+              ? ScrollViewKeyboardDismissBehavior.onDrag
+              : ScrollViewKeyboardDismissBehavior.manual,
+          controller: _scroll,
+          // 对话流 `padding: 0 12px`，整块离表头再留 22（`.xu-flow{margin:22px auto 0}`），
+          // 每条之间 20（`.xu-flow-item{margin-top:20px}`）。
+          padding: ondraIsMobile
+              ? const EdgeInsets.fromLTRB(16, 18, 16, 12)
+              : const EdgeInsets.fromLTRB(12, 22, 12, 12),
+          itemCount: msgs.length,
+          itemBuilder: (context, i) => OndraEntrance(
+            // 按消息对象做 key：流式增量只改文本，同一条气泡不会重播入场；
+            // 新气泡才淡入上移一次。减少动画时这里直接返回 Padding。
+            key: ObjectKey(msgs[i]),
+            duration: OndraMotion.durationOf(context, OndraMotion.snap),
+            rise: 4,
+            child: Padding(
+              padding: EdgeInsets.only(
+                top: i == 0 ? 0 : (ondraIsMobile ? 14 : 20),
               ),
+              child: _message(msgs[i]),
             ),
+          ),
+        );
+        if (!ondraIsMobile) return OndraScrollFade(child: list);
+        return NotificationListener<ScrollMetricsNotification>(
+          onNotification: (event) {
+            if (event.depth == 0 && _stickToBottom) _scheduleFollowBottom();
+            return false;
+          },
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              list,
+              Positioned(
+                bottom: 8,
+                right: 16,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: _away,
+                  builder: (context, visible, _) => !visible
+                      ? const SizedBox.shrink()
+                      : Material(
+                          color: OndraSkin.of(context).surface,
+                          elevation: 3,
+                          shape: const CircleBorder(),
+                          child: GlyphButton(
+                            tooltip: t('回到最新消息'),
+                            glyph: Glyphs.chevronDown,
+                            color: OndraSkin.of(context).ink,
+                            glyphSize: 20,
+                            hitSize: 48,
+                            radius: 24,
+                            onTap: () {
+                              _stickToBottom = true;
+                              _scheduleFollowBottom();
+                              WidgetsBinding.instance.scheduleFrame();
+                            },
+                          ),
+                        ),
+                ),
+              ),
+            ],
           ),
         );
       },
@@ -838,6 +963,15 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsMobile && message.role != ChatRole.system) {
+      return OndraMessageBubble(
+        mine: message.role == ChatRole.user,
+        text: message.text,
+        fontSize: 16 * _scale,
+        streaming: message.streaming,
+        placeholder: message.placeholder,
+      );
+    }
     switch (message.role) {
       case ChatRole.user:
         // `.xu-user-content{max-width:min(720px,86%);padding:10px 15px;
@@ -1147,41 +1281,45 @@ class _WithdrawalRecoveryState extends State<_WithdrawalRecovery> {
 class _RailComposer extends StatefulWidget {
   const _RailComposer({
     required this.hint,
-    required this.onSend,
-    this.policyChanged,
+    required this.availableHeight,
   });
 
   final String hint;
-  final Future<SendOutcome> Function(String text) onSend;
-
-  /// 键盘投递模式改变时调用，参数是是否「插话」。
-  /// 默认提交走设置里的普通模式，⌘/Ctrl+Enter 走互补模式。
-  final void Function(bool steer)? policyChanged;
+  final double availableHeight;
 
   @override
   State<_RailComposer> createState() => _RailComposerState();
 }
 
 class _RailComposerState extends State<_RailComposer> {
-  final _controller = TextEditingController();
+  final ChatClient _client = chatClient;
+  late final _controller = TextEditingController(text: ondraIsMobile ? '' : _client.composerDraft);
   final _focus = FocusNode();
+  final _drafts = <String, TextEditingValue>{};
+  String? _draftOwner;
   bool _hasText = false;
-  bool _busy = chatClient.busy;
-  bool _steerNext = false;
+  late bool _busy = _client.busy;
   DateTime? _lastEscape;
 
   /// 同一直觉按钮：有可发送内容时是 Send，运行时空草稿时是 Stop。
   /// 二者共用同一个位置，成熟客户端就是这样在 busy 时保留「停止」出口的。
   bool get _sendMode =>
-      _hasText || chatClient.attachments.isNotEmpty || !chatClient.busy;
+      _hasText || _client.attachments.isNotEmpty || !_client.busy;
 
   @override
   void initState() {
     super.initState();
-    // 发送键的可用性取决于附件（只带图也能发），所以要跟着 chatClient 刷新；
+    // 发送键的可用性取决于附件（只带图也能发），所以要跟着 _client 刷新；
     // 不监听的话，挂上附件后那颗键还是灰的，用户只能先打一个字。
-    chatClient.addListener(_onChatChanged);
-    _controller.addListener(_onChatChanged);
+    _restoreFailedDraft();
+    _hasText = _controller.text.trim().isNotEmpty || _client.attachments.isNotEmpty;
+    _client.addListener(_onChatChanged);
+    _controller.addListener(_updateSendMode);
+    if (ondraIsMobile) {
+      personaClient.addListener(_onPersonaChanged);
+      if (ondraIsAndroid) androidPersonaSwitch.addListener(_onPersonaChanged);
+      _onPersonaChanged();
+    }
     // 设置里的「回车发送」改了要立刻反映到输入框：这项只在按键那一刻判定，
     // 不需要重建整棵树，但要让 setState 触发一次以更新 textInputAction。
     settingsClient.addListener(_onSettingsChanged);
@@ -1195,16 +1333,52 @@ class _RailComposerState extends State<_RailComposer> {
     }
   }
 
+  // 发出消息的输入框可能已经随切换销毁，只有当前角色的输入框能领回它。
+  void _restoreFailedDraft() {
+    if (!identical(_client, chatClient) ||
+        _controller.text.isNotEmpty || _client.attachments.isNotEmpty) {
+      return;
+    }
+    final failed = _client.takeFailedDraft();
+    if (failed == null) return;
+    _controller.text = failed.text;
+    for (final attachment in failed.attachments) {
+      _client.attach(attachment);
+    }
+  }
+
   void _onChatChanged() {
     if (!mounted) return;
+    _restoreFailedDraft();
+    _updateSendMode();
+  }
+
+  void _updateSendMode() {
     final canSend =
-        _controller.text.trim().isNotEmpty || chatClient.attachments.isNotEmpty;
-    if (canSend != _hasText || _busy != chatClient.busy) {
+        _controller.text.trim().isNotEmpty || _client.attachments.isNotEmpty;
+    if (canSend != _hasText || _busy != _client.busy) {
       setState(() {
         _hasText = canSend;
-        _busy = chatClient.busy;
+        _busy = _client.busy;
       });
     }
+  }
+
+  void _onPersonaChanged() {
+    if (personaClient.packs.isEmpty) return;
+    final next = ondraIsAndroid
+        ? androidPersonaSwitch.target?.id ?? personaClient.chatPersona.id
+        : personaClient.chatPersona.id;
+    final previous = _draftOwner;
+    _draftOwner = next;
+    // 首次绑定保留冷启动期间写的文字。中途完成的旧绑定不能换走新草稿。
+    if (previous == null || previous == next) return;
+    if (_controller.text.isNotEmpty) {
+      _drafts[previous] = _controller.value.copyWith(
+        composing: TextRange.empty,
+      );
+    }
+    _controller.value = _drafts.remove(next) ?? TextEditingValue.empty;
   }
 
   void _onSettingsChanged() {
@@ -1215,12 +1389,14 @@ class _RailComposerState extends State<_RailComposer> {
   /// 「回车发送」。关掉后回车换行、⌘/Ctrl Enter 才发送。
   bool get _enterSend => settingsClient.boolean('dialog.enterSend');
 
-  /// 普通提交当前的投递模式。⌘/Ctrl+Enter 用它的反面。
-  bool get _normalIsSteer => chatClient.busyPolicy == 'steer';
+  late final _replyWait = ReplyWait.read();
 
   @override
   void dispose() {
-    chatClient.removeListener(_onChatChanged);
+    if (!ondraIsMobile) _client.composerDraft = _controller.text;
+    _client.removeListener(_onChatChanged);
+    personaClient.removeListener(_onPersonaChanged);
+    if (ondraIsAndroid) androidPersonaSwitch.removeListener(_onPersonaChanged);
     settingsClient.removeListener(_onSettingsChanged);
     _controller.dispose();
     _focus.dispose();
@@ -1236,6 +1412,7 @@ class _RailComposerState extends State<_RailComposer> {
     final value = _controller.value;
     final selection = value.selection;
     final text = value.text;
+    _client.typing();
     if (!selection.isValid) {
       _controller.text = '$text\n';
       _controller.selection = TextSelection.collapsed(
@@ -1252,59 +1429,36 @@ class _RailComposerState extends State<_RailComposer> {
     );
   }
 
+  bool get _mobileCanSubmit =>
+      !mobileStartupPending.value &&
+      !_client.connecting &&
+      !_client.maintenance &&
+      (!ondraIsAndroid || (_client.connected && !androidPersonaSwitch.pending));
+
   Future<void> _submit() async {
+    if (ondraIsMobile && !_mobileCanSubmit) return;
     final text = _controller.text.trim();
-    final hasAttachments = chatClient.attachments.isNotEmpty;
-    // 只带图不打字也允许：内核的 prompt 接受非文本块，图片本身就是一句话。
-    // 生成期间不拦：交给 chatClient 按「繁忙时的发送行为」处理
-    // （排队 / 插话）。这里再拦一次，那两个设置就永远轮不到生效。
+    final hasAttachments = _client.attachments.isNotEmpty;
     if (text.isEmpty && !hasAttachments) return;
     // 焦点要留住。回车发送走的是 TextInputAction.send 这条路，
     // 而框架对 send/done/go/next/previous/search 一律
     // `_finalizeEditing(..., shouldUnfocus: true)`——提交完就主动收走焦点。
     // 不补这一句的话，发完第一条输入框就失焦，用户接着打字一个字也进不去
     // （得先点一下输入框），在实际使用里很像「发一条就卡住」。
-    if (!_focus.hasFocus) _focus.requestFocus();
+    if (!ondraIsMobile && !_focus.hasFocus) _focus.requestFocus();
     // 数据维护期间发送层会明确拒绝。这里不能先乐观清空，再等 rejected
     // 后把原文塞回来：用户会看到草稿闪一下，附件也会短暂消失。
-    if (chatClient.maintenance) {
-      await widget.onSend(text);
+    if (_client.maintenance || _client.updatingPersona) {
+      await _client.send(text);
       return;
     }
-    debugChatCaptureReply(client: chatClient, userText: text);
+    debugChatCaptureReply(client: _client, userText: text);
     _controller.clear();
-    final steer = _steerNext;
-    _steerNext = false;
-    widget.policyChanged?.call(steer);
-    chatClient.setSteerOverride(steer);
-    final outcome = await widget.onSend(text);
-    if (outcome == SendOutcome.failed && mounted) {
-      final failed = chatClient.takeFailedDraft();
-      if (failed != null && _controller.text.isEmpty) {
-        _controller.text = failed.text;
-        for (final attachment in failed.attachments) {
-          chatClient.attach(attachment);
-        }
-      } else if (failed != null && mounted) {
-        // 失败发生在用户继续编辑之后：原文已经不在这条草稿里了，
-        // 附件仍可补回来，但不能把新输入覆盖掉。
-        for (final attachment in failed.attachments) {
-          chatClient.attach(attachment);
-        }
-      }
-    }
-    // 附件的清理在 chatClient.send 里做：随消息一起发出，发完就撤——
-    // 之前在发送前就清掉，附件从没真的交给内核，界面却像发过了。
-  }
-
-  /// 普通 Enter / 发送按钮用设置里的模式；⌘/Ctrl+Enter 用互补模式。
-  Future<void> _submitWithPolicy(bool steer) async {
-    _steerNext = steer;
-    await _submit();
+    await _client.send(text, wait: _replyWait);
   }
 
   void _requestStop() {
-    chatClient.stop();
+    _client.stop();
   }
 
   void _handleEscape() {
@@ -1319,23 +1473,37 @@ class _RailComposerState extends State<_RailComposer> {
     _requestStop();
   }
 
-  /// 选附件。选完挂在 chatClient 上，输入盒上方会出现一行小标签。
+  /// 选附件。选完挂在 _client 上，输入盒上方会出现一行小标签。
   ///
   /// 一次最多 5 个：再多的话那行标签会占掉输入盒的两行，
   /// 而用户其实也记不清自己选了哪几个。
   Future<void> _pickAttachments() async {
+    if (ondraIsAndroid && androidPersonaSwitch.waitingForHistory) return;
+    final owner = _draftOwner;
     // 不加守卫时，安卓上 pickFiles 吞掉异常返回空表——点了毫无反应。
     // 如实说明比假装点了有用强。
-    if (!ondraCapabilities.filePicker) {
-      if (mounted) {
-        OndraToast.show(context, '这台系统还没有文件选择面板，附件发送需要桌面版。', ok: false);
-      }
+    final remaining = 5 - _client.attachments.length;
+    if (remaining <= 0) {
+      OndraToast.show(context, '一次最多选择 5 个附件');
       return;
     }
-    final picked = await DesktopPicker.pickFiles(
-      prompt: '选择要一起发送的图片',
-      limit: 5,
-    );
+    final List<String> picked;
+    try {
+      if (ondraCapabilities.androidDocuments) {
+        picked = await pickAndroidImages(remaining);
+      } else if (ondraCapabilities.filePicker) {
+        picked = await DesktopPicker.pickFiles(
+          prompt: '选择要一起发送的图片',
+          limit: remaining,
+        );
+      } else {
+        return;
+      }
+    } on PlatformException catch (e) {
+      if (mounted) OndraToast.show(context, e.message ?? '无法读取文件', ok: false);
+      return;
+    }
+    if (!mounted || (ondraIsAndroid && owner != _draftOwner)) return;
     var rejected = 0;
     for (final path in picked) {
       final a = ChatAttachment.fromPath(path);
@@ -1345,7 +1513,7 @@ class _RailComposerState extends State<_RailComposer> {
         rejected++;
         continue;
       }
-      chatClient.attach(a);
+      _client.attach(a);
     }
     if (rejected > 0 && mounted) {
       OndraToast.show(context, '只支持图片附件，$rejected 个文件没有加入');
@@ -1355,68 +1523,109 @@ class _RailComposerState extends State<_RailComposer> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    return Padding(
-      // `shrink-0 px-3 pb-3 pt-3` 的外框不变，变的是里面那一层的高度。
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+    final mobile = ondraIsMobile;
+    final tight = mobile && widget.availableHeight < 240;
+    final strips = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const PendingTextCapture(),
+        AnimatedBuilder(
+          animation: _client,
+          builder: (context, _) => _client.attachments.isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: _AttachmentStrip(
+                    items: _client.attachments,
+                    onRemove: _client.detach,
+                  ),
+                ),
+        ),
+        if (_client.hasPausedSubmissions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('补发的消息将在下次发送时一起处理。', style: ondraText(12, color: s.ink60)),
+          ),
+      ],
+    );
+    final body = Padding(
+      padding: mobile
+          ? EdgeInsets.fromLTRB(12, tight ? 0 : 8, 12, tight ? 0 : 10)
+          : const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // 附件行在输入盒**上面**：它属于「这条消息要带什么」，
-          // 是发送前的状态；放到下面会和「刚才发了什么」混在一起。
-          AnimatedBuilder(
-            animation: chatClient,
-            builder: (context, _) => chatClient.attachments.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: _AttachmentStrip(
-                      items: chatClient.attachments,
-                      onRemove: chatClient.detach,
-                    ),
-                  ),
-          ),
-          // 排队行：`queue` 策略下，用户在生成期间发的话攒在队列里，
-          // 这一行告诉他「话没丢，等这一轮完了就发」。
-          //
-          // 没有这一行的话，「排队发送」与「点了没反应」在界面上长得一模一样——
-          // 用户会以为自己的话被吞了，然后再打一遍。
-          AnimatedBuilder(
-            animation: chatClient,
-            builder: (context, _) {
-              final n = chatClient.queued.length;
-              if (n == 0) return const SizedBox.shrink();
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: _QueueStrip(count: n, onClear: chatClient.clearQueue),
-              );
-            },
-          ),
+          if (mobile)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: tight ? 0 : widget.availableHeight * .18,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: _BoundChatContent(child: strips),
+              ),
+            )
+          else
+            strips,
           _composerBox(s),
         ],
       ),
     );
+    if (!mobile) return body;
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight:
+            (widget.availableHeight -
+                _MobileChatHeader.heightFor(widget.availableHeight)) *
+            (tight ? 1 : .7),
+      ),
+      child: SingleChildScrollView(primary: false, reverse: true, child: body),
+    );
   }
 
   Widget _composerBox(OndraSkin s) {
+    final mobile = ondraIsMobile;
+    final height = widget.availableHeight;
     return Container(
       // 70 高：与「一行文字 + 一颗 32 的按钮」等身。
       //
       // 上一版是 140 高的卡片（上行多行输入、下行附件与发送），占掉了右栏
       // 将近三分之一——三栏并置时它比对话本身还显眼。改成横排之后，输入框
       // 回到「一条输入栏」的本分，多行时自己长高（maxLines 3），不预占空位。
-      constraints: const BoxConstraints(minHeight: 70),
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      constraints: BoxConstraints(minHeight: mobile ? 54 : 70),
+      padding: mobile
+          ? const EdgeInsets.all(3)
+          : const EdgeInsets.fromLTRB(14, 10, 10, 10),
       decoration: BoxDecoration(
-        // 参考应用在 copilot 这一态下不画边框：白卡浮在 `#f4f7fa` 上已经够清楚，
-        // 再描一条线会让它显得又薄又硬。
-        color: s.surface,
-        borderRadius: BorderRadius.circular(16),
+        color: mobile ? s.fillFaint : s.surface,
+        border: mobile ? Border.all(color: s.line) : null,
+        borderRadius: BorderRadius.circular(mobile ? 27 : 16),
       ),
       child: Row(
-        // 按钮跟文字中线对齐：单行时三者同一水平线，换到两行也不会把按钮顶到角上。
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: mobile
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.center,
         children: [
+          if (mobile)
+            if (ondraCapabilities.documentPicker)
+              SizedBox.square(
+                dimension: 48,
+                child: _BoundChatContent(
+                  child: GlyphButton(
+                    glyph: Glyphs.plus,
+                    tooltip: t('上传文件'),
+                    glyphSize: 23,
+                    hitSize: 48,
+                    radius: 24,
+                    color: s.ink80,
+                    onTap: _pickAttachments,
+                  ),
+                ),
+              )
+            else
+              const SizedBox(width: 16),
           Expanded(
             child: CallbackShortcuts(
               // 「回车发送」关掉时，回车只换行；发送交给 ⌘/Ctrl Enter。
@@ -1433,15 +1642,13 @@ class _RailComposerState extends State<_RailComposer> {
                 const SingleActivator(
                   LogicalKeyboardKey.enter,
                   meta: true,
-                ): () =>
-                    _submitWithPolicy(!_normalIsSteer),
+                ): _submit,
                 // Windows/Linux 的键盘没有 ⌘；设置文案写的是 Cmd/Ctrl，
                 // 绑定却只认 meta，于是关掉回车发送后 Ctrl+Enter 什么都不做。
                 const SingleActivator(
                   LogicalKeyboardKey.enter,
                   control: true,
-                ): () =>
-                    _submitWithPolicy(!_normalIsSteer),
+                ): _submit,
                 if (_enterSend) ...{
                   const SingleActivator(LogicalKeyboardKey.enter, shift: true):
                       _insertNewline,
@@ -1451,13 +1658,22 @@ class _RailComposerState extends State<_RailComposer> {
               },
               child: TextField(
                 controller: _controller,
+                onChanged: (_) => _client.typing(),
                 focusNode: _focus,
                 minLines: 1,
-                maxLines: 3,
-                cursorColor: OndraColor.accent,
+                maxLines: mobile
+                    ? (height < 240 ? 1 : (height < 420 ? 3 : 5))
+                    : 3,
+                keyboardType: TextInputType.multiline,
+                onEditingComplete: mobile && _enterSend ? () {} : null,
+                cursorColor: mobile ? s.ink : OndraColor.accent,
                 // 15/22：比旧版 16/24 小一档，因为这一栏现在更矮，
                 // 16 的字在一行 70 的盒子里会显得顶天立地。
-                style: ondraText(15, color: s.ink, height: 22 / 15),
+                style: ondraText(
+                  mobile ? 16 : 15,
+                  color: s.ink,
+                  height: mobile ? 1.4 : 22 / 15,
+                ),
                 // 回车键的语义由设置决定：
                 //  - 回车发送（默认）：textInputAction 为 send，软键盘上是「发送」，
                 //    按下即发；换行改用 ⇧ Enter / ⌥ Enter。
@@ -1471,38 +1687,52 @@ class _RailComposerState extends State<_RailComposer> {
                   border: InputBorder.none,
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                  contentPadding: EdgeInsets.symmetric(
+                    vertical: mobile ? 12 : 6,
+                  ),
                   hintText: OndraI18nScope.translate(context, widget.hint),
                   hintMaxLines: 1,
-                  hintStyle: ondraText(15, color: s.hintInk, height: 22 / 15),
+                  hintStyle: ondraText(
+                    mobile ? 16 : 15,
+                    color: mobile ? s.ink45 : s.hintInk,
+                    height: mobile ? 1.4 : 22 / 15,
+                  ),
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          _InputIconButton(
-            glyph: Glyphs.plus,
-            tooltip: '上传文件',
-            onTap: _pickAttachments,
-          ),
-          const SizedBox(width: 6),
-          _sendMode
-              ? _SendButton(
-                  // 生成期间也能按：这正是「繁忙时的发送行为」两项设置生效的地方——
-                  // 排队与插话都发生在 busy 的那一刻。上一版这里写了
-                  // `&& !chatClient.busy`，那颗键在生成时一直是灰的，
-                  // 于是那两个选项无论怎么设都没有机会被触发。
-                  // 有文字或有附件都允许发送：只带图不打字是一条完整的消息。
-                  // 附件状态在这里实时反映——这个 build 由输入区监听 chatClient
-                  // 触发，见下面 _submit 的说明。
-                  enabled: _sendMode,
-                  onTap: _submit,
-                )
-              : _InputIconButton(
-                  glyph: Glyphs.close,
-                  tooltip: '停止生成',
-                  onTap: _requestStop,
-                ),
+          if (mobile) ...[
+            const SizedBox(width: 4),
+            ListenableBuilder(
+              listenable: Listenable.merge([
+                mobileStartupPending,
+                _client,
+                dataMaintenance,
+                if (ondraIsAndroid) androidPersonaSwitch,
+              ]),
+              builder: (context, _) => _MobileSendButton(
+                stop: !_sendMode,
+                enabled: _mobileCanSubmit && (_hasText || _busy),
+                onTap: _sendMode ? _submit : _requestStop,
+              ),
+            ),
+          ] else ...[
+            const SizedBox(width: 8),
+            _InputIconButton(
+              glyph: Glyphs.plus,
+              tooltip: '上传文件',
+              onTap: _pickAttachments,
+            ),
+            const SizedBox(width: 6),
+            if (_sendMode)
+              _SendButton(enabled: _sendMode, onTap: _submit)
+            else
+              _InputIconButton(
+                glyph: Glyphs.close,
+                tooltip: '停止生成',
+                onTap: _requestStop,
+              ),
+          ],
         ],
       ),
     );
@@ -1519,6 +1749,45 @@ class _AttachmentStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsMobile) {
+      return SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final item in items)
+              Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.only(left: 14),
+                decoration: BoxDecoration(
+                  color: s.fillFaint,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 155),
+                      child: Text(
+                        item.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ondraText(14, color: s.ink80),
+                      ),
+                    ),
+                    GlyphButton(
+                      glyph: Glyphs.close,
+                      hitSize: 48,
+                      color: s.ink80,
+                      tooltip: t('移除附件'),
+                      onTap: () => onRemove(item.path),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Wrap(
       spacing: 6,
       runSpacing: 6,
@@ -1555,54 +1824,6 @@ class _AttachmentStrip extends StatelessWidget {
               ],
             ),
           ),
-      ],
-    );
-  }
-}
-
-/// 排队中的话：一行浅色提示 + 一个「撤掉」。
-///
-/// 形状与附件行一致（药丸 + 小字 + 一颗叉），因为它们是同一类东西：
-/// 「已经交给你、但还没真正发出去的内容」。用两套样式会让人以为
-/// 附件是附件、排队是别的什么状态。
-class _QueueStrip extends StatelessWidget {
-  const _QueueStrip({required this.count, required this.onClear});
-
-  final int count;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(9, 4, 5, 4),
-          decoration: BoxDecoration(
-            // 比附件行更淡：它是「还在等」的状态，不该比内容本身更抢眼。
-            color: s.lineFaint.withValues(alpha: 0.5),
-            borderRadius: BorderRadius.circular(OndraRadius.pill),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '$count 句排队中，本轮结束后依次发送',
-                style: ondraText(11, color: s.ink60, height: 15 / 11),
-              ),
-              const SizedBox(width: 3),
-              OndraPressable(
-                radius: OndraRadius.pill,
-                onTap: onClear,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Glyph(Glyphs.close, size: 11, color: s.ink30),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -1733,6 +1954,20 @@ class _UsageDock extends StatelessWidget {
         final speed = u.hasSpeed ? '${u.tps.round()}' : '—';
         final total = u.totalTokens > 0 ? _formatTokens(u.totalTokens) : '—';
         final hit = u.hasCache ? '${(u.cacheHit * 100).round()}' : '—';
+        if (ondraIsMobile) {
+          return Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: [
+              for (final stat in [
+                '$speed token/s',
+                '$total token',
+                t('缓存命中 {rate}', {'rate': u.hasCache ? '$hit%' : hit}),
+              ])
+                Text(stat, style: ondraText(14, color: s.ink60)),
+            ],
+          );
+        }
 
         return SizedBox(
           height: 26,

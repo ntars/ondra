@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flutter's documents directory is app_flutter under the application data root. -->
+<full-backup-content>
+    <exclude domain="root" path="app_flutter/.ondra/dsh/.credentials.yaml" />
+</full-backup-content>

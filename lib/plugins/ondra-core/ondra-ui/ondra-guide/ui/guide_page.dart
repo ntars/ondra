@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../../../../design/form_factor.dart';
@@ -28,16 +29,17 @@ class _GuidePageState extends State<GuidePage> {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
 
+    final topics = _currentTopics;
     return OndraPage(
       title: '使用教程',
       subtitle: '三分钟看完，知道空谷怎么用',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (var i = 0; i < _currentTopics.length; i++) ...[
+          for (var i = 0; i < topics.length; i++) ...[
             if (i > 0) OndraHairline(color: s.lineFaint),
             _TopicRow(
-              topic: _currentTopics[i],
+              topic: topics[i],
               index: i,
               open: _open == i,
               onTap: () => setState(() => _open = _open == i ? null : i),
@@ -45,7 +47,9 @@ class _GuidePageState extends State<GuidePage> {
           ],
           const SizedBox(height: 20),
           Text(
-            '还有没说清的？设置 → 问题反馈里写给我们。',
+            ondraIsAndroid
+                ? '在「设置 → 帮助与反馈 → 问题反馈」可以保存一份反馈报告。'
+                : '还有没说清的？设置 → 问题反馈里写给我们。',
             style: ondraText(11, color: s.ink30, height: 16 / 11),
           ),
         ],
@@ -166,7 +170,7 @@ class _Topic {
   final String body;
 }
 
-/// 桌面讲三栏，手机讲单列+抽屉——同一页两套文案，按形态取。
+/// 教程里的入口随平台导航变化。
 List<_Topic> get _currentTopics =>
     ondraIsMobile ? _topicsMobile : _topicsDesktop;
 
@@ -203,18 +207,22 @@ const List<_Topic> _topicsDesktop = [
   ),
 ];
 
-/// 手机形态：没有三栏，聊天是主界面，功能收进左上角的抽屉。
-const List<_Topic> _topicsMobile = [
+List<_Topic> get _topicsMobile => [
   _Topic(
     title: '界面长什么样',
-    body:
-        '跟 TA 说话的对话是主界面；左上角的按钮打开抽屉，里面是状态面板、'
-        '记忆星图、备份这些功能页——选一项就会盖住对话，用页面左上角的返回键回来。',
+    body: ondraIsAndroid
+        ? '点击或滑动聊天顶部的头像切换角色。点当前头像可查看状态和对话用量。记忆星图在状态页右上角。'
+        : '点聊天页顶部的当前头像，查看状态面板和对话用量。点其他头像切换角色，切回来就能接着聊。记忆星图和备份在左上角菜单里。',
   ),
-  _Topic(
+  if (ondraIsAndroid)
+    const _Topic(
+      title: '在哪里找备份和日志',
+      body: '在「设置 → 数据与备份」中管理存储、备份还原和导入导出。在「设置 → 帮助与反馈」中查看对话、插件和系统日志。也可以在设置页直接搜索。',
+    ),
+  const _Topic(
     title: '怎么开始一次对话',
     body:
-        '直接在底部输入框打字，回车发送。对话与「记忆」是两件事：聊天记录留在历史对话里，'
+        '在底部输入消息，点输入框右侧的箭头发送。对话与「记忆」是两件事：聊天记录留在历史对话里，'
         '值得长期记住的东西才会沉成记忆点。',
   ),
 ];

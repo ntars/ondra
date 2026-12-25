@@ -106,7 +106,7 @@ class OndraAppTile extends StatelessWidget {
 /// 方的读作产品，圆的读作角色。
 ///
 /// 默认图是 `assets/brand/avatar-default.png`（白底黑笔迹的 1024 方图），
-/// 用户可以在设置里换成本地图片，落盘 `~/.ondra/avatar.png`（见 [AvatarStore]）。
+/// 用户可以在设置里为当前角色选择本地图片（见 [AvatarStore]）。
 ///
 /// 底色**固定白**、不随主题反色：这是刻意的取舍。反色意味着默认图在深色下
 /// 要换成另一张（或现场再画一遍），用户自己上传的图又没法反色——「默认」和
@@ -146,8 +146,8 @@ class OndraAvatar extends StatelessWidget {
                     width: size,
                     height: size,
                     fit: BoxFit.cover,
-                    // 换图时不淡入淡出：头像是身份标记，中间态越少越好。
-                    gaplessPlayback: true,
+                    // A frame of the previous role is worse than a blank while decoding.
+                    gaplessPlayback: false,
                   ),
           ),
         );

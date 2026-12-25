@@ -3,6 +3,7 @@ export const CONFIG_SECTION_ID = 'relationship'
 export const TABLE_RELATIONSHIP = 'relationship'
 export const TABLE_RELATIONSHIP_DAILY = 'relationship_daily'
 export const TABLE_EXCHANGE = 'relationship_exchange'
+export const TABLE_PROMISE_RECEIPT = 'relationship_promise'
 export const DEFAULT_PEER = 'owner'
 export const DAY_MS = 86_400_000
 
@@ -101,6 +102,20 @@ export const EXCHANGE_TABLE = Object.freeze({
     Object.freeze({ name: 'base_gain', type: 'REAL', notNull: true }),
     Object.freeze({ name: 'bonus_gain', type: 'REAL' }),
   ]),
+  strict: true,
+})
+
+/** 只记结算结果，原话与责任方留在承诺库。按确认消息的本地日期独立计奖。 */
+export const PROMISE_RECEIPT_TABLE = Object.freeze({
+  name: TABLE_PROMISE_RECEIPT,
+  columns: Object.freeze([
+    { name: 'key', type: 'TEXT', notNull: true, primaryKey: true },
+    { name: 'peer_id', type: 'TEXT', notNull: true },
+    { name: 'day', type: 'INTEGER', notNull: true },
+    { name: 'outcome', type: 'TEXT', notNull: true },
+    { name: 'delta', type: 'REAL', notNull: true },
+  ]),
+  indexes: [{ name: 'idx_relationship_promise_day', columns: ['peer_id', 'day', 'outcome'] }],
   strict: true,
 })
 

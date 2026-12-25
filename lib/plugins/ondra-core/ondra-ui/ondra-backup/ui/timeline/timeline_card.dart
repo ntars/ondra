@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/tokens.dart';
@@ -21,6 +22,7 @@ class TimelineCard extends StatelessWidget {
     required this.width,
     required this.height,
     this.focused = true,
+    this.compact = false,
   });
 
   /// null 表示「现在」——这一档不入库，只是此刻的状态。
@@ -30,6 +32,7 @@ class TimelineCard extends StatelessWidget {
   final double width;
   final double height;
   final bool focused;
+  final bool compact;
 
   bool get _isNow => snapshot == null;
 
@@ -215,9 +218,11 @@ class _FrontBody extends StatelessWidget {
     // 分组是「有哪些类别」，文件是「具体带走了什么」——前者回答有没有，
     // 后者回答是不是我那一份，两个都需要，且卡片高度是给定的。
     final contentH = card.height - 122;
-    final groupRows = math.min(groups.length, 4);
+    final groupRows = card.compact ? groups.length : math.min(groups.length, 4);
     final fileBudget = contentH - groupRows * 23 - 24;
-    final fileRows = math.max(0, fileBudget ~/ 18).clamp(0, 6).toInt();
+    final fileRows = card.compact
+        ? 6
+        : math.max(0, fileBudget ~/ 18).clamp(0, 6).toInt();
     final listed = snap == null
         ? const <BackupFileEntry>[]
         : ([...snap.files]..sort((a, b) => b.size.compareTo(a.size)))
@@ -229,6 +234,14 @@ class _FrontBody extends StatelessWidget {
             value: snap.newBytes == 0 ? '0' : backupBytes(snap.newBytes),
             label: snap.newBytes == 0 ? '本次新增（全部去重）' : '本次新增',
           );
+
+    final stats = [
+      _Stat(value: '$files', label: '个文件'),
+      if (!card.compact) const SizedBox(width: 22),
+      _Stat(value: backupBytes(bytes), label: '总大小'),
+      if (!card.compact) const SizedBox(width: 22),
+      newStat,
+    ];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,15 +278,9 @@ class _FrontBody extends StatelessWidget {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-          child: Row(
-            children: [
-              _Stat(value: '$files', label: '个文件'),
-              const SizedBox(width: 22),
-              _Stat(value: backupBytes(bytes), label: '总大小'),
-              const SizedBox(width: 22),
-              newStat,
-            ],
-          ),
+          child: card.compact
+              ? Wrap(spacing: 16, runSpacing: 4, children: stats)
+              : Row(children: stats),
         ),
         const Divider(
           height: 1,
@@ -281,34 +288,37 @@ class _FrontBody extends StatelessWidget {
           color: TimelinePalette.frontLine,
         ),
         Expanded(
-          child: isNow
-              ? const _NowHint()
-              : Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final g in groups.take(groupRows))
-                        _GroupRow(group: g, maxBytes: _maxBytes(groups)),
-                      if (listed.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(
-                            '文件',
-                            style: ondraText(
-                              9.5,
-                              color: const Color(0x66000000),
-                              height: 13 / 9.5,
-                              spacing: 0.4,
+          child: SingleChildScrollView(
+            primary: false,
+            child: isNow
+                ? const _NowHint()
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final g in groups.take(groupRows))
+                          _GroupRow(group: g, maxBytes: _maxBytes(groups)),
+                        if (listed.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Text(
+                              '文件',
+                              style: ondraText(
+                                9.5,
+                                color: const Color(0x66000000),
+                                height: 13 / 9.5,
+                                spacing: 0.4,
+                              ),
                             ),
                           ),
-                        ),
-                        for (final f in listed) _FileRow(entry: f),
+                          for (final f in listed) _FileRow(entry: f),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
+          ),
         ),
         Container(
           height: 30,
@@ -346,8 +356,7 @@ class _NowHint extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: Text(
-        '现在不是一份快照——它是本机此刻的样子。\n'
-        '要回到过去，在右侧时间轴上选一份；要留住此刻，先按「备份现在」。',
+        '这里显示当前的本机资料。点「备份现在」保存一份，或在时间轴上选择已有备份进行恢复。',
         style: TextStyle(
           fontFamily: ondraFontFamily,
           fontFamilyFallback: ondraFontFallback,

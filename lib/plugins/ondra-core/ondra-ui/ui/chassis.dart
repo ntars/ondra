@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../design/text_i18n.dart';
 
 import './registry.dart';
@@ -20,9 +21,12 @@ import '../ondra-backup/ui/timeline/timeline_stage.dart';
 import '../ondra-browser/ui/browser_client.dart';
 import '../ondra-browser/ui/browser_page.dart';
 import '../ondra-chat/ui/ambient_rail.dart' show OndraRailActionButton;
+import '../ondra-chat/ui/chat_client.dart' show chatClient;
 import '../ondra-chat/ui/chat_page.dart';
 import '../ondra-status/ui/status_rail.dart';
 import '../ondra-onboarding/ui/onboarding_gate.dart';
+import 'android_navigation.dart';
+import 'mobile_page_layer.dart';
 import 'side_rail.dart';
 
 /// 主壳：左导航 + 内容槽 + 右助手栏。
@@ -32,7 +36,7 @@ import 'side_rail.dart';
 /// 直接铺页面，不再额外叠一层。
 ///
 /// 三种形态：
-/// - **手机**（`ondraIsMobile`）：**聊天就是主界面**，其余功能收进侧边抽屉。
+/// - **手机**（`ondraIsMobile`）：**聊天就是主界面**，安卓使用底部导航，iOS 使用抽屉。
 ///   判据是平台，不是宽度——见 `design/form_factor.dart` 的说明。
 /// - **展开**（宽 ≥ 930）：三栏在流内，两侧栏做 200ms 宽度过渡；
 /// - **紧凑**（更窄，只可能出现在 web 预览里）：两栏收起，展开时以覆盖式抽屉出现。
@@ -549,348 +553,278 @@ class _Paper extends StatelessWidget {
   }
 }
 
-/// 手机形态：**聊天是主界面**，其余功能收进左侧抽屉。
-///
-/// ## 为什么是聊天而不是「页面」
-///
-/// 桌面是三栏并置：左栏导航、中栏看页、右栏说话。手机只有一列，必须选一个
-/// 常驻。选聊天，因为它是**每天都发生的事**；状态面板、日志、备份是偶尔才
-/// 翻的。把偶尔的那件事放在首屏，等于每天打开应用先看到一堆不用管的数字。
-///
-/// 这也是「空谷」这个产品的形状：它是一个会说话的东西，不是一个仪表盘。
-///
-/// ## 层次
-///
-/// 1. 最底：聊天，铺满整屏（`OndraAmbientRail` 在满宽下自己会做阅读限宽）；
-/// 2. 之上：功能页。选中侧栏里的一项就盖上来，左上角有返回键回到聊天；
-/// 3. 再上：侧边抽屉（导航）、设置面板、时间线。
-///
-/// 功能页是**盖上来**而不是「换掉聊天」：换掉就得在返回时重建聊天页，
-/// 滚动位置与输入框草稿都会丢。盖着时聊天仍在树上，只是被覆盖。
-///
-/// ## 安全区
-///
-/// 顶部交给聊天/页面自己的表头（它们本来就留了 48 的画布），底部留
-/// [ondraMobileBottomInset]：刘海屏的 home 指示条会压住输入框。
-class _MobileBody extends StatelessWidget {
+/// 聊天始终保留在树上，切换分区或打开详情不会丢掉草稿和滚动位置。
+/// 安卓的设置栈与聊天、状态、插件共用同一个内容区和底栏。
+class _MobileBody extends StatefulWidget {
   const _MobileBody();
 
   @override
+  State<_MobileBody> createState() => _MobileBodyState();
+}
+
+class _MobileBodyState extends State<_MobileBody> {
+  final _settingsNavigator = GlobalKey<NavigatorState>();
+
+  @override
   Widget build(BuildContext context) {
     final st = ShellScope.of(context);
     final s = OndraSkin.of(context);
-
-    // 安卓返回手势：按覆盖栈从顶往下退，栈空才放行退出应用。
-    // 没有这个 PopScope，返回手势会直接杀掉应用——抽屉、功能页、设置
-    // 面板、时间线全都只能靠界面里的按钮关闭。
-    // Overlay 挂的对话框（OndraDialog）不在这棵栈里，Flutter 的返回
-    // 事件到不了它，那类弹框靠确认/取消关闭，是已知局限。
-    // 状态栏图标对比度：壳底色亮 → 深色图标，暗 → 浅色。全库没有任何
-    // SystemChrome 调用，安卓的浅色皮肤下状态栏是「白底白图标」，看不见。
-    // AnnotatedRegion 随皮肤切换自动更新，不需要监听。
-    final lightShell = s.shell.computeLuminance() > 0.5;
+    final light = s.surface.computeLuminance() > .5;
+    final icons = light ? Brightness.dark : Brightness.light;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle(
-        statusBarIconBrightness: lightShell
-            ? Brightness.dark
-            : Brightness.light,
-        statusBarBrightness: lightShell ? Brightness.light : Brightness.dark,
-        systemNavigationBarIconBrightness: lightShell
-            ? Brightness.dark
-            : Brightness.light,
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        statusBarIconBrightness: icons,
+        statusBarBrightness: light ? Brightness.light : Brightness.dark,
+        systemNavigationBarIconBrightness: icons,
       ),
-      child: PopScope<Object?>(
-        canPop: false,
-        onPopInvokedWithResult: (didPop, _) {
-          if (didPop) return;
-          if (st.timelineOpen) {
-            st.timelineOpen = false;
-          } else if (st.settingsOpen) {
-            st.settingsPane = null;
-            st.settingsOpen = false;
-          } else if (st.mobilePageOpen) {
-            st.closeMobilePage();
-          } else if (st.sidebarOpen) {
-            st.sidebarOpen = false;
-          }
-        },
-        child: _MobileBodyInner(st: st, s: s),
+      child: ColoredBox(
+        color: s.surface,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, box) => AnimatedBuilder(
+              animation: Listenable.merge([
+                browserClient,
+                if (ondraIsAndroid) chatClient.wipeRevision,
+              ]),
+              builder: (context, _) => _layers(context, st, box.maxHeight),
+            ),
+          ),
+        ),
       ),
     );
   }
-}
 
-class _MobileBodyInner extends StatelessWidget {
-  const _MobileBodyInner({required this.st, required this.s});
-
-  final ShellState st;
-  final OndraSkin s;
-
-  @override
-  Widget build(BuildContext context) {
-    final module =
-        OndraRegistry.byId(st.activeId) ??
-        (OndraRegistry.available.isEmpty
-            ? null
-            : OndraRegistry.available.first);
-    final page = module == null
-        ? const _NoModuleView()
-        : KeyedSubtree(
-            key: ValueKey(module.id),
-            child: Builder(builder: module.build),
+  Widget _layers(BuildContext context, ShellState st, double height) {
+    final android = ondraIsAndroid;
+    final tab = android ? st.androidTab : AndroidTab.chat;
+    final settings = tab == AndroidTab.settings;
+    final inSettingsBrowser =
+        android &&
+        st.settingsPane == ShellPane.privacy &&
+        browserClient.visible;
+    final inSettingsTimeline =
+        android && st.settingsModule == 'backup' && st.timelineOpen;
+    final timeline = st.timelineOpen && !inSettingsTimeline;
+    final browser = browserClient.visible && !inSettingsBrowser;
+    final blocked =
+        timeline || (!android && (st.settingsOpen || st.sidebarOpen));
+    final overlay = blocked || browser;
+    final covered = overlay || st.mobilePageOpen || tab != AndroidTab.chat;
+    final statusVisible = tab == AndroidTab.status;
+    final statusActive = statusVisible && !overlay && !st.mobilePageOpen;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // 设置表单中把四栏一起抬到键盘上方。至少要留够一行输入和一个底栏。
+    final showBar =
+        android &&
+        !overlay &&
+        (keyboard == 0 ||
+            (settings && height - keyboard >= AndroidNavigation.height + 54));
+    // SafeArea 已经扣掉当前可见的系统边距。键盘出现时，剩下的 viewPadding
+    // 和底栏仍须为后台页面预留，否则列表会因视口变高而丢失末尾的滚动位置。
+    final restingBottom = android
+        ? AndroidNavigation.height + MediaQuery.viewPaddingOf(context).bottom
+        : 0.0;
+    final activeBottom = overlay
+        ? keyboard
+        : math.max(
+            restingBottom,
+            keyboard + (showBar ? AndroidNavigation.height : 0),
           );
 
-    // 网页与桌面同一套规则：它被动出现，顶替当前页。
-    final content = AnimatedBuilder(
-      animation: browserClient,
-      builder: (context, _) => browserClient.visible
-          ? BrowserPage(onClose: browserClient.close)
-          : page,
-    );
+    void closeSettings() {
+      st.settingsPane = null;
+      st.settingsOpen = false;
+    }
 
-    final bottom = ondraMobileBottomInset(context);
-    // 键盘弹出时把聊天整体顶上去。
-    //
-    // 桌面没有这回事：窗口高度固定，键盘是外设。手机上键盘会盖住屏幕下方
-    // 三分之一，而输入框就在底部——不顶的话，用户正在打的字被键盘压住，
-    // 只能盲打。
-    //
-    // 为什么不用 `Scaffold` 的 `resizeToAvoidBottomInset`：整个应用没有
-    // `Scaffold`（三栏是自绘的），而且那条逻辑会连功能页一起顶，功能页
-    // 不需要——它们没有输入框在底部。所以只给聊天这一层加。
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
-    // 顶部安全区：刘海与状态栏。外壳的底色铺到最顶（刘海后面也是同一块底），
-    // 但**内容**要让开——聊天表头 48 高，正好在状态栏下面，不让开会被盖住。
-    final top = MediaQuery.paddingOf(context).top;
+    void back() {
+      FocusManager.instance.primaryFocus?.unfocus();
+      if (timeline) {
+        st.timelineOpen = false;
+      } else if (!android && st.settingsOpen) {
+        closeSettings();
+      } else if (!android && st.sidebarOpen) {
+        st.sidebarOpen = false;
+      } else if (browser || (settings && inSettingsBrowser)) {
+        if (browserClient.active != null) {
+          browserClient.backToList();
+        } else {
+          browserClient.close();
+        }
+      } else if (settings &&
+          (_settingsNavigator.currentState?.canPop() ?? false)) {
+        _settingsNavigator.currentState!.pop();
+      } else if (settings && st.searchingSettings) {
+        st.searchingSettings = false;
+      } else if (st.mobilePageOpen) {
+        st.closeMobilePage();
+      } else if (tab != AndroidTab.chat) {
+        st.selectAndroidTab(AndroidTab.chat);
+      }
+    }
 
-    return ColoredBox(
-      color: s.shell,
+    // 保留底层的滚动位置和草稿，同时阻止焦点、触控和读屏穿透。
+    Widget layer(Widget child, {bool hidden = false}) {
+      final content = ExcludeFocus(
+        excluding: hidden,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: hidden ? restingBottom : activeBottom,
+          ),
+          child: child,
+        ),
+      );
+      if (android) {
+        return Visibility(
+          visible: !hidden,
+          maintainState: true,
+          child: content,
+        );
+      }
+      return ExcludeSemantics(
+        excluding: hidden,
+        child: IgnorePointer(ignoring: hidden, child: content),
+      );
+    }
+
+    final module = OndraRegistry.byId(st.activeId);
+    return PopScope<Object?>(
+      canPop: !covered,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) back();
+      },
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          // 第一层：聊天。`focusAmount: 1` 让它按整页处理——不画左分界线、
-          // 不铺神经元底纹，正文做 720 的阅读限宽并居中。
-          Positioned.fill(
-            child: Padding(
-              padding: EdgeInsets.only(top: top, bottom: bottom + keyboard),
-              child: const OndraChatPage(),
-            ),
+          // 清空后释放常驻页面，包括输入框的撤销历史、每个角色的草稿和状态读数。
+          layer(
+            android
+                ? OndraChatPage(key: ValueKey(chatClient.wipeRevision.value))
+                : const OndraChatPage(),
+            hidden: covered,
           ),
-
-          // 第二层：功能页 + 它的返回键。
-          if (st.mobilePageOpen)
-            Positioned.fill(
-              child: Padding(
-                // 功能页自己顶上有一条 48 的 DragStrip（`OndraPage` 的画布），
-                // 那在手机上不是拖拽区，只是留白。让开状态栏后它刚好当
-                // 「导航栏下面的一条呼吸区」，所以这里只补顶部安全区。
-                padding: EdgeInsets.only(top: top),
-                child: _MobilePageLayer(
-                  bottomInset: bottom,
-                  onBack: st.closeMobilePage,
-                  child: content,
-                ),
+          // 固定在聊天之上。离开后暂停刷新，保留已经读到的内容和滚动位置。
+          if (android)
+            layer(
+              AndroidStatusPage(
+                key: ValueKey(chatClient.wipeRevision.value),
+                active: statusActive,
               ),
+              hidden: !statusActive,
             ),
-
-          // 第三层：侧边抽屉。导航就是桌面那条左栏，宽度按屏宽收窄。
-          if (st.sidebarOpen)
-            _MobileDrawer(topInset: top, onClose: () => st.sidebarOpen = false),
-
-          // 抽屉入口。功能页盖着时用页面自己的返回键，这里就不再画一颗，
-          // 否则左上角会出现两个按钮，一个返回聊天、一个开抽屉，含义打架。
-          if (!st.mobilePageOpen && !st.sidebarOpen)
+          if (android && (settings || _settingsNavigator.currentState != null))
+            layer(
+              AndroidSettingsTab(
+                navigatorKey: _settingsNavigator,
+                showBrowser: inSettingsBrowser,
+                showTimeline: inSettingsTimeline,
+              ),
+              hidden: !settings || overlay,
+            ),
+          if (tab == AndroidTab.plugins)
+            layer(_pluginsPage(), hidden: overlay || st.mobilePageOpen),
+          if (st.mobilePageOpen && !settings)
+            layer(
+              MobilePageLayer(
+                title: module?.label ?? '',
+                onBack: back,
+                backLabel: tab == AndroidTab.chat ? '返回对话' : '返回',
+                child: module == null
+                    ? const _NoModuleView()
+                    : Builder(key: ValueKey(module.id), builder: module.build),
+              ),
+              hidden: overlay,
+            ),
+          if (showBar)
             Positioned(
-              left: 8,
-              // 让开状态栏：这颗按钮是聊天页的操作入口，压在刘海下面点不到。
-              top: top + 6,
-              child: _MobileBarButton(
-                glyph: Glyphs.railToggle,
-                tooltip: '打开导航',
-                onTap: () => st.sidebarOpen = true,
+              left: 0,
+              right: 0,
+              bottom: keyboard,
+              child: const AndroidNavigation(),
+            ),
+          if (browser)
+            layer(BrowserPage(onClose: browserClient.close), hidden: blocked),
+          if (!android && st.sidebarOpen)
+            _MobileDrawer(onClose: () => st.sidebarOpen = false),
+          if (!android && st.settingsOpen)
+            layer(
+              ConsoleSheet(
+                onClose: closeSettings,
+                initialPane: st.settingsPane,
               ),
             ),
-
-          // 设置面板与时间线都是全屏接管层：外壳的 Positioned.fill 不给
-          // 安全区，头部按钮会压在状态栏下、底部操作条会撞上手势条。
-          // 在调用点统一包 SafeArea，比改两个组件的内部结构安全。
-          if (st.settingsOpen)
-            Positioned.fill(
-              child: SafeArea(
-                child: ConsoleSheet(
-                  onClose: () {
-                    st.settingsPane = null;
-                    st.settingsOpen = false;
-                  },
-                  initialPane: st.settingsPane,
-                ),
-              ),
-            ),
-          if (st.timelineOpen)
-            Positioned.fill(
-              child: SafeArea(
-                child: TimelineStage(onClose: () => st.timelineOpen = false),
-              ),
-            ),
-        ],
-      ), // Stack
-    ); // ColoredBox（壳底色）
-  }
-}
-
-/// 手机上盖在聊天之上的功能页：一条返回条 + 页面本身。
-class _MobilePageLayer extends StatelessWidget {
-  const _MobilePageLayer({
-    required this.child,
-    required this.onBack,
-    required this.bottomInset,
-  });
-
-  final Widget child;
-  final VoidCallback onBack;
-  final double bottomInset;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    return ColoredBox(
-      color: s.content,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 返回条：44 高是 iOS 导航栏的常规高度，也是拇指点得准的下限。
-          // 它与下面的页面共用同一个底色，所以看起来是页面顶上多了一条
-          // 可点的区域，而不是「页面上又压了一个工具条」。
-          SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                _MobileBarButton(
-                  glyph: Glyphs.chevronLeft,
-                  tooltip: '返回对话',
-                  onTap: onBack,
-                ),
-                Expanded(
-                  child: Text(
-                    OndraI18nScope.translate(
-                      context,
-                      OndraRegistry.byId(ShellScope.of(context).activeId)
-                              ?.label ??
-                          '',
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ondraText(15, weight: 600, color: s.ink, height: 1),
-                  ),
-                ),
-                const SizedBox(width: 12),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(bottom: bottomInset),
-              child: child,
-            ),
-          ),
+          if (timeline)
+            layer(TimelineStage(onClose: () => st.timelineOpen = false)),
         ],
       ),
     );
   }
+
+  Widget _pluginsPage() {
+    final plugins = OndraRegistry.byId('plugins');
+    if (plugins == null) return const _NoModuleView();
+    return MobilePageLayer(
+      title: plugins.label,
+      child: Builder(builder: plugins.build),
+    );
+  }
 }
 
-/// 从左侧滑出的导航抽屉。
-///
-/// 宽度取屏宽的 78%（上限 300）：再宽会把内容全遮住，失去「这是盖在上面
-/// 的一层」的感觉；再窄则菜单文字会挤成两行。
 class _MobileDrawer extends StatelessWidget {
-  const _MobileDrawer({required this.onClose, required this.topInset});
-
+  const _MobileDrawer({required this.onClose});
   final VoidCallback onClose;
-
-  /// 顶部安全区：抽屉里的侧栏表头同样会被刘海压住。
-  final double topInset;
 
   @override
   Widget build(BuildContext context) {
     final st = ShellScope.of(context);
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final width = (screenWidth * 0.78).clamp(200.0, 300.0);
-
-    return Stack(
-      children: [
-        // 遮罩：点一下关掉。28% 是「能看出底下的东西还在，但明显不是当前层」
-        // 的常用档位，比 16% 更能表明这是一层模态。
-        Positioned.fill(
-          child: GestureDetector(
-            onTap: onClose,
-            child: ColoredBox(color: Colors.black.withValues(alpha: 0.28)),
+    return LayoutBuilder(
+      builder: (context, box) {
+        final width = math.min(352.0, box.maxWidth * .86);
+        return TweenAnimationBuilder<double>(
+          duration: OndraMotion.durationOf(context, OndraMotion.panel),
+          curve: OndraMotion.curveOf(context, OndraMotion.expo),
+          tween: Tween(begin: 0, end: 1),
+          builder: (context, value, child) => Stack(
+            fit: StackFit.expand,
+            children: [
+              ModalBarrier(
+                color: Colors.black.withValues(alpha: .32 * value),
+                semanticsLabel: t('关闭导航'),
+                onDismiss: onClose,
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Transform.translate(
+                  offset: Offset(width * (value - 1), 0),
+                  child: child,
+                ),
+              ),
+            ],
           ),
-        ),
-        Align(
-          alignment: Alignment.centerLeft,
           child: SizedBox(
             width: width,
-            child: _Drawer(
-              fromLeft: true,
-              child: Material(
-                type: MaterialType.transparency,
-                child: SizedBox(
-                  width: width,
-                  // 抽屉比侧栏宽（侧栏写死 200），留着一条空白边会让它看起来
-                  // 「没做完」。这里铺一层抽屉底色，侧栏浮在上面。
-                  child: ColoredBox(
-                    color: OndraSkin.of(context).shell,
-                    // 手机上选中一项 = 离开聊天去看那一页。桌面传 null 走默认。
-                    child: Padding(
-                      padding: EdgeInsets.only(top: topInset),
-                      child: OndraSideRail(
-                        onSelected: (id) => st.openMobilePage(
-                          id,
-                          chatId: OndraRegistry.chatId,
-                        ),
-                      ),
-                    ),
-                  ),
+            child: GestureDetector(
+              onHorizontalDragEnd: (details) {
+                if ((details.primaryVelocity ?? 0) < -180 ||
+                    details.globalPosition.dx < width * .3) {
+                  onClose();
+                }
+              },
+              child: ClipRRect(
+                borderRadius: const BorderRadius.horizontal(
+                  right: Radius.circular(24),
+                ),
+                child: OndraSideRail(
+                  onSelected: (id) =>
+                      st.openMobilePage(id, chatId: OndraRegistry.chatId),
                 ),
               ),
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
-  }
-}
-
-/// 手机上的一颗图标按钮：44×44 触摸目标，图标 20。
-///
-/// 44 是 Apple HIG 的最小可点尺寸，也是 Material 的 48 之下能接受的下限。
-/// 桌面的 24 圆按钮在手机上点不准——那是给鼠标 1px 精度的目标设计的。
-class _MobileBarButton extends StatelessWidget {
-  const _MobileBarButton({
-    required this.glyph,
-    required this.onTap,
-    this.tooltip,
-  });
-
-  final String glyph;
-  final VoidCallback onTap;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    final button = GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: SizedBox(
-        width: 44,
-        height: 44,
-        child: Center(child: Glyph(glyph, size: 20, color: s.ink80)),
-      ),
-    );
-    if (tooltip == null) return button;
-    // 手机上没有 hover，tooltip 靠长按出现；它同时是给读屏用的语义标签。
-    return Tooltip(message: tooltip!, child: button);
   }
 }
 

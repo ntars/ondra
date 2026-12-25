@@ -15,8 +15,14 @@ typedef PersonaConfigWriter = FutureOr<bool> Function(
 );
 typedef PersonaConfigReader = String? Function(String section, String key);
 
-/// 包投影与持久化选择，不声称 RPC 热切换成功。
-/// [active] 是下次启动的选择；[pendingRestart] 表示尚未确认内核重启。
+/// Called only after the package is installed. The runtime verifies its
+/// identity before persisting the choice and publishing a new foreground.
+typedef ActivateChat = Future<void> Function(
+  String id,
+  Future<void> Function() save,
+);
+
+/// Desktop activation is transactional. Other hosts retain the restart path.
 class PersonaClient extends ChangeNotifier {
   PersonaClient({
     this.indexPath = 'assets/personas/index.json',
@@ -32,6 +38,7 @@ class PersonaClient extends ChangeNotifier {
        _writeConfig =
            configWriter ??
            (home != null || store != null ? _noWrite : writeProfileConfigField),
+       _injectedStore = store != null,
        _store =
            store ??
            PersonaStore(
@@ -56,10 +63,12 @@ class PersonaClient extends ChangeNotifier {
   static bool _noWrite(String section, String key, Object? value) => false;
 
   final String indexPath;
-  final PersonaStore _store;
+  final bool _injectedStore;
+  PersonaStore _store;
   final AssetBundle _bundle;
   final PersonaConfigWriter _writeConfig;
   final PersonaConfigReader _readConfig;
+  List<OndraPersona> _installed = const [];
   List<OndraPersona> _packs = const [];
   String? _activeId;
   bool _loading = false;
@@ -73,8 +82,23 @@ class PersonaClient extends ChangeNotifier {
   String? _relationError;
   String? _error;
   PersonaSelectionResult? _selectionStatus;
+  ActivateChat? activateChat;
+  PublishPersona? publishPersona;
+  Future<void> Function(String id)? retireChat;
+  bool get supportsHotSwitch => activateChat != null;
+  int _generation = 0;
+  int get generation => _generation;
+  String? _selectingId;
+  String? get selectingId => _selectingId;
 
+  /// Older backups may contain more roles than this desktop can schedule.
+  /// The full catalog stays available for export, without opening those chats.
+  List<OndraPersona> get installed => _installed;
   List<OndraPersona> get packs => _packs;
+  Iterable<OndraPersona> get deferred =>
+      _installed.where((pack) => !_packs.contains(pack));
+  int? get roleLimit => PersonaStore.roleLimit;
+  bool get full => roleLimit != null && _packs.length >= roleLimit!;
   bool get loading => _loading;
   bool get selecting => _selecting;
   String? get error => _error ?? selectionError;
@@ -124,10 +148,53 @@ class PersonaClient extends ChangeNotifier {
 
   // 人设设置展示下一次启动的选择，聊天栏始终显示当前气泡的主人。
   OndraPersona? _chatPersona;
-  String get displayName => (_chatPersona ?? active).name;
+  OndraPersona get chatPersona => _chatPersona ?? active;
+  String get displayName => chatPersona.name;
 
-  void bindChat(String? personaId) {
-    final owner = _packs.where((p) => p.id == personaId).firstOrNull;
+  // Keep the selected role and existing slots on refresh. The order of files
+  // in a restored catalog must never displace a live conversation.
+  void _admit({String? preferred}) {
+    final limit = roleLimit;
+    if (limit == null || _installed.length <= limit) {
+      _packs = _installed;
+      return;
+    }
+    final ids = _installed.map((p) => p.id).toSet();
+    final keep = {
+      if (preferred != null && ids.contains(preferred)) preferred,
+      if (_activeId != null && ids.contains(_activeId)) _activeId!,
+      for (final pack in _packs)
+        if (ids.contains(pack.id)) pack.id,
+      ...ids,
+    }.take(limit).toSet();
+    _packs = List.unmodifiable(_installed.where((p) => keep.contains(p.id)));
+  }
+
+  String desktopStartId(String? previous) {
+    if (previous == null || !_installed.any((p) => p.id == previous)) {
+      return active.id;
+    }
+    _admit(preferred: previous);
+    return previous;
+  }
+
+  void bindChat(String? personaId, {bool identifyUnlisted = false}) {
+    var owner = _packs.where((p) => p.id == personaId).firstOrNull;
+    // 内核可以有只安装了 ZIP 的角色。核对身份前也不能让它借用别人的头像和草稿。
+    if (owner == null && personaId != null && identifyUnlisted) {
+      owner = OndraPersona(
+        id: personaId,
+        name: personaId,
+        displayName: personaId,
+        version: '-',
+        tagline: '',
+        traits: const [],
+        triggers: const [],
+        assetDir: '',
+        builtIn: false,
+      );
+    }
+    if (supportsHotSwitch && owner != null) _activeId = owner.id;
     if (identical(_chatPersona, owner)) return;
     _chatPersona = owner;
     notifyListeners();
@@ -136,6 +203,23 @@ class PersonaClient extends ChangeNotifier {
   Future<void> load() =>
       _loadFuture ??= Future<void>.microtask(_load)
           .whenComplete(() => _loadFuture = null);
+
+  /// 维护会替换 profile 和包目录，不能沿用普通刷新时保留的本地选择。
+  Future<void> reloadAfterMaintenance() async {
+    await _loadFuture;
+    if (!_injectedStore) {
+      final subdir = _configuredUserSubdir(_readConfig);
+      if (subdir != _store.userSubdir) {
+        _store = PersonaStore(home: _store.home, userSubdir: subdir);
+      }
+    }
+    _installed = _packs = const [];
+    _activeId = null;
+    // 聊天标题和头像继续跟随旧会话，直到恢复历史后由 bindChat 切换。
+    _selectionStatus = null;
+    await load();
+    if (_error != null) throw StateError('无法重新读取角色资料：$_error');
+  }
 
   Future<void> _load() async {
     _loading = true;
@@ -155,11 +239,12 @@ class PersonaClient extends ChangeNotifier {
         _relationError = '已有关系配置格式异常，原配置已保留。';
       }
       final wanted = _activeId ?? remembered;
-      _packs = List.unmodifiable(packs);
+      _installed = List.unmodifiable(packs);
       _activeId =
           _idFor(packs, wanted) ??
           await _defaultId(packs) ??
           (packs.isEmpty ? null : packs.first.id);
+      _admit();
     } catch (e) {
       _error = '$e';
     } finally {
@@ -171,25 +256,63 @@ class PersonaClient extends ChangeNotifier {
   /// 只重读本地投影，不代表运行中的内核已经重载包。
   Future<void> reload() => load();
 
-  /// 写真实 persona-loader.active-persona。成功也仅表示待重启，非热切换。
-  /// 保存失败时保留原选择，不写一份成功的 prefs 来掩盖内核失败。
+  /// 保存失败时保留原选择。运行中的旧会话和新会话拥有各自的内核绑定。
   Future<PersonaSelectionResult> switchTo(String id) async {
     if (_selecting) return _selectionFailure('另一个人设选择正在保存。');
+    return _duringSelection(() => _select(id, installed: false));
+  }
+
+  Future<T> _duringSelection<T>(Future<T> Function() task) async {
+    _selecting = true;
+    try {
+      return await task();
+    } finally {
+      _selecting = false;
+      _selectingId = null;
+      notifyListeners();
+    }
+  }
+
+  Future<PersonaSelectionResult> _select(
+    String id, {
+    required bool installed,
+  }) async {
     final matches = _packs.where((p) => p.id == id);
+    if (matches.isEmpty && deferred.any((p) => p.id == id)) {
+      return _selectionFailure('角色数量已达上限，腾出名额后可切换。');
+    }
     if (matches.isEmpty) return _selectionFailure('没有这个人设包。');
     final target = matches.first;
-    _selecting = true;
+    _selectingId = id;
     notifyListeners();
     try {
-      if (!target.builtIn) {
+      if (!target.builtIn && !installed) {
         final synced = await _store.ensureKernelPack(target.slug);
         if (!synced.ok) return _selectionFailure(synced.message);
         if (synced.id != id) return _selectionFailure('包的内核 ID 已改变，请重新加载后选择。');
       }
-      if (!await _writeConfig('persona-loader', 'active-persona', id)) {
-        return _selectionFailure('人设选择未保存：无法写入内核 profile 配置。');
+      Future<void> save() async {
+        if (!_packs.any((p) => p.id == id) ||
+            !await _writeConfig('persona-loader', 'active-persona', id)) {
+          throw StateError('无法写入内核 profile 配置。');
+        }
+        _activeId = id;
       }
-      _activeId = id;
+
+      final activate = activateChat;
+      if (activate != null) {
+        await activate(id, save);
+        _chatPersona = target;
+        _generation++;
+        _revision++;
+        _packChanged = false;
+        _selectionStatus = PersonaSelectionResult(
+          ok: true,
+          message: '已切换到${target.displayName}',
+        );
+        return _selectionStatus!;
+      }
+      await save();
       _markChanged(pack: true);
       _selectionStatus = const PersonaSelectionResult(
         ok: true,
@@ -198,10 +321,8 @@ class PersonaClient extends ChangeNotifier {
       );
       return _selectionStatus!;
     } catch (e) {
-      return _selectionFailure('人设选择未保存：$e');
-    } finally {
-      _selecting = false;
-      notifyListeners();
+      final reason = e is StateError ? e.message : e;
+      return _selectionFailure('人设选择未保存，原会话已保留。$reason');
     }
   }
 
@@ -260,22 +381,40 @@ class PersonaClient extends ChangeNotifier {
   }
 
   Future<PersonaIoResult> importPack({required String archivePath}) async {
+    if (_selecting) return const PersonaIoResult(ok: false, message: '正在切换角色。');
+    return _duringSelection(() => _installAndSelect(archivePath));
+  }
+
+  Future<PersonaIoResult> _installAndSelect(String archivePath) async {
     // 必须先知道资产 ID，不能因尚未 load 就让用户 ZIP 覆盖内置包。
     await load();
     if (_error != null) return PersonaIoResult(ok: false, message: _error!);
     final protected = {
-      for (final p in _packs.where((p) => p.builtIn)) ...[p.slug, p.id],
+      for (final p in _installed.where((p) => p.builtIn)) ...[p.slug, p.id],
     };
     final result = await _store.install(
       archivePath: archivePath,
       builtInSlugs: protected,
+      publishPersona: (id, publish) async {
+        // 等待写锁时其他窗口可能刚好占用最后一个名额。以锁内的清单为准。
+        if (roleLimit case final limit?) {
+          await load();
+          if (_error != null) throw FormatException(_error!);
+          if (full && !_packs.any((p) => p.id == id)) {
+            throw FormatException('最多启用 $limit 个角色。可更新已有角色，或先移除一个人设包。');
+          }
+        }
+        final update = publishPersona;
+        if (update == null) return publish();
+        return update(id, publish);
+      },
     );
     if (!result.ok) return PersonaIoResult(ok: false, message: result.message);
     await load();
     if (_error != null) {
       return PersonaIoResult(ok: false, message: '包已安装，但清单加载失败：$_error');
     }
-    final selected = await switchTo(result.id ?? '');
+    final selected = await _select(result.id ?? '', installed: true);
     return PersonaIoResult(
       ok: selected.ok,
       pendingRestart: selected.pendingRestart,
@@ -290,7 +429,7 @@ class PersonaClient extends ChangeNotifier {
     String id, {
     required String targetZip,
   }) async {
-    final matches = _packs.where((p) => p.id == id);
+    final matches = _installed.where((p) => p.id == id);
     if (matches.isEmpty) {
       return const PersonaIoResult(ok: false, message: '没有这个人设包。');
     }
@@ -303,6 +442,7 @@ class PersonaClient extends ChangeNotifier {
   }
 
   Future<PersonaIoResult> remove(String id) async {
+    if (_selecting) return const PersonaIoResult(ok: false, message: '正在切换角色。');
     final matches = _packs.where((p) => p.id == id);
     if (matches.isEmpty) {
       return const PersonaIoResult(ok: false, message: '没有这个人设包。');
@@ -322,11 +462,25 @@ class PersonaClient extends ChangeNotifier {
         return PersonaIoResult(ok: false, message: '未删除：${saved.message}');
       }
     }
-    final r = await _store.remove(target.slug, builtIn: false);
-    if (!r.ok) return PersonaIoResult(ok: false, message: r.message);
-    _markChanged(pack: true);
-    await load();
-    return PersonaIoResult(ok: true, pendingRestart: true, message: r.message);
+    _selecting = true;
+    notifyListeners();
+    try {
+      await retireChat?.call(id);
+      final r = await _store.remove(target.slug, builtIn: false);
+      if (!r.ok) return PersonaIoResult(ok: false, message: r.message);
+      if (!supportsHotSwitch) _markChanged(pack: true);
+      await load();
+      return PersonaIoResult(
+        ok: true,
+        pendingRestart: !supportsHotSwitch,
+        message: supportsHotSwitch ? r.message : '${r.message}重启内核后生效。',
+      );
+    } on Object catch (error) {
+      return PersonaIoResult(ok: false, message: '未删除：$error');
+    } finally {
+      _selecting = false;
+      notifyListeners();
+    }
   }
 
   Future<List<OndraPersona>> _readAll() async {

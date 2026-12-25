@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/desktop_session_io.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-history/ui/history_sessions.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-history/ui/history_sessions_stub.dart'
     as stub;
@@ -75,6 +78,144 @@ void main() {
     for (final entry in await readSessionMessages(id, dshHome: home ?? dshHome))
       (entry.role, entry.text),
   ];
+
+  test('角色只能打开自己的会话，重号、伪造详情路径和旧角色指针会被拒绝', () async {
+    DesktopSession role(String id) => DesktopSession.forPersona(
+      home: dshHome,
+      workspace: temp.path,
+      personaId: id,
+      dataRoot: temp.path,
+    );
+    final a = role('role-a'), b = role('role-b');
+    const old = 'ondra-10-1', current = 'ondra-20-2', other = 'ondra-30-3';
+    a.select(old);
+    a.select(current);
+    b.select(other);
+    Future<File> record(String id, String text, [String project = 'work']) =>
+        writeSession(id, [_event('user/message', _message('user', text))],
+            project: project);
+    final first = await record(old, '旧日');
+    await record(current, '初雪');
+    final foreign = await record(other, '春雨');
+    await record('ondra-40-4', '归属不明');
+    final saved = chatClient;
+    ChatClient client(String id) => ChatClient(desktopScope: (
+      id: id,
+      database: '${temp.path}/ondra.db',
+      emotionDatabase: '${temp.path}/$id/emotion.db',
+      original: id == 'role-a',
+      sessions: role(id).ownedSessions,
+    ));
+    final one = client('role-a');
+    final two = client('role-b');
+    addTearDown(() {
+      foregroundChat.value = saved;
+      one.dispose();
+      two.dispose();
+    });
+    foregroundChat.value = one;
+    Future<Iterable<String>> titles() async =>
+        (await readSessions(dshHome: dshHome)).map((item) => item.title);
+    expect(await titles(), unorderedEquals(['旧日', '初雪']));
+    expect(await messages(old), [('user', '旧日')]);
+    expect(await messages(other), isEmpty);
+    expect(await readSessionMessages(old, dshHome: dshHome, sourcePath: foreign.path), isEmpty);
+    foregroundChat.value = two;
+    expect(await titles(), ['春雨']);
+    expect(await readSessionMessages(old, dshHome: dshHome, sourcePath: first.path), isEmpty);
+    expect(() => b.select(current), throwsStateError);
+    expect(b.saved(temp.path), other);
+    b.pointer.writeAsStringSync(old);
+    expect(() => b.saved(temp.path), throwsStateError);
+    b.select(other);
+    await record(other, '同号冲突', 'different');
+    expect(await titles(), isEmpty);
+    expect(await messages(other), isEmpty);
+    foregroundChat.value = one;
+    await writeSession(other, [_event('user/message', _message('user', '伪装'))],
+        project: 'work', directoryId: current);
+    expect(await titles(), ['旧日']);
+    expect(await messages(current), isEmpty);
+  });
+
+  test('工作目录编码后项目路径超过 260 字符时仍可按原路径打开历史', () async {
+    const id = 'ondra-50-1';
+    final project = 'workspace-' * 23;
+    final file = await writeSession(id, [
+      _event('user/message', _message('user', '沿海散步')),
+    ], project: project);
+    expect(file.parent.parent.path.length, greaterThan(260));
+    final item = (await readSessions(dshHome: dshHome)).single;
+    expect(item.title, '沿海散步');
+    expect(_norm(item.sourcePath), _norm(file.path));
+    final entries = await readSessionMessages(
+      id,
+      dshHome: dshHome,
+      sourcePath: file.path,
+    );
+    expect(entries.single.text, '沿海散步');
+  });
+
+  test('手机复用一个连接切换角色时，列表、旧详情和迟到的读取都遵守会话归属', () async {
+    final previous = chatClient;
+    final transport = StdioDshTransport(
+      environment: {'HOME': temp.path, 'ONDRA_DSH_HOME': dshHome},
+    );
+    final client = ChatClient(transport: transport);
+    addTearDown(() {
+      foregroundChat.value = previous;
+      client.dispose();
+    });
+    foregroundChat.value = client;
+    DesktopSession role(String id) => DesktopSession.forPersona(
+      home: dshHome,
+      workspace: temp.path,
+      personaId: id,
+      dataRoot: '${temp.path}/.ondra',
+    );
+    Future<void> bind(String id) async {
+      final history = transport.preparePersona(id);
+      await client.usePersonaHistory(
+        history,
+        personaId: transport.chatPersonaId,
+        sessions: transport.ownedSessions,
+      );
+    }
+
+    const first = 'ondra-10-1', second = 'ondra-20-2', fresh = 'ondra-30-3';
+    await bind('role-a');
+    final readFirst = client.historySessions!;
+    final a = role('role-a')..select(first);
+    role('role-b').select(second);
+    Future<File> record(String id, String text) =>
+        writeSession(id, [_event('user/message', _message('user', text))]);
+    final old = await record(first, '甲的约定');
+    await record(second, '乙的约定');
+    await record('ondra-40-4', '无归属');
+    Future<Iterable<String>> titles() async =>
+        (await readSessions(dshHome: dshHome)).map((item) => item.title);
+    expect(await titles(), ['甲的约定']);
+    final lateList = titles();
+    final lateDetail = messages(first);
+    await bind('role-b');
+    expect(await lateList, isEmpty);
+    expect(await lateDetail, isEmpty);
+    expect(readFirst(), {first});
+    expect(await titles(), ['乙的约定']);
+    expect(await messages(second), [('user', '乙的约定')]);
+    expect(
+      await readSessionMessages(first, dshHome: dshHome, sourcePath: old.path),
+      isEmpty,
+    );
+    await bind('role-a');
+    a.select(fresh);
+    await record(fresh, '甲的新对话');
+    expect(await titles(), unorderedEquals(['甲的约定', '甲的新对话']));
+    final owners = File('${a.pointer.parent.parent.path}/owners.json');
+    await owners.writeAsString('{');
+    expect(await titles(), isEmpty);
+    expect(await messages(first), isEmpty);
+  });
 
   test('真实 v4：inbox 用户、user/message 投影和助手正文按追加顺序读取', () async {
     final user = _message(

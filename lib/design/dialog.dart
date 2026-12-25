@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import 'text_i18n.dart';
 
+import '../app/i18n.dart';
+import 'form_factor.dart';
 import 'motion.dart';
 import 'pressable.dart';
 import 'primitives.dart' show OndraScroll;
@@ -22,13 +25,7 @@ class OndraNotice {
   final bool ok;
 }
 
-/// 在 Overlay 上弹一条「说清楚发生了什么」的卡片。
-///
-/// ## 为什么不用 SnackBar
-///
-/// Material 的 SnackBar 是贴着视口底部滑入的一整条黑带，四角方、字号固定，
-/// 在这套界面里像另一个应用的通知。设置面板是 760×500 的居中弹窗，
-/// 消息应该出现在面板内部偏下的位置，而不是整个窗口的底边。
+/// 临时结果使用浮层，不占用正文高度。手机在顶栏下方显示，桌面沿用底部位置。
 ///
 /// ## 为什么不阻塞
 ///
@@ -42,7 +39,9 @@ class OndraToast {
   static void show(BuildContext context, String text, {bool ok = true}) {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
-    _current?.remove();
+    final previous = _current;
+    previous?.remove();
+    previous?.dispose();
     final s = OndraSkin.of(context);
     OverlayEntry? entry;
     entry = OverlayEntry(
@@ -51,8 +50,10 @@ class OndraToast {
         ok: ok,
         skin: s,
         onGone: () {
-          if (_current == entry) _current = null;
+          if (_current != entry) return;
+          _current = null;
           entry?.remove();
+          entry?.dispose();
         },
       ),
     );
@@ -80,14 +81,19 @@ class _ToastLayer extends StatefulWidget {
 
 class _ToastLayerState extends State<_ToastLayer> {
   Timer? _gone;
+  bool _leaving = false;
 
   @override
   void initState() {
     super.initState();
-    // 长文本多留一会儿：一句话 3.2 秒够读，三行不够。
-    final hold = widget.text.length > 60 ? 5600 : 3200;
+    final hold = widget.text.length > 60 ? 5600 : (ondraIsMobile ? 2600 : 3200);
     _gone = Timer(Duration(milliseconds: hold), () {
-      if (mounted) widget.onGone();
+      if (!mounted) return;
+      if (!ondraIsMobile || OndraMotion.disabled(context)) {
+        widget.onGone();
+      } else {
+        setState(() => _leaving = true);
+      }
     });
   }
 
@@ -100,25 +106,35 @@ class _ToastLayerState extends State<_ToastLayer> {
   @override
   Widget build(BuildContext context) {
     final s = widget.skin;
+    final mobile = ondraIsMobile;
+    final safe = MediaQuery.paddingOf(context);
     return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 40,
+      left: mobile ? safe.left : 0,
+      right: mobile ? safe.right : 0,
+      top: mobile ? safe.top + 60 : null,
+      bottom: mobile ? null : 40,
       child: IgnorePointer(
         child: Center(
           child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: 1),
-            duration: OndraMotion.durationOf(context, OndraMotion.panel),
+            tween: Tween(begin: 0, end: _leaving ? 0 : 1),
+            duration: OndraMotion.durationOf(
+              context,
+              _leaving ? OndraMotion.hover : OndraMotion.panel,
+            ),
+            onEnd: _leaving ? widget.onGone : null,
             curve: OndraMotion.curveOf(context, OndraMotion.decel),
             builder: (context, t, child) => Opacity(
               opacity: t,
               child: Transform.translate(
-                offset: Offset(0, 8 * (1 - t)),
+                offset: Offset(0, (mobile ? -8 : 8) * (1 - t)),
                 child: child,
               ),
             ),
             child: Container(
               constraints: const BoxConstraints(maxWidth: 520),
+              margin: mobile
+                  ? const EdgeInsets.symmetric(horizontal: 16)
+                  : null,
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
               decoration: BoxDecoration(
                 color: s.dark
@@ -148,12 +164,17 @@ class _ToastLayerState extends State<_ToastLayer> {
                   ),
                   const SizedBox(width: 10),
                   Flexible(
-                    child: Text(
-                      widget.text,
-                      style: ondraText(
-                        12.5,
-                        color: const Color(0xFFF2F4F8),
-                        height: 18 / 12.5,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        widget.text,
+                        maxLines: mobile ? 4 : null,
+                        overflow: mobile ? TextOverflow.ellipsis : null,
+                        style: ondraText(
+                          12.5,
+                          color: const Color(0xFFF2F4F8),
+                          height: 18 / 12.5,
+                        ),
                       ),
                     ),
                   ),
@@ -194,6 +215,34 @@ class OndraDialog extends StatelessWidget {
 
   /// 弹出一个对话框，返回对话框关闭时带出的值。
   static Future<T?> show<T>(BuildContext context, Widget dialog) {
+    if (ondraIsMobile) {
+      // 交给 Navigator 管理返回键、焦点和读屏边界，沿用业务侧的关闭协议。
+      return showGeneralDialog<T>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: t('关闭'),
+        barrierColor: Colors.black.withValues(alpha: .38),
+        transitionDuration: OndraMotion.durationOf(context, OndraMotion.snap),
+        pageBuilder: (ctx, _, _) => _DialogScope(
+          close: (value) {
+            if (ModalRoute.of(ctx)?.isCurrent == true) {
+              Navigator.of(ctx).pop<T>(value as T?);
+            }
+          },
+          child: SafeArea(
+            minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Padding(
+              padding: EdgeInsets.only(
+                bottom: MediaQuery.viewInsetsOf(ctx).bottom,
+              ),
+              child: Center(
+                child: Material(type: MaterialType.transparency, child: dialog),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return Future<T?>.value();
     final completer = Completer<T?>();
@@ -225,6 +274,47 @@ class OndraDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    if (ondraIsMobile) {
+      // 极矮的横屏输入法下，操作栏也必须能滚入视野。
+      return Container(
+        width: width,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: s.surface,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  title,
+                  style: ondraText(19, weight: 600, color: s.ink),
+                ),
+              ),
+              if (body != null) ...[
+                const SizedBox(height: 10),
+                Text(body!, style: ondraText(15, color: s.ink80, height: 1.55)),
+              ],
+              if (content != null) ...[const SizedBox(height: 16), content!],
+              if (actions.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: actions,
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
     return Container(
       width: width,
       padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
@@ -430,10 +520,12 @@ class _OndraDialogButtonBodyState extends State<_OndraDialogButtonBody> {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final bg = widget.filled
-        ? (widget.danger ? OndraColor.danger : OndraColor.accent)
+        ? (widget.danger
+              ? OndraColor.danger
+              : (ondraIsMobile ? s.inverse : OndraColor.accent))
         : (_hover ? s.fillHover : Colors.transparent);
     final fg = widget.filled
-        ? Colors.white
+        ? (ondraIsMobile && !widget.danger ? s.surface : Colors.white)
         : (widget.danger ? OndraColor.danger : s.ink80);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -445,7 +537,13 @@ class _OndraDialogButtonBodyState extends State<_OndraDialogButtonBody> {
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
           curve: OndraMotion.curveOf(context, OndraMotion.expo),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          constraints: ondraIsMobile
+              ? const BoxConstraints(minHeight: 48)
+              : null,
+          padding: EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: ondraIsMobile ? 13 : 7,
+          ),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(OndraRadius.pill),
@@ -453,7 +551,12 @@ class _OndraDialogButtonBodyState extends State<_OndraDialogButtonBody> {
           ),
           child: Text(
             widget.label,
-            style: ondraText(12.5, weight: 500, color: fg, height: 18 / 12.5),
+            style: ondraText(
+              ondraIsMobile ? 15 : 12.5,
+              weight: 500,
+              color: fg,
+              height: 18 / 12.5,
+            ),
           ),
         ),
       ),

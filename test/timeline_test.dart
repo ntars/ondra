@@ -56,8 +56,12 @@ void main() {
     );
   }
 
-  Future<void> pumpStage(WidgetTester tester, {VoidCallback? onClose}) async {
-    tester.view.physicalSize = const Size(960, 600);
+  Future<void> pumpStage(
+    WidgetTester tester, {
+    VoidCallback? onClose,
+    Size size = const Size(960, 600),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -73,8 +77,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 360));
   }
 
-  Future<void> pumpPage(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(960, 1100);
+  Future<void> pumpPage(
+    WidgetTester tester, {
+    Size size = const Size(960, 1100),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final shell = ShellState(initialId: 'backup');
@@ -117,6 +124,55 @@ void main() {
     backupCreate = ({BackupTrigger trigger = BackupTrigger.manual}) async =>
         const BackupOpResult(ok: true, message: '已备份 2 个文件。');
   });
+
+  testWidgets('手机在大字号下选择备份，横屏恢复前核对时间，取消不写入', (tester) async {
+    final target = snap(30, BackupTrigger.imported);
+    backupOverviewLoader = () async => overviewWith([target]);
+    var calls = 0;
+    backupRestore = (_) async {
+      calls++;
+      return const BackupOpResult(ok: true, message: 'restored');
+    };
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpStage(tester, size: const Size(320, 640));
+    final at = target.createdAt;
+    final time =
+        "${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}";
+    await tester.tap(find.text(time));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('恢复此备份'), findsOneWidget);
+    tester.view.physicalSize = const Size(640, 320);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('恢复此备份'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('先备份当前资料'), findsOneWidget);
+    expect(find.textContaining(time), findsWidgets);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('手机备份列表可以滚到首条记录，恢复与删除分别确认', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.4;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpPage(tester, size: const Size(320, 640));
+    for (final (button, title) in [
+      (find.text('恢复').first, '恢复这份备份？'),
+      (find.byTooltip('删除这份备份').first, '删除这份备份？'),
+    ]) {
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('开局落在「现在」，恢复键是灰的', (tester) async {
     await pumpStage(tester);

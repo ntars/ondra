@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../design/text_i18n.dart';
 
 import './module.dart';
@@ -8,6 +9,7 @@ import './shell_state.dart';
 import '../../../../app/i18n.dart';
 import '../../../../design/brand.dart';
 import '../../../../design/glyph.dart';
+import '../../../../design/form_factor.dart';
 import '../../../../design/motion.dart';
 import '../../../../design/native_glass.dart';
 import '../../../../design/primitives.dart';
@@ -39,6 +41,7 @@ class OndraSideRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = ShellScope.of(context);
+    if (onSelected != null) return _SideBody(onSelected: onSelected);
     final open = st.sidebarOpen;
     return AnimatedContainer(
       duration: OndraMotion.durationOf(context, OndraMotion.panel),
@@ -71,7 +74,7 @@ class _SideBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Container(
-      width: OndraSideRail.width,
+      width: onSelected == null ? OndraSideRail.width : double.infinity,
       decoration: BoxDecoration(
         // **有原生玻璃时这里必须是全透明。**
         // 参考应用 `.miclaw-shell-surface` 是 `background:transparent` +
@@ -86,7 +89,9 @@ class _SideBody extends StatelessWidget {
         // 模板，底下没有那一层，画透明就露窗口底色：深色主题下侧栏本该是
         // #20242D，实际露出的是一片亮底。`s.shell` 本来就是「无玻璃时侧栏
         // 该是什么颜色」，浅色深色各自成立。
-        color: ondraHasNativeGlass ? Colors.transparent : s.shell,
+        color: onSelected != null
+            ? s.surface
+            : (ondraHasNativeGlass ? Colors.transparent : s.shell),
         // **不画右缘分界线。** 以前这里有一条 `glassEdge`（42% 白）的发丝线，
         // 那是侧栏还紧贴中栏时的做法：两块实色相接，必须有根线分层。
         // 现在侧栏与纸片之间隔了 4px 玻璃缝——缝本身就是分界，再贴一根白线，
@@ -94,7 +99,10 @@ class _SideBody extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const _SideHeader(),
+          if (onSelected == null)
+            const _SideHeader()
+          else
+            const _MobileNavHeader(),
           Expanded(
             child: OndraScroll(
               showBar: false,
@@ -109,7 +117,118 @@ class _SideBody extends StatelessWidget {
               ),
             ),
           ),
-          const _AccountRow(),
+          if (onSelected == null)
+            const _AccountRow()
+          else
+            const _MobileNavSettings(),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileNavHeader extends StatelessWidget {
+  const _MobileNavHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    final st = ShellScope.of(context);
+    final s = OndraSkin.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('空谷', style: ondraText(22, weight: 600, color: s.ink)),
+          ),
+          GlyphButton(
+            glyph: Glyphs.close,
+            color: s.ink80,
+            hitSize: 48,
+            glyphSize: 20,
+            tooltip: t('关闭导航'),
+            onTap: () => st.sidebarOpen = false,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileNavSettings extends StatelessWidget {
+  const _MobileNavSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final st = ShellScope.of(context);
+    final s = OndraSkin.of(context);
+    void show(ShellPane pane) {
+      st.sidebarOpen = false;
+      st.settingsPane = pane;
+      st.settingsOpen = true;
+    }
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: s.lineSoft)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: OndraPressable(
+              onTap: () => show(ShellPane.persona),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                child: Row(
+                  children: [
+                    const OndraAvatar(size: 36),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AnimatedBuilder(
+                            animation: personaClient,
+                            builder: (context, _) => Text(
+                              ondraPersonaName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ondraText(16, weight: 600, color: s.ink),
+                            ),
+                          ),
+                          Text(
+                            '人设管理',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ondraText(12, color: s.ink60),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          OndraPressable(
+            onTap: () => show(ShellPane.general),
+            child: Container(
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.settings_outlined, size: 20, color: s.ink80),
+                  const SizedBox(width: 6),
+                  Text('设置', style: ondraText(15, weight: 500, color: s.ink)),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -229,9 +348,9 @@ class _GroupBlock extends StatelessWidget {
             child: Text(
               label,
               style: ondraText(
-                11,
-                weight: 700,
-                color: s.ink40,
+                onSelected == null ? 11 : 13,
+                weight: onSelected == null ? 700 : 500,
+                color: onSelected == null ? s.ink40 : s.ink60,
                 height: 14 / 11,
               ),
             ),
@@ -268,7 +387,11 @@ class _MenuItemState extends State<_MenuItem> {
   Widget build(BuildContext context) {
     final st = ShellScope.of(context);
     final s = OndraSkin.of(context);
-    final selected = st.activeId == widget.module.id;
+    final phone = widget.onSelected != null;
+    final active = phone && !st.mobilePageOpen
+        ? OndraRegistry.chatId
+        : st.activeId;
+    final selected = active == widget.module.id;
     // 参考应用：hover 6% 黑、按下 4% 黑、选中 6% 黑——hover 与选中同深。
     final bg = selected ? s.accentWash : (_hover ? s.fill : Colors.transparent);
 
@@ -292,8 +415,10 @@ class _MenuItemState extends State<_MenuItem> {
           },
           child: AnimatedContainer(
             duration: OndraMotion.durationOf(context, OndraMotion.snap),
-            height: 32,
-            padding: const EdgeInsets.only(left: 8, right: 10),
+            height: phone ? 50 : 32,
+            padding: phone
+                ? const EdgeInsets.symmetric(horizontal: 13)
+                : const EdgeInsets.only(left: 8, right: 10),
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(8),
@@ -301,16 +426,18 @@ class _MenuItemState extends State<_MenuItem> {
             child: Row(
               children: [
                 _MenuGlyph(module: widget.module, selected: selected),
-                const SizedBox(width: 10),
+                SizedBox(width: phone ? 14 : 10),
                 Expanded(
                   child: Text(
-                    OndraI18nScope.translate(context, widget.module.label),
+                    OndraI18nScope.translate(
+                      context,
+                      widget.module.label,
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      14,
-                      // 选中不加重：参考应用的 selected 只改底色与字色。
-                      weight: 500,
+                      phone ? 16 : 14,
+                      weight: phone && selected ? 600 : 500,
                       color: selected ? s.ink : s.ink80,
                       height: 16 / 14,
                     ),
@@ -335,11 +462,15 @@ class _MenuGlyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    return Glyph(module.glyph, size: 18, color: selected ? s.ink : s.ink80);
+    return Glyph(
+      module.glyph,
+      size: ondraIsMobile ? 21 : 18,
+      color: selected ? s.ink : s.ink80,
+    );
   }
 }
 
-/// 身份行：头像固定是空谷标记，名字是当前人设包。
+/// 桌面身份行与移动端共用头像，名字来自当前人设包。
 ///
 /// 空谷没有「登录」这一步，所以这里不是账号入口，而是**人设入口**：
 /// 点它打开设置的「人设」页，那里换人设包。

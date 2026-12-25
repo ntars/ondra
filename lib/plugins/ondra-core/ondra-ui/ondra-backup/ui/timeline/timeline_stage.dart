@@ -4,9 +4,11 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../../design/text_i18n.dart';
 
 import '../../../../../../design/dialog.dart';
+import '../../../../../../design/form_factor.dart';
 import '../../../../../../design/glyph.dart';
 import '../../../../../../design/motion.dart';
 import '../../../../../../design/tokens.dart';
@@ -16,6 +18,11 @@ import 'timeline_card.dart';
 import 'star_field.dart';
 import 'timeline_rail.dart';
 import 'timeline_palette.dart';
+
+bool _compactTimeline(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return size.width < 560 || (ondraIsMobile && size.height < 560);
+}
 
 /// 时间线：一整窗的星场，窗口从远到近堆叠，右侧一条时间轴。
 ///
@@ -109,7 +116,7 @@ class _TimelineStageState extends State<TimelineStage> {
     final target = _selected;
     if (target == null) {
       setState(() {
-        _message = '「现在」不是一份快照——右侧选一份过去的备份才能恢复。';
+        _message = '请先在时间轴上选择一份备份。';
         _messageOk = false;
       });
       return;
@@ -121,10 +128,7 @@ class _TimelineStageState extends State<TimelineStage> {
             context,
             OndraDialog(
               title: '恢复这份备份？',
-              body:
-                  '${backupWhen(target.createdAt)} · ${target.fileCount} 个文件。'
-                  '将覆盖同名数据，快照外文件保留；恢复前会先存底。'
-                  'SQLite 恢复尚需维护模式，当前会拒绝。',
+              body: target.confirmation(),
               actions: const [
                 OndraDialogButton(label: '取消', value: false),
                 OndraDialogButton(
@@ -231,7 +235,7 @@ class _TimelineStageState extends State<TimelineStage> {
               // 手机（<560dp）：竖排 132dp 导轨会把主区压到 ~200dp，
               // 改成横排滚动条放在主区上方，点按逻辑一致。
               Expanded(
-                child: MediaQuery.sizeOf(context).width < 560
+                child: _compactTimeline(context)
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -280,6 +284,7 @@ class _TimelineStageState extends State<TimelineStage> {
   }
 
   Widget _header(BackupOverview? overview) {
+    final compact = _compactTimeline(context);
     final count = overview?.snapshots.length ?? 0;
     final last = overview?.lastAt;
     final subtitle = overview == null
@@ -294,45 +299,50 @@ class _TimelineStageState extends State<TimelineStage> {
         children: [
           _IconAction(
             glyph: Glyphs.chevronLeft,
-            tooltip: '退出时间线（esc）',
+            tooltip: compact ? '退出时间线' : '退出时间线（esc）',
             onTap: widget.onClose,
           ),
           const SizedBox(width: 6),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '时间线',
-                style: ondraText(
-                  14,
-                  weight: 500,
-                  color: TimelinePalette.ink,
-                  height: 19 / 14,
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '时间线',
+                  style: ondraText(
+                    14,
+                    weight: 500,
+                    color: TimelinePalette.ink,
+                    height: 19 / 14,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 1),
-              Text(
-                subtitle,
-                style: ondraText(
-                  10.5,
-                  color: TimelinePalette.inkDim,
-                  height: 14 / 10.5,
+                const SizedBox(height: 1),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: ondraText(
+                    10.5,
+                    color: TimelinePalette.inkDim,
+                    height: 14 / 10.5,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const Spacer(),
           _TextAction(
             label: _busy ? '请稍候…' : '备份现在',
             onTap: _busy ? null : () => unawaited(_backupNow()),
           ),
-          const SizedBox(width: 8),
-          _IconAction(
-            glyph: Glyphs.close,
-            tooltip: '退出（esc）',
-            onTap: widget.onClose,
-          ),
+          if (!compact) ...[
+            const SizedBox(width: 8),
+            _IconAction(
+              glyph: Glyphs.close,
+              tooltip: '退出（esc）',
+              onTap: widget.onClose,
+            ),
+          ],
         ],
       ),
     );
@@ -346,9 +356,12 @@ class _TimelineStageState extends State<TimelineStage> {
     return LayoutBuilder(
       builder: (context, c) {
         final cardW = math.min(660.0, c.maxWidth - 12);
-        final cardH = math.min(300.0, c.maxHeight * 0.72);
+        final compact = _compactTimeline(context);
+        final cardH = compact
+            ? (c.maxHeight * .92).clamp(320.0, 480.0).toDouble()
+            : math.min(300.0, c.maxHeight * 0.72);
 
-        return Stack(
+        final cards = Stack(
           alignment: Alignment.bottomCenter,
           clipBehavior: Clip.hardEdge,
           children: [
@@ -357,6 +370,13 @@ class _TimelineStageState extends State<TimelineStage> {
               _stackLayer(d, cardW, cardH, overview),
           ],
         );
+        // 横屏和大字号下仍能看完卡片，底部恢复操作保持可见。
+        if (compact && c.maxHeight < cardH + 16) {
+          return SingleChildScrollView(
+            child: SizedBox(height: cardH + 16, child: cards),
+          );
+        }
+        return cards;
       },
     );
   }
@@ -404,6 +424,7 @@ class _TimelineStageState extends State<TimelineStage> {
               width: cardW,
               height: cardH,
               focused: depth == 0,
+              compact: _compactTimeline(context),
             ),
           ),
         ),
@@ -420,6 +441,11 @@ class _TimelineStageState extends State<TimelineStage> {
         : '${backupWhen(selected.createdAt)} · ${selected.trigger.label}备份 · '
               '${selected.fileCount} 个文件 · ${backupBytes(selected.sourceBytes)}';
 
+    final compact = _compactTimeline(context);
+    final restore = _PrimaryAction(
+      label: _busy ? '正在恢复…' : (canRestore ? '恢复此备份' : '选一份过去的备份'),
+      onTap: canRestore ? () => unawaited(_restore()) : null,
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
       child: Column(
@@ -458,40 +484,49 @@ class _TimelineStageState extends State<TimelineStage> {
                 ],
               ),
             ),
-          Row(
-            children: [
-              Expanded(
+          if (compact) ...[
+            if (MediaQuery.sizeOf(context).height >= 440)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
                   hint,
-                  maxLines: 1,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: ondraText(
-                    11,
-                    color: TimelinePalette.inkDim,
-                    height: 16 / 11,
+                  style: ondraText(12, color: TimelinePalette.inkSoft),
+                ),
+              ),
+            restore,
+          ] else
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    hint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ondraText(
+                      11,
+                      color: TimelinePalette.inkDim,
+                      height: 16 / 11,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                MediaQuery.sizeOf(context).width < 560
-                    ? '滑动上方时间轴选择'
-                    : '↑↓ 或滚轮切换 · ⏎ 恢复 · esc 退出',
-                style: ondraText(
-                  10,
-                  color: TimelinePalette.inkFaint,
-                  height: 14 / 10,
+                const SizedBox(width: 12),
+                Text(
+                  '↑↓ 或滚轮切换 · ⏎ 恢复 · esc 退出',
+                  style: ondraText(
+                    10,
+                    color: TimelinePalette.inkFaint,
+                    height: 14 / 10,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 16),
-              _TextAction(label: '退出', onTap: widget.onClose),
-              const SizedBox(width: 8),
-              _PrimaryAction(
-                label: _busy ? '正在恢复…' : (canRestore ? '恢复此备份' : '选一份过去的备份'),
-                onTap: canRestore ? () => unawaited(_restore()) : null,
-              ),
-            ],
-          ),
+                const SizedBox(width: 16),
+                _TextAction(label: '退出', onTap: widget.onClose),
+                const SizedBox(width: 8),
+                restore,
+              ],
+            ),
         ],
       ),
     );
@@ -544,8 +579,8 @@ class _IconActionState extends State<_IconAction> {
           onTap: widget.onTap,
           child: AnimatedContainer(
             duration: OndraMotion.durationOf(context, OndraMotion.snap),
-            width: 28,
-            height: 28,
+            width: _compactTimeline(context) ? 48 : 28,
+            height: _compactTimeline(context) ? 48 : 28,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _hover
@@ -590,7 +625,7 @@ class _TextActionState extends State<_TextAction> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
-          height: 30,
+          height: _compactTimeline(context) ? 48 : 30,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -643,7 +678,7 @@ class _PrimaryActionState extends State<_PrimaryAction> {
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
           curve: OndraMotion.curveOf(context, OndraMotion.expo),
-          height: 30,
+          height: _compactTimeline(context) ? 48 : 30,
           padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.center,
           decoration: BoxDecoration(

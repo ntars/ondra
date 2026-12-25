@@ -86,7 +86,7 @@ def main():
             dirs[:] = [d for d in dirs if d != 'node_modules']
             for n in names:
                 f = os.path.join(root, n)
-                rel = os.path.relpath(f, base)
+                rel = os.path.relpath(f, base).replace(os.sep, '/')
                 present.add(rel)
                 key = f'{name}/{rel}'
                 want = patched[key]['sha256'] if key in patched else files.get(rel)

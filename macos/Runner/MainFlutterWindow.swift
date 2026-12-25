@@ -87,10 +87,8 @@ class MainFlutterWindow: NSWindow {
     )
     avatar.setMethodCallHandler { call, reply in
       switch call.method {
-      case "pick":
+      case "pickPng":
         reply(self.pickAvatar())
-      case "reset":
-        reply(self.clearAvatar())
       default:
         reply(FlutterMethodNotImplemented)
       }
@@ -514,16 +512,8 @@ class MainFlutterWindow: NSWindow {
 
   // MARK: - 人设头像
 
-  /// 头像落盘位置。与 `prefs.json`、`logs/` 同一个目录，卸载时一起清掉。
-  private var avatarFileURL: URL {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    return home.appendingPathComponent(".ondra/avatar.png")
-  }
-
-  /// 弹选择框 → 居中裁方 → 缩到 512 → 写 PNG。
-  ///
-  /// 返回是否真的写了文件：用户取消、图片读不出来都返回 false，界面不必分辨。
-  private func pickAvatar() -> Bool {
+  /// 只返回裁好的 PNG，由发起选择的角色保存。
+  private func pickAvatar() -> FlutterStandardTypedData? {
     let panel = NSOpenPanel()
     panel.allowsMultipleSelection = false
     panel.canChooseDirectories = false
@@ -532,7 +522,7 @@ class MainFlutterWindow: NSWindow {
     panel.prompt = "用作头像"
     panel.message = "选一张图片，会居中裁成正方形"
     guard panel.runModal() == .OK, let src = panel.url,
-          let image = NSImage(contentsOf: src) else { return false }
+          let image = NSImage(contentsOf: src) else { return nil }
 
     let side = 512
     guard let rep = NSBitmapImageRep(
@@ -542,7 +532,7 @@ class MainFlutterWindow: NSWindow {
       hasAlpha: true, isPlanar: false,
       colorSpaceName: .deviceRGB,
       bytesPerRow: 0, bitsPerPixel: 0
-    ) else { return false }
+    ) else { return nil }
 
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
@@ -553,7 +543,7 @@ class MainFlutterWindow: NSWindow {
     let size = image.size
     guard size.width > 0, size.height > 0 else {
       NSGraphicsContext.restoreGraphicsState()
-      return false
+      return nil
     }
     let scale = max(CGFloat(side) / size.width, CGFloat(side) / size.height)
     let w = size.width * scale
@@ -565,33 +555,8 @@ class MainFlutterWindow: NSWindow {
     ))
     NSGraphicsContext.restoreGraphicsState()
 
-    guard let png = rep.representation(using: .png, properties: [:]) else { return false }
-    do {
-      try FileManager.default.createDirectory(
-        at: avatarFileURL.deletingLastPathComponent(),
-        withIntermediateDirectories: true
-      )
-      try png.write(to: avatarFileURL)
-      log("avatar saved \(png.count) bytes")
-      return true
-    } catch {
-      log("avatar write failed: \(error)")
-      return false
-    }
-  }
-
-  /// 恢复默认：删文件。故意不写一张默认图进来——那会变成「用户选了一张
-  /// 和默认一样的图」，以后换默认图时它跟不上。
-  private func clearAvatar() -> Bool {
-    do {
-      if FileManager.default.fileExists(atPath: avatarFileURL.path) {
-        try FileManager.default.removeItem(at: avatarFileURL)
-      }
-      return true
-    } catch {
-      log("avatar delete failed: \(error)")
-      return false
-    }
+    guard let png = rep.representation(using: .png, properties: [:]) else { return nil }
+    return FlutterStandardTypedData(bytes: png)
   }
 }
 

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:ondra/app/i18n.dart' show t;
 import 'package:ondra/design/dialog.dart';
 import 'package:ondra/design/glyph.dart';
 import 'package:ondra/design/primitives.dart';
@@ -10,14 +11,50 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart
 import 'weekly_schedule.dart';
 import 'weekly_schedule_dialogs.dart';
 
-class DailyLifePane extends StatefulWidget {
-  const DailyLifePane({super.key});
+class DailyLifePane extends StatelessWidget {
+  const DailyLifePane({
+    super.key,
+    this.desktopSettings = false,
+    this.setupPersona,
+  });
+
+  final bool desktopSettings;
+  // 仅从开关首次建表时携带角色，普通配置不能顺带开启运行。
+  final String? setupPersona;
 
   @override
-  State<DailyLifePane> createState() => _DailyLifePaneState();
+  Widget build(BuildContext context) => ValueListenableBuilder<Object>(
+    valueListenable: foregroundHistory,
+    builder: (context, binding, _) {
+      final client = chatClient;
+      final owner = client.historyPersonaId;
+      final setup = owner == null || setupPersona == owner ? setupPersona : null;
+      return _RoleLife(
+        key: ValueKey((binding, setup)),
+        client: client,
+        desktopSettings: desktopSettings,
+        setupPersona: setup,
+      );
+    },
+  );
 }
 
-class _DailyLifePaneState extends State<DailyLifePane> {
+class _RoleLife extends StatefulWidget {
+  const _RoleLife({
+    super.key,
+    required this.client,
+    required this.desktopSettings,
+    required this.setupPersona,
+  });
+  final ChatClient client;
+  final bool desktopSettings;
+  final String? setupPersona;
+  @override
+  State<_RoleLife> createState() => _DailyLifePaneState();
+}
+
+class _DailyLifePaneState extends State<_RoleLife> {
+  late final _client = widget.client;
   LifeRecord? _week;
   LifeRecord? _draft;
   String? _error;
@@ -55,20 +92,18 @@ class _DailyLifePaneState extends State<DailyLifePane> {
   }
 
   Future<void> _load([String? date]) => _run(() async {
-    final value = await chatClient.dailyLife({'action': 'week', 'date': ?date});
+    final value = await _client.dailyLife({
+      'action': 'week',
+      'date': ?date,
+      'personaId': ?widget.setupPersona,
+    });
     _showWeek(value);
   });
 
   Map<String, Object?> _request(
     String action, [
     Map<String, Object?> extra = const {},
-  ]) => {
-    'action': action,
-    'personaId': _week!['personaId'],
-    'revision': _week!['revision'],
-    'weekStart': _week!['weekStart'],
-    ...extra,
-  };
+  ]) => _weekRequest(_week!, action, extra);
 
   void _showWeek(LifeRecord value) {
     if (!mounted) return;
@@ -97,7 +132,7 @@ class _DailyLifePaneState extends State<DailyLifePane> {
     if (!mounted || instruction == null) return;
     _instruction = instruction;
     await _run(() async {
-      final draft = await chatClient.dailyLife(
+      final draft = await _client.dailyLife(
         _request('draft', {
           'instruction': instruction.isEmpty
               ? '按人设生成这一周的日程安排，保留已有事项，适当补充空档。'
@@ -113,18 +148,28 @@ class _DailyLifePaneState extends State<DailyLifePane> {
     });
   }
 
+  bool get _starting =>
+      widget.setupPersona != null &&
+      widget.setupPersona == _week?['personaId'] &&
+      _week?['mode'] == 'legacy';
+
   Future<void> _save() => _run(() async {
-    final week = await chatClient.dailyLife(
-      _request('save', {'rules': _rules, 'enable': _week!['mode'] == 'legacy'}),
+    final starting = _starting;
+    if (starting && _rules.isEmpty) {
+      throw StateError('请至少添加一项安排再开启每日生活');
+    }
+    final week = await _client.dailyLife(
+      _request('save', {
+        'rules': _rules,
+        'enable': widget.desktopSettings
+            ? starting
+            : _week!['mode'] == 'legacy',
+      }),
     );
     _showWeek(week);
-    if (mounted) OndraToast.show(context, '日程已保存', ok: true);
-  });
-
-  Future<void> _toggle(bool enabled) => _run(() async {
-    _showWeek(
-      await chatClient.dailyLife(_request('enable', {'enabled': enabled})),
-    );
+    if (mounted) {
+      OndraToast.show(context, starting ? '日程已保存，每日生活已开启' : '日程已保存', ok: true);
+    }
   });
 
   void _addFirstItem() {
@@ -199,7 +244,7 @@ class _DailyLifePaneState extends State<DailyLifePane> {
       }
     }
     await _run(() async {
-      final preview = await chatClient.dailyLife(
+      final preview = await _client.dailyLife(
         _request('preview', {'rules': rules}),
       );
       if (mounted) setState(() => _draft = preview);
@@ -221,7 +266,7 @@ class _DailyLifePaneState extends State<DailyLifePane> {
     final canRecord =
         _draft == null &&
         _week!['mode'] == 'enabled' &&
-        date == _week!['today'] &&
+        (date == _week!['today'] || item['canReportResult'] == true) &&
         ['active', 'awaiting-result'].contains(item['status']) &&
         item['needsResult'] == true;
     final action = await OndraDialog.show<bool>(
@@ -231,6 +276,7 @@ class _DailyLifePaneState extends State<DailyLifePane> {
         body: [
           '$date  ${lifeTime(item['startMinute'] as int)}–${lifeTime(item['endMinute'] as int)}',
           '${item['place']} · ${lifeStatus[item['status']]}',
+          if (item['goal'] != null) '${t('想做的事')} · ${item['goal']}',
           if (item['change'] != null) item['change'],
           if (item['result'] != null && item['result'] != item['change'])
             item['result'],
@@ -252,102 +298,35 @@ class _DailyLifePaneState extends State<DailyLifePane> {
     );
     if (!mounted || input == null) return;
     await _run(() async {
-      await chatClient.dailyLife(_request('change', input));
-      final value = await chatClient.dailyLife(
+      await _client.dailyLife(_request('change', input));
+      final value = await _client.dailyLife(
         _request('week', {'date': _week!['weekStart']}),
       );
       _showWeek(value);
     });
   }
 
-  void _openDiary() {
-    final today = _week!['today'] as String;
-    final dates = _dates;
-    final initial = dates.contains(today) ? today : dates.first;
-    OndraDialog.show<void>(
-      context,
-      _WeeklyDiary(
-        dates: dates,
-        initial: initial,
-        personaId: _week!['personaId'] as String,
-      ),
-    );
-  }
-
   Future<void> _openExtras(bool canRecord) async {
-    final enabled = _week!['mode'] != 'paused';
-    final supplement = _week!['autoSupplement'] != false;
-    final sharing = _week!['supplementShared'] == true;
+    final week = _week!;
     final action = await OndraDialog.show<String>(
       context,
-      OndraDialog(
-        title: '更多操作',
-        content: Column(
-          children: [
-            _extraSwitch('模型自动补充当天安排', supplement, 'auto-supplement'),
-            const SizedBox(height: 10),
-            _extraSwitch('所有角色共用此设置', sharing, 'auto-supplement-sharing'),
-          ],
-        ),
-        actions: [
-          const OndraDialogButton(label: '日记', value: 'diary'),
-          if (canRecord)
-            const OndraDialogButton(label: '记录变动', value: 'record'),
-          if (enabled || _rules.isNotEmpty)
-            OndraDialogButton(
-              label: enabled ? '暂停生活运行' : '恢复生活运行',
-              value: 'toggle',
-            ),
-          const OndraDialogButton(label: '关闭'),
-        ],
+      _lifeOptions(
+        week,
+        canRecord: canRecord,
+        showToggle: !widget.desktopSettings,
       ),
     );
     if (!mounted || action == null) return;
-    if (action == 'diary') _openDiary();
-    if (action == 'record') await _recordChange();
-    if (action == 'toggle') await _toggle(!enabled);
-    if (action == 'auto-supplement' || action == 'auto-supplement-sharing') {
-      final sharedAction = action == 'auto-supplement-sharing';
+    if (action == 'diary') {
+      await _showLifeDiary(context, _client, week: week);
+    } else if (action == 'record') {
+      await _recordChange();
+    } else {
       await _run(() async {
-        _showWeek(
-          await chatClient.dailyLife(
-            _request(action, {
-              'enabled': sharedAction ? !sharing : !supplement,
-            }),
-          ),
-        );
-        if (mounted) {
-          OndraToast.show(
-            context,
-            sharedAction
-                ? (sharing ? '已恢复各角色单独设置' : '已设为所有角色共用')
-                : (supplement ? '已关闭每日自动补充' : '已开启每日自动补充'),
-          );
-        }
+        _showWeek(await _applyLifeOption(context, _client, week, action));
       });
     }
   }
-
-  Widget _extraSwitch(String label, bool value, String action) => Builder(
-    builder: (context) => Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: ondraText(13, color: OndraSkin.of(context).ink),
-          ),
-        ),
-        Semantics(
-          label: label,
-          toggled: value,
-          child: OndraSwitch(
-            value: value,
-            onChanged: (_) => OndraDialog.close(context, action),
-          ),
-        ),
-      ],
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
@@ -415,13 +394,25 @@ class _DailyLifePaneState extends State<DailyLifePane> {
                   ),
               ],
             ),
-            GlyphButton(
-              glyph: Glyphs.more,
-              tooltip: '更多操作',
-              onTap: _busy || editing
-                  ? null
-                  : () => _openExtras(currentWeek && week['mode'] == 'enabled'),
-            ),
+            if (widget.desktopSettings)
+              OndraSmallButton(
+                label: '生活选项',
+                height: 28,
+                filled: false,
+                onTap: _busy || editing
+                    ? null
+                    : () =>
+                          _openExtras(currentWeek && week['mode'] == 'enabled'),
+              )
+            else
+              GlyphButton(
+                glyph: Glyphs.more,
+                tooltip: '更多操作',
+                onTap: _busy || editing
+                    ? null
+                    : () =>
+                          _openExtras(currentWeek && week['mode'] == 'enabled'),
+              ),
           ],
         ),
         const SizedBox(height: 9),
@@ -432,7 +423,7 @@ class _DailyLifePaneState extends State<DailyLifePane> {
           children: [
             if (editing) ...[
               OndraSmallButton(
-                label: '保存安排',
+                label: _starting ? '保存并开启' : '保存安排',
                 onTap: _busy || conflicts.isNotEmpty ? null : _save,
               ),
               OndraSmallButton(
@@ -460,6 +451,11 @@ class _DailyLifePaneState extends State<DailyLifePane> {
               if (canEdit && hasItems)
                 Text(
                   '点击事项可修改，点击空白时段可添加',
+                  style: ondraText(12, color: skin.ink60),
+                ),
+              if (widget.desktopSettings && week['mode'] == 'legacy')
+                Text(
+                  _starting ? '先添加或生成安排，保存后开启每日生活' : '每日生活未开启，保存后可在插件列表开启',
                   style: ondraText(12, color: skin.ink60),
                 ),
               if (week['mode'] == 'paused')
@@ -577,12 +573,275 @@ class _LifeChangeDialogState extends State<_LifeChangeDialog> {
   }
 }
 
+Map<String, Object?> _weekRequest(
+  LifeRecord week,
+  String action, [
+  Map<String, Object?> extra = const {},
+]) => {
+  'action': action,
+  'personaId': week['personaId'],
+  'revision': week['revision'],
+  'weekStart': week['weekStart'],
+  ...extra,
+};
+
+Widget _weekDiary(ChatClient client, LifeRecord week) {
+  final today = week['today'] as String;
+  final dates = lifeRecords(week['days'])
+      .map((day) => day['date'] as String)
+      .toList();
+  return _WeeklyDiary(
+    client: client,
+    dates: dates,
+    initial: dates.contains(today) ? today : dates.first,
+    personaId: week['personaId'] as String,
+  );
+}
+
+Widget _lifeOptions(
+  LifeRecord week, {
+  required bool showToggle,
+  bool canRecord = false,
+}) {
+  final enabled = week['mode'] != 'paused';
+  final supplement = week['autoSupplement'] != false;
+  final sharing = week['supplementShared'] == true;
+  return OndraDialog(
+    title: showToggle ? '更多操作' : '生活选项',
+    content: Column(
+      children: [
+        _extraSwitch('模型自动补充当天安排', supplement, 'auto-supplement'),
+        const SizedBox(height: 10),
+        _extraSwitch('所有角色共用此设置', sharing, 'auto-supplement-sharing'),
+      ],
+    ),
+    actions: [
+      const OndraDialogButton(label: '日记', value: 'diary'),
+      if (canRecord) const OndraDialogButton(label: '记录变动', value: 'record'),
+      if (showToggle && (enabled || lifeRecords(week['rules']).isNotEmpty))
+        OndraDialogButton(
+          label: enabled ? '暂停生活运行' : '恢复生活运行',
+          value: 'toggle',
+        ),
+      const OndraDialogButton(label: '关闭'),
+    ],
+  );
+}
+
+Widget _extraSwitch(String label, bool value, String action) => Builder(
+  builder: (context) => Row(
+    children: [
+      Expanded(
+        child: Text(
+          label,
+          style: ondraText(13, color: OndraSkin.of(context).ink),
+        ),
+      ),
+      Semantics(
+        label: label,
+        toggled: value,
+        child: OndraSwitch(
+          value: value,
+          onChanged: (_) => OndraDialog.close(context, action),
+        ),
+      ),
+    ],
+  ),
+);
+
+Future<LifeRecord> _applyLifeOption(
+  BuildContext context,
+  ChatClient client,
+  LifeRecord week,
+  String action,
+) async {
+  final (key, enabled, message) = switch (action) {
+    'toggle' => ('enable', week['mode'] == 'paused', null),
+    'auto-supplement' => (
+      action,
+      week['autoSupplement'] == false,
+      week['autoSupplement'] == false ? '已开启每日自动补充' : '已关闭每日自动补充',
+    ),
+    'auto-supplement-sharing' => (
+      action,
+      week['supplementShared'] != true,
+      week['supplementShared'] == true ? '已恢复各角色单独设置' : '已设为所有角色共用',
+    ),
+    _ => throw ArgumentError.value(action),
+  };
+  final updated = await client.dailyLife(
+    _weekRequest(week, key, {'enabled': enabled}),
+  );
+  if (context.mounted && message != null) {
+    OndraToast.show(context, message);
+  }
+  return updated;
+}
+
+Future<void> showCurrentLifeDiary(BuildContext context) =>
+    _showLifeDiary(context, chatClient);
+
+Future<void> _showLifeDiary(
+  BuildContext context,
+  ChatClient client, {
+  LifeRecord? week,
+}) async {
+  final binding = foregroundHistory.value;
+  final load = week == null ? client.dailyLife({'action': 'week'}) : null;
+  await OndraDialog.show<void>(
+    context,
+    ValueListenableBuilder<Object>(
+      valueListenable: foregroundHistory,
+      builder: (context, current, _) {
+        if (current != binding || !identical(client, chatClient)) {
+          return const OndraDialog(
+            title: '日记',
+            body: '角色已经切换，请重新打开日记。',
+            actions: [OndraDialogButton(label: '关闭')],
+          );
+        }
+        if (week != null) return _weekDiary(client, week);
+        return FutureBuilder<LifeRecord>(
+          future: load,
+          builder: (context, snapshot) {
+            final data = snapshot.data;
+            if (data != null && lifeRecords(data['days']).isNotEmpty) {
+              return _weekDiary(client, data);
+            }
+            return OndraDialog(
+              title: '日记',
+              body: snapshot.connectionState != ConnectionState.done
+                  ? '正在读取本周安排…'
+                  : '无法读取本周安排，请确认已选择角色且每日生活正在运行。',
+              actions: const [OndraDialogButton(label: '关闭')],
+            );
+          },
+        );
+      },
+    ),
+  );
+}
+
+/// 读取当前角色的课表模式。插件本身必须常驻，暂停后仍能编辑日程和查看日记。
+class DailyLifeSwitch extends StatelessWidget {
+  const DailyLifeSwitch({super.key, required this.onSetup});
+  final ValueChanged<String> onSetup;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Object>(
+    valueListenable: foregroundHistory,
+    builder: (context, binding, _) => _RoleLifeSwitch(
+      key: ObjectKey(binding),
+      client: chatClient,
+      onSetup: onSetup,
+    ),
+  );
+}
+
+class _RoleLifeSwitch extends StatefulWidget {
+  const _RoleLifeSwitch({
+    super.key,
+    required this.client,
+    required this.onSetup,
+  });
+
+  final ChatClient client;
+  final ValueChanged<String> onSetup;
+
+  @override
+  State<_RoleLifeSwitch> createState() => _DailyLifeSwitchState();
+}
+
+class _DailyLifeSwitchState extends State<_RoleLifeSwitch> {
+  LifeRecord? _week;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _busy = true);
+    try {
+      final week = await widget.client.dailyLife({'action': 'week'});
+      if (mounted) setState(() => _week = week);
+    } catch (_) {
+      if (mounted) setState(() => _week = null);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggle(bool enabled) async {
+    if (_busy) return;
+    final week = _week;
+    if (week == null) return;
+    if (enabled &&
+        week['mode'] == 'legacy' &&
+        lifeRecords(week['rules']).isEmpty) {
+      widget.onSetup(week['personaId'] as String);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final updated = await widget.client.dailyLife(
+        _weekRequest(week, 'enable', {'enabled': enabled}),
+      );
+      if (mounted) setState(() => _week = updated);
+    } catch (error) {
+      if (!mounted) return;
+      OndraToast.show(
+        context,
+        '每日生活未切换，${error.toString().replaceFirst('Bad state: ', '')}',
+        ok: false,
+      );
+      await _load();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_week == null) {
+      return _busy
+          ? const SizedBox(
+              width: 44,
+              height: 24,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 14,
+                  child: CircularProgressIndicator(strokeWidth: 1.5),
+                ),
+              ),
+            )
+          : IconButton(
+              tooltip: '未读取到课表，点击重试',
+              onPressed: _load,
+              icon: const Icon(Icons.refresh, size: 18),
+            );
+    }
+    final enabled = _week!['mode'] == 'enabled';
+    return Tooltip(
+      message: '控制当前角色是否按周课表生活',
+      child: Semantics(
+        toggled: enabled,
+        child: OndraSwitch(value: enabled, onChanged: _busy ? null : _toggle),
+      ),
+    );
+  }
+}
+
 class _WeeklyDiary extends StatefulWidget {
   const _WeeklyDiary({
+    required this.client,
     required this.dates,
     required this.initial,
     required this.personaId,
   });
+  final ChatClient client;
   final List<String> dates;
   final String initial;
   final String personaId;
@@ -594,7 +853,7 @@ class _WeeklyDiary extends StatefulWidget {
 class _WeeklyDiaryState extends State<_WeeklyDiary> {
   late String _date = widget.initial;
   late Future<LifeRecord> _entry = _read(_date);
-  Future<LifeRecord> _read(String date) => chatClient.dailyLife({
+  Future<LifeRecord> _read(String date) => widget.client.dailyLife({
     'action': 'view',
     'date': date,
     'personaId': widget.personaId,

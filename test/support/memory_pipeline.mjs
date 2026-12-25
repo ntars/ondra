@@ -12,7 +12,7 @@ import { DedupeRepository } from '../../plugin-profile/node_modules/@ondra/cordi
 import { completeConfig as dedupeSettings } from '../../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-dedupe/lib/settings.js'
 import { apply as intake } from '../../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-intake/lib/index.js'
 
-export function pipeline(t, {batchSize = 2, direct = false, extractOptions, memoryOptions, complete, setup} = {}) {
+export function pipeline(t, {batchSize = 2, direct = false, extractOptions, memoryOptions, intakeOptions, complete, setup} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'ondra-pipeline-'))
   const db = new DatabaseSync(':memory:')
   const store = new SqliteStore(db, ':memory:', ':memory:', {}, true)
@@ -52,7 +52,7 @@ export function pipeline(t, {batchSize = 2, direct = false, extractOptions, memo
     if (!direct) ctx.provide('ondra-memory-dedupe', dedupe)
     ctx.provide('ondra-path-layout', {fileIn:(_, name) => join(root, name)})
     setup?.({ctx, store, core, log, now})
-    intake(ctx, {batchSize})
+    intake(ctx, {batchSize, ...intakeOptions})
     Object.assign(state, {ctx, core, extract, dedupe, intake:ctx.get('ondra-memory-intake')})
   }
   boot()

@@ -19,6 +19,7 @@ class OndraPluginInfo {
     required this.glyph,
     required this.desc,
     this.packageDescription = '',
+    this.dependencies = const [],
     this.profileBacked = false,
     this.blockedReason,
     this.runtime = PluginRuntimeState.unknown,
@@ -35,6 +36,7 @@ class OndraPluginInfo {
   final String glyph;
   final String desc;
   final String packageDescription;
+  final List<String> dependencies;
 
   String get fullDescription =>
       packageDescription.isEmpty ? desc : packageDescription;
@@ -43,6 +45,13 @@ class OndraPluginInfo {
 
   /// 实际运行状态（W25）。默认未知：没有内核的答复就不替它回答。
   final PluginRuntimeState runtime;
+
+  String get runtimeDescription => switch (runtime) {
+    PluginRuntimeState.running => enabled ? '已启动' : '仍在运行，重启后关闭',
+    PluginRuntimeState.stopped => enabled ? '已启用，尚未运行' : '未运行',
+    PluginRuntimeState.policyBlocked => '系统策略已限制',
+    PluginRuntimeState.unknown => '运行状态未知',
+  };
 
   bool get switchable =>
       profileBacked && kind == 'plugin' && blockedReason == null;
@@ -56,6 +65,8 @@ class PluginsClient extends ChangeNotifier {
   List<OndraPluginInfo> _entries = const [];
   String? _error;
   String? _notice;
+  ProfilePluginWriteResult? _writeFailure;
+  ProfilePluginWriteResult? get writeFailure => _writeFailure;
   bool _loaded = false;
   bool _saving = false;
 
@@ -67,6 +78,11 @@ class PluginsClient extends ChangeNotifier {
   int get profileCount => _entries.where((e) => e.profileBacked).length;
   int get enabledCount => _entries.where((e) => e.enabled).length;
 
+  void dismissNotice() {
+    _notice = null;
+    notifyListeners();
+  }
+
   Future<void> load() async {
     final out = <OndraPluginInfo>[];
     final live = await readRuntime?.call();
@@ -77,6 +93,7 @@ class PluginsClient extends ChangeNotifier {
           if (entry['id'] is String) (entry['id'] as String).split(':').last: entry,
     };
     _error = null;
+    _writeFailure = null;
     try {
       final raw = await rootBundle.loadString(manifestPath);
       final json = jsonDecode(raw) as Map<String, dynamic>;
@@ -134,6 +151,7 @@ class PluginsClient extends ChangeNotifier {
             _ => bundled?.desc ?? _brief(p.desc),
           },
           packageDescription: p.desc,
+          dependencies: p.dependencies,
           profileBacked: true,
           blockedReason: reason,
           runtime: p.runtime == PluginRuntimeState.policyBlocked ? p.runtime : switch (states[p.id]?['state']) {
@@ -165,6 +183,7 @@ class PluginsClient extends ChangeNotifier {
 
   Future<void> toggle(String id, bool value) async {
     if (_saving) return;
+    _writeFailure = null;
     final matches = _entries.where((e) => e.id == id);
     if (matches.isEmpty || !matches.single.switchable) {
       _error = matches.isEmpty
@@ -175,11 +194,13 @@ class PluginsClient extends ChangeNotifier {
     }
     if (matches.single.enabled == value) return;
     _saving = true;
+    _notice = null;
     _error = null;
     notifyListeners();
     try {
       final result = await updateProfilePluginEnabled(id, value);
       if (!result.ok) {
+        _writeFailure = result;
         _error = result.error;
         return;
       }

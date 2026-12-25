@@ -7,6 +7,8 @@ library;
 class PlatformActions {
   const PlatformActions._();
 
+  static Future<bool> openAppSettings() async => false;
+
   /// 与 `platform_actions_io.dart` 同名的测试桩注入点。
   ///
   /// stub 里本来不需要（所有动作已经是不碰系统的空实现），但两个实现

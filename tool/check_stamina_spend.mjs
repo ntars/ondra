@@ -12,7 +12,7 @@
  *
  * 用法：node tool/check_stamina_spend.mjs
  */
-const ONDRA = new URL('../plugin-profile/node_modules/@ondra', import.meta.url).pathname.replace(/\/$/, '');
+const ONDRA = new URL('../plugin-profile/node_modules/@ondra/', import.meta.url);
 
 const fail = [];
 const ok = [];
@@ -24,8 +24,8 @@ function check(condition, passText, failText) {
 }
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) < eps;
 
-const { spendEnergy, clampEnergy, emptyEnergy } = await import(`${ONDRA}/cordis-plugin-ondra-life-rhythm/lib/energy.js`);
-const { SPEND_COST } = await import(`${ONDRA}/cordis-plugin-ondra-life-rhythm/lib/types.js`);
+const { spendEnergy, clampEnergy, emptyEnergy } = await import(new URL('cordis-plugin-ondra-life-rhythm/lib/energy.js', ONDRA));
+const { SPEND_COST } = await import(new URL('cordis-plugin-ondra-life-rhythm/lib/types.js', ONDRA));
 const { readFileSync } = await import('node:fs');
 
 // ── 1. 三种口径必须指同一个数 ─────────────────────────────────────────
@@ -60,17 +60,17 @@ check(near(spendEnergy(50.005, 'read'), 49.61), '两位小数落盘（0.4 点不
  * 这里读源码确认两件事——`spend('chat')` 出现在 dialogue 的提交分支里，
  * 且它在 `compactHistory`（提交动作）之前——而不是在流式开始之前。
  */
-const dialogueSource = readFileSync(`${ONDRA}/cordis-plugin-ondra-dialogue/lib/service.js`, 'utf8');
+const dialogueSource = readFileSync(new URL('cordis-plugin-ondra-dialogue/lib/service.js', ONDRA), 'utf8');
 const spendAt = dialogueSource.indexOf("spend?.('chat')");
 const commitAt = dialogueSource.indexOf('compactHistory(conversation.history');
 check(spendAt > 0, '对话插件里真的调了 spend(\'chat\')（不是零调用方）', '对话插件里找不到 spend 调用');
 check(commitAt > 0, '找到整轮提交的位置', '找不到整轮提交的位置');
 check(spendAt > 0 && commitAt > 0 && spendAt < commitAt, '扣体力发生在整轮提交分支内（不是每轮都扣，也不是流式开始前扣）', '扣体力的位置不在提交分支内');
-const lifeIndex = readFileSync(`${ONDRA}/cordis-plugin-ondra-dialogue/lib/index.js`, 'utf8');
+const lifeIndex = readFileSync(new URL('cordis-plugin-ondra-dialogue/lib/index.js', ONDRA), 'utf8');
 check(lifeIndex.includes('ondra-life-rhythm'), '装配时按服务键取体力（键名与提供方一致）', '装配里没有按服务键取体力');
 
 // ── 5. 关掉能量系统就不记账 ──────────────────────────────────────────
-const lifeSource = readFileSync(`${ONDRA}/cordis-plugin-ondra-life-rhythm/lib/service.js`, 'utf8');
+const lifeSource = readFileSync(new URL('cordis-plugin-ondra-life-rhythm/lib/service.js', ONDRA), 'utf8');
 check(lifeSource.includes('if (!this.deps.settings.enableEnergy)'), '能量关掉时不记账（面板不会显示会动的数字）', '能量关掉时仍记账');
 
 if (fail.length > 0) {

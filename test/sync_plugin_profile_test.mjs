@@ -8,8 +8,16 @@ import { fileURLToPath } from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('compatibility grants use plugin identity, not dependency requirement keys', () => {
+test('compatibility grants use plugin identity, not dependency requirement keys', (t) => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ondra-sync-profile-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  // Resolve the bundled version from this fixture, even on an unassembled checkout.
+  const script = path.join(tmp, 'tool', 'sync_plugin_profile.mjs');
+  const runtime = path.join(tmp, 'runtime', 'windows-x64', 'dsh');
+  fs.mkdirSync(path.dirname(script), { recursive: true });
+  fs.copyFileSync(path.join(repo, 'tool', 'sync_plugin_profile.mjs'), script);
+  fs.mkdirSync(runtime, { recursive: true });
+  fs.writeFileSync(path.join(runtime, 'package.json'), '{"version":"0.2.2-rc.5"}');
   const profile = path.join(tmp, '.ondra', 'dsh', 'profiles', 'ondra');
   const pkg = path.join(
     profile,
@@ -50,15 +58,9 @@ test('compatibility grants use plugin identity, not dependency requirement keys'
 
   const result = spawnSync(
     process.execPath,
-    [
-      path.join(repo, 'tool', 'sync_plugin_profile.mjs'),
-      '--from',
-      profile,
-      '--dest',
-      dest,
-    ],
+    [script, '--from', profile, '--dest', dest],
     {
-      cwd: repo,
+      cwd: tmp,
       env: { ...process.env, HOME: tmp },
       encoding: 'utf8',
     },
@@ -70,5 +72,4 @@ test('compatibility grants use plugin identity, not dependency requirement keys'
   assert.deepEqual(grants, {
     '@ondra/cordis-plugin-fixture@1.2.3': ['0.2.2-rc.5'],
   });
-  fs.rmSync(tmp, { recursive: true, force: true });
 });
