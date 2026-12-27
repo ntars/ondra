@@ -107,6 +107,8 @@
     - id: computer-use
       name: '@ondra/cordis-plugin-ondra-computer-use'
       disabled: true
+    - id: agent-desktop
+      name: '@ondra/cordis-plugin-ondra-agent-desktop'
     - id: desktop-mcp
       name: '@ondra/cordis-plugin-ondra-desktop-mcp'
       disabled: true

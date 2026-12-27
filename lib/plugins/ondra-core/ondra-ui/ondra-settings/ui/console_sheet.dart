@@ -40,6 +40,7 @@ import './settings_targets.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/primitives.dart';
+import '../../../../../design/reveal.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 
@@ -449,8 +450,12 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           ]),
           ShellPane.feedback => _stack(_feedbackForm(s)),
         };
-        if (ondraIsMobile) return pane;
-        return _stack([
+        if (ondraIsMobile) {
+          return OndraReveal(key: ValueKey(_pane), child: pane);
+        }
+        return OndraReveal(
+          key: ValueKey(_pane),
+          child: _stack([
           if (settingsClient.applicationErrors.isNotEmpty)
             _Section(
               children: [
@@ -481,7 +486,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           if (_preparing)
             Text('正在准备本机资料，完成后即可保存。', style: ondraText(14, color: s.ink60)),
           pane,
-        ]);
+          ]),
+        );
       },
     );
   }

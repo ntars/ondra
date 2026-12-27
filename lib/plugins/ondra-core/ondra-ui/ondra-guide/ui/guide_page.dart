@@ -7,6 +7,7 @@ import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
+import '../../../../../design/reveal.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 
@@ -38,11 +39,14 @@ class _GuidePageState extends State<GuidePage> {
         children: [
           for (var i = 0; i < topics.length; i++) ...[
             if (i > 0) OndraHairline(color: s.lineFaint),
-            _TopicRow(
-              topic: topics[i],
+            OndraReveal(
               index: i,
-              open: _open == i,
-              onTap: () => setState(() => _open = _open == i ? null : i),
+              child: _TopicRow(
+                topic: topics[i],
+                index: i,
+                open: _open == i,
+                onTap: () => setState(() => _open = _open == i ? null : i),
+              ),
             ),
           ],
           const SizedBox(height: 20),

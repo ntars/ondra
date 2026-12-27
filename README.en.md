@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1012%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1015%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -382,7 +382,7 @@ Measured locally on macOS:
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 150 gates (126 JS + 23 Python + 1 shell) all green | Gate scripts under `tool/` |
+| Gates and regression | 151 gates (127 JS + 23 Python + 1 shell) all green | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
 | Tests | 814 pass / 4 skip | `flutter test --reporter expanded` |

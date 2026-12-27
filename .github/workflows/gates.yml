@@ -20,6 +20,9 @@ jobs:
           channel: stable
 
       # 插件自身的类型自洽（自建 cordis stub）
+      - name: agent desktop plugin
+        run: node tool/check_agent_desktop.mjs
+
       - name: plugin typecheck
         run: tool/typecheck_plugins.sh
 

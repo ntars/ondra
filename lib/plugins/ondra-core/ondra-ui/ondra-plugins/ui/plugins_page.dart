@@ -22,6 +22,7 @@ import '../../../../../design/form_factor.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
+import '../../../../../design/reveal.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 
@@ -295,7 +296,7 @@ class _PluginsPageState extends State<PluginsPage> {
     return [
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) _InsetHairline(color: s.lineFaint),
-        _row(items[i], plugins),
+        OndraReveal(index: i, child: _row(items[i], plugins)),
       ],
     ];
   }

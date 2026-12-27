@@ -36,6 +36,7 @@ Flutter / Dart 生态依赖通过 `pub` 解析，落在系统缓存（`~/.pub-ca
 |---|---|---|---|---|
 | Flutter | SDK | Google LLC | BSD-3-Clause | 应用框架 |
 | material_ui | ^1.11.0 | Flutter 团队 | BSD-3-Clause | Material 组件（3.50 起从 SDK 拆出） |
+| flutter_animate | ^4.5.2 | Grant Skinner | BSD-3-Clause | 列表与分组错峰入场动效（减少动画时禁用） |
 | flutter_svg | ^2.4.0 | Flutter 社区 | MIT | 品牌标记 SVG 渲染 |
 | flutter_lints | ^6.0.0 | Flutter 团队 | BSD-3-Clause | 静态检查规则（开发期） |
 | llama.cpp（`llama-server`，可选） | 用户自取 | ggml-org 及贡献者 | **MIT** | 本地模型分支的推理进程，见 2.1 |

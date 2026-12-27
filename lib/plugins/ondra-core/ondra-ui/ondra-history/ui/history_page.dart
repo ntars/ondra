@@ -10,6 +10,7 @@ import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
+import '../../../../../design/reveal.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/tokens.dart';
 import '../../ondra-chat/ui/chat_client.dart';
@@ -210,44 +211,47 @@ class _HistoryListState extends State<_RoleHistory> {
                   );
                 }
                 final item = matches[i];
-                return OndraPressable(
-                  onTap: () => _openSession(item),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 16,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: s.lineSoft)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                item.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: ondraText(
-                                  16,
-                                  weight: 500,
-                                  color: s.ink,
-                                  height: 1.4,
+                return OndraReveal(
+                  index: i,
+                  child: OndraPressable(
+                    onTap: () => _openSession(item),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 16,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: s.lineSoft)),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: ondraText(
+                                    16,
+                                    weight: 500,
+                                    color: s.ink,
+                                    height: 1.4,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 5),
-                              Text(
-                                _when(item.updatedAt.toLocal()),
-                                style: ondraText(13, color: s.ink60),
-                              ),
-                            ],
+                                const SizedBox(height: 5),
+                                Text(
+                                  _when(item.updatedAt.toLocal()),
+                                  style: ondraText(13, color: s.ink60),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Glyph(Glyphs.chevronRight, size: 18, color: s.ink45),
-                      ],
+                          const SizedBox(width: 12),
+                          Glyph(Glyphs.chevronRight, size: 18, color: s.ink45),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -361,10 +365,7 @@ class _HistoryListState extends State<_RoleHistory> {
     _opening = true;
     final List<HistoryEntry> entries;
     try {
-      entries = await readSessionMessages(
-        item.id,
-        sourcePath: item.sourcePath,
-      );
+      entries = await readSessionMessages(item.id, sourcePath: item.sourcePath);
     } finally {
       _opening = false;
     }
@@ -376,9 +377,8 @@ class _HistoryListState extends State<_RoleHistory> {
           : const _SessionDetailOverlay(title: '历史对话', entries: []),
     );
     if (ondraIsMobile) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => detail),
-      );
+      await Navigator.of(context)
+          .push(MaterialPageRoute<void>(builder: (_) => detail));
       return;
     }
     await Navigator.of(context).push(

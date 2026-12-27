@@ -36,7 +36,7 @@ class _Feature {
 }
 
 // 这两个可选接入由装配层授权，没有单独的参数表单。
-const _desktopIntegrations = {'computer-use', 'desktop-mcp'};
+const _desktopIntegrations = {'computer-use', 'desktop-mcp', 'agent-desktop'};
 
 const _features = <String, _Feature>{
   'ondra-daily-life': _Feature(

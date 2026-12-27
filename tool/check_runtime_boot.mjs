@@ -20,8 +20,8 @@
  *   1. `node dsh/lib/bin.js --version` 报出语义化版本（agent 能跑，不是空壳）；
  *   2. `--profile ondra --dump-config` 退出 0、无 stderr、组合树含 `dsh-sdk-minimal`
  *      基座与 80+ 个 `@ondra/cordis-plugin` 包（profile 能真正 mount 到底）；
- *   3. 五个新包（magpie / magpie-llamacpp / magpie-ofm / bot-core / computer-use /
- *      desktop-mcp）都在组合树里（P8 ①）。
+ *   3. 关键包（magpie / magpie-llamacpp / magpie-ofm / bot-core / computer-use /
+ *      desktop-mcp / agent-desktop）都在组合树里（P8 ①）。
  *
  * 平台不匹配（例如 ubuntu-latest 上没有 `runtime/linux-x64`，或本机没有对应
  * 运行时）就 `SKIP` 退出 0——绝不把「本机没有运行时」当成装配坏了。
@@ -107,7 +107,7 @@ const ondraRefs = (out.match(/@ondra\/cordis-plugin/g) ?? []).length;
 check('组合树含 80+ 个 @ondra 插件', ondraRefs >= 80, `实际 ${ondraRefs}`);
 
 // ── ③ 五个新包都在真装配里（P8 退出标准①） ──────────────────────────────
-for (const p of ['magpie', 'magpie-llamacpp', 'magpie-ofm', 'bot-core', 'computer-use', 'desktop-mcp']) {
+for (const p of ['magpie', 'magpie-llamacpp', 'magpie-ofm', 'bot-core', 'computer-use', 'desktop-mcp', 'agent-desktop']) {
   check(
     `新包 ${p} 在真装配里`,
     out.includes(`@ondra/cordis-plugin-ondra-${p}'`),

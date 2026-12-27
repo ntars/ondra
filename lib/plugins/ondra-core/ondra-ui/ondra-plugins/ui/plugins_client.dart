@@ -147,6 +147,7 @@ class PluginsClient extends ChangeNotifier {
           desc: switch (p.id) {
             'computer-use' => 'Mac 开启后允许读取空谷自身窗口标题，系统可能提示授权。',
             'desktop-mcp' => '允许本机 MCP 客户端读取空谷窗口标题。需要先开启电脑操作。',
+            'agent-desktop' => '让角色操作桌面应用：QQ、微信、浏览器与抖音等（内置桌面代理，需系统辅助功能授权）。',
             'magpie-llamacpp' => '本地 GGUF 推理需要 llama-server、经校验的运行时清单及已选择的 GGUF 模型。',
             _ => bundled?.desc ?? _brief(p.desc),
           },

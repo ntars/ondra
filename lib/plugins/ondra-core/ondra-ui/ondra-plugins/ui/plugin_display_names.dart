@@ -42,6 +42,7 @@ const _chineseNames = {
   'bot-dingtalk': '钉钉机器人',
   'bot-wechat-claw': '微信桥',
   'computer-use': '电脑操作',
+  'agent-desktop': '桌面代理',
   'desktop-mcp': '桌面 MCP',
   'compaction-basic': '会话压缩',
   'filesystem': '文件系统',
