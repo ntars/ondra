@@ -6,12 +6,24 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
 import '../../contracts/memory_current.dart';
+import 'memory_event_model.dart';
 import 'memory_history.dart';
 import 'memory_model.dart';
+import 'memory_source.dart';
 import 'memory_types.dart';
 
+typedef MemoryEventLoader = Future<MemoryEventSnapshot> Function({
+  required List<String> visibleIds,
+  String? personaId,
+  String? dbPath,
+  bool? eventAnnotationsEnabled,
+});
+
+/// 取数入口。默认读本机 `v_event_members` 只读视图；测试可注入 fake。
+MemoryEventLoader memoryEventLoader = loadMemoryEventSnapshot;
+
 /// 记忆链路：从一条记忆出发，只读串起
-/// 来源原话 → 当前事实 → 关联记忆（含关联依据） → 回想状态。
+/// 来源原话 → 当前事实 → 事件阶段 / 关联记忆（含关联依据） → 回想状态。
 ///
 /// 所有字段都来自记忆星图已读到的快照与 `loadMemoryHistory` 的只读查询；
 /// 关联只说明两件事会一起被想起的强弱（`memory_link`），不证明因果。
@@ -23,6 +35,7 @@ class MemoryChainDialog extends StatefulWidget {
     required this.initialId,
     required this.persona,
     this.historyLoader,
+    this.eventsLoader,
   });
 
   final MemorySnapshot snapshot;
@@ -32,6 +45,9 @@ class MemoryChainDialog extends StatefulWidget {
   /// 测试可注入；默认读本机只读版本/原话查询。
   final Future<List<MemoryVersion>> Function(String id)? historyLoader;
 
+  /// 测试可注入；默认读本机只读事件成员/阶段视图。
+  final MemoryEventLoader? eventsLoader;
+
   @override
   State<MemoryChainDialog> createState() => _MemoryChainDialogState();
 }
@@ -40,6 +56,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
   late String _selectedId = widget.initialId;
   final List<String> _trail = <String>[];
   final Map<String, Future<List<MemoryVersion>>> _histories = {};
+  late final Future<MemoryEventSnapshot> _events;
 
   Future<List<MemoryVersion>> _historyFor(String id) => _histories.putIfAbsent(
     id,
@@ -49,6 +66,10 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
   @override
   void initState() {
     super.initState();
+    _events = (widget.eventsLoader ?? memoryEventLoader)(
+      visibleIds: [for (final fact in widget.snapshot.facts) fact.id],
+      personaId: widget.persona,
+    );
     memoryScopeChanges.addListener(_checkPersona);
   }
 
@@ -101,7 +122,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     return OndraDialog(
       title: '记忆链路',
       width: 520,
-      body: '按本机只读视图展示：来源原话 → 当前记忆 → 关联记忆 → 回想状态。'
+      body: '按本机只读视图展示：来源原话 → 当前记忆 → 事件阶段 / 关联记忆 → 回想状态。'
           '关联表示两件事会一起被想起的强弱，不等同因果。',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -119,6 +140,15 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
           _ChainSection(
             title: '中间 · 当前记忆',
             child: _FactBody(record: current),
+          ),
+          const SizedBox(height: 14),
+          _ChainSection(
+            title: '事件阶段',
+            child: FutureBuilder<MemoryEventSnapshot>(
+              future: _events,
+              builder: (context, snapshot) =>
+                  _eventBody(context, snapshot, current),
+            ),
           ),
           const SizedBox(height: 14),
           _ChainSection(
@@ -154,6 +184,105 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
             onTap: _back,
           ),
         const OndraDialogButton(label: '关闭'),
+      ],
+    );
+  }
+
+  Widget _eventBody(
+    BuildContext context,
+    AsyncSnapshot<MemoryEventSnapshot> snapshot,
+    MemoryRecord current,
+  ) {
+    final s = OndraSkin.of(context);
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    if (snapshot.connectionState != ConnectionState.done) {
+      return Text('正在读取事件阶段…', style: meta);
+    }
+    if (snapshot.hasError) {
+      return Text('暂时读不到事件阶段；记忆与关联仍来自本机快照。', style: meta);
+    }
+    final events = snapshot.data ?? const MemoryEventSnapshot.empty();
+    final member = events.byFact[current.id];
+    final notes = <String>[
+      if (events.note != null && events.note!.isNotEmpty) events.note!,
+      if (events.annotationsNote != null && events.annotationsNote!.isNotEmpty)
+        events.annotationsNote!,
+    ];
+    if (member == null) {
+      if (events.note != null && events.note!.isNotEmpty) {
+        return Text(notes.join(' '), style: meta);
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('这条记忆没有登记事件成员/阶段。', style: meta),
+          if (events.annotationsNote != null &&
+              events.annotationsNote!.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(events.annotationsNote!, style: meta),
+          ],
+        ],
+      );
+    }
+    final byId = <String, MemoryRecord>{
+      for (final fact in widget.snapshot.facts) fact.id: fact,
+    };
+    final rawChain = events.byEvent[member.eventId] ?? [member];
+    final chain = <(MemoryEventMember, MemoryRecord)>[
+      for (final item in rawChain)
+        if (byId[item.factId] case final record?) (item, record),
+    ];
+    if (!chain.any((entry) => entry.$1.factId == current.id)) {
+      chain.add((member, current));
+    }
+    final position = chain.indexWhere((entry) => entry.$1.factId == current.id);
+    final hidden = events.hiddenByEvent[member.eventId] ?? 0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (notes.isNotEmpty) ...[
+          Text(notes.join(' '), style: meta),
+          const SizedBox(height: 8),
+        ],
+        Text(
+          '事件 ${member.eventId}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          '当前阶段：${memoryEventStageLabel(member.stage)}'
+          '${position >= 0 ? ' · 第 ${position + 1} 位（当前可见）' : ''}'
+          '${member.at != null ? ' · ${_stamp(member.at)}' : ''}',
+          style: meta,
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < chain.length; i++) ...[
+          if (i > 0) Divider(height: 1, thickness: 1, color: s.lineFaint),
+          _EventMemberRow(
+            member: chain[i].$1,
+            record: chain[i].$2,
+            position: i + 1,
+            current: chain[i].$1.factId == current.id,
+            onTap: chain[i].$1.factId == current.id
+                ? null
+                : () => _openNeighbour(chain[i].$2),
+          ),
+        ],
+        if (chain.length == 1) ...[
+          const SizedBox(height: 4),
+          Text('同事件目前没有其他可见成员。', style: meta),
+        ],
+        if (hidden > 0) ...[
+          const SizedBox(height: 6),
+          Text(
+            '同事件另有 $hidden 条成员不在当前可见记忆（已归档、删除或超出星图 64 条），不展开。',
+            style: meta,
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text('只展示当前角色可见快照内的事实；其他角色、已归档或已删除成员不读取。', style: meta),
       ],
     );
   }
@@ -217,6 +346,87 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
           ),
       ],
     );
+  }
+}
+
+class _EventMemberRow extends StatelessWidget {
+  const _EventMemberRow({
+    required this.member,
+    required this.record,
+    required this.position,
+    required this.current,
+    required this.onTap,
+  });
+
+  final MemoryEventMember member;
+  final MemoryRecord record;
+  final int position;
+  final bool current;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final summary = member.annotation == null
+        ? ''
+        : memoryEventAnnotationSummary(member.annotation!);
+    final body = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '$position · ${memoryEventStageLabel(member.stage)}',
+                style: ondraText(
+                  11,
+                  weight: 500,
+                  color: current ? s.ink : s.ink80,
+                  height: 1.5,
+                ),
+              ),
+              if (current) Text('当前', style: meta),
+              if (member.at != null)
+                Text(_stamp(member.at), style: ondraText(10.5, color: s.ink40)),
+            ],
+          ),
+          const SizedBox(height: 3),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  record.text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: ondraText(
+                    12.5,
+                    weight: current ? 500 : 400,
+                    color: s.ink,
+                    height: 18 / 12.5,
+                  ),
+                ),
+              ),
+              if (!current) ...[
+                const SizedBox(width: 8),
+                Text('→', style: ondraText(13, color: s.ink30, height: 1.2)),
+              ],
+            ],
+          ),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text('事件标注：$summary', style: meta),
+          ],
+        ],
+      ),
+    );
+    if (onTap == null) return body;
+    return OndraPressable(onTap: onTap, child: body);
   }
 }
 

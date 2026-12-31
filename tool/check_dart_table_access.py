@@ -61,6 +61,8 @@ KNOWN_VIEWS = {
     'v_fact_all',
     'v_link_all',
     'v_relationship',
+    'v_event_members',
+    'v_event_member_annotations',
 }
 
 
@@ -91,12 +93,21 @@ def main() -> int:
                 writes += 1
                 if (rel, table) not in WRITE_EXEMPT:
                     failures.append(f'FAIL {rel}:{n} Dart 直写基表 `{table}`（唯一豁免是备份导入器）')
+    schema = ROOT / 'plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/schema.js'
+    if not schema.exists():
+        failures.append(f'FAIL 找不到记忆视图 DDL：{schema.relative_to(ROOT)}')
+    else:
+        text = schema.read_text(encoding='utf-8')
+        for view in ('v_event_members', 'v_event_member_annotations'):
+            if not re.search(r'CREATE\s+VIEW\s+IF\s+NOT\s+EXISTS\s+' + view + r'\b', text):
+                failures.append(f'FAIL memory-core schema 缺少只读视图 {view}')
+
     if failures:
         for line in failures:
             print(line)
         print(f'Dart 表访问门禁：{len(failures)} 处 FAIL')
         return 1
-    print(f'OK Dart 只读视图：{reads} 处读取全部走 v_*，{writes} 处写入全部命中导入器豁免')
+    print(f'OK Dart 只读视图：{reads} 处读取全部走 v_*，{writes} 处写入全部命中导入器豁免；事件成员视图投影在位')
     return 0
 
 

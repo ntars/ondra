@@ -48,6 +48,13 @@ create view if not exists v_link_all as
 select id, from_id, to_id, relation, weight, hits, last_fired_at,
        decayed_at, created_at, approved, surreal
   from memory_link;
+
+create view if not exists v_event_members as
+select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal
+  from memory_event_member;
+
+create view if not exists v_event_member_annotations as
+select fact_id, annotations from memory_event_member;
 ''';
 
 /// 新版记忆视图单独提供，让旧版库也能真实地覆盖迁移前场景。

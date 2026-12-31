@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1045%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1051%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -55,7 +55,7 @@
 
 ![记忆星图：以神经元呈现的记忆点](docs/images/ui-memory.png)
 
-**记忆星图** —— 记忆不是一个搜索框，而是一张以神经元呈现的图：节点是事实，连线是关联。选中节点后点「记忆链路」，可以只读地沿着「来源原话 → 当前事实 → 关联依据（关系/权重/命中） → 回想状态」查看，并点开相邻事实继续追。页头「召回时间线」按时间列出每轮实际选入/未装入的记忆、来自哪个注入块以及未装入原因；新格式日志带会话/角色标识并按当前角色与会话严格归属，旧日志明确降级，点条目可跳回对应事实的链路。这一页只读投影视图，库打不开就照实说「读不到记忆库」，不画一组假节点。细节见 [`docs/memory-chain.md`](docs/memory-chain.md)。
+**记忆星图** —— 记忆不是一个搜索框，而是一张以神经元呈现的图：节点是事实，连线是关联。选中节点后点「记忆链路」，可以只读地沿着「来源原话 → 当前事实 → 关联依据（关系/权重/命中） → 回想状态」查看，并点开相邻事实继续追。选中节点后点「记忆链路」还可看到该事实所属事件、阶段与同事件可见成员（可点击切换）；页头「召回时间线」按时间列出每轮实际选入/未装入的记忆、来自哪个注入块以及未装入原因；新格式日志带会话/角色标识并按当前角色与会话严格归属，旧日志明确降级，点条目可跳回对应事实的链路。这一页只读投影视图，库打不开就照实说「读不到记忆库」，不画一组假节点。细节见 [`docs/memory-chain.md`](docs/memory-chain.md)。
 
 ![历史对话：已保存的会话列表](docs/images/ui-history.png)
 
@@ -142,7 +142,7 @@
 | 三栏外壳 | 启动 | 左栏 200 导航 + 中栏 480 起页面（首项聊天）+ 右栏 280 状态面板，窗口内容 960×600 |
 | 中栏对话 | 在输入盒发送消息 | 拉起 `dsh --profile ondra` 子进程，JSON-RPC over stdio，默认路由到本机网关 |
 | 插件扩展页 | 打开「插件」 | 合并随包清单 18 条与装配层当前条目，可开关（改 YAML 注释，下次连内核生效） |
-| 记忆星图 | 打开「记忆」 | 读 `~/.ondra/user/ondra.db` 的 `v_memory_active` / `v_link_all` 等只读视图，按 id 哈希确定性排布；「记忆链路」沿来源原话→事实→关联→回想只读展开；「召回时间线」读 `~/.ondra/logs/ondra-code.log` 的 `inject.*` 记账（新格式带 session/persona，旧格式按可见记忆降级） |
+| 记忆星图 | 打开「记忆」 | 读 `~/.ondra/user/ondra.db` 的 `v_memory_active` / `v_link_all` / `v_event_members` 等只读视图，按 id 哈希确定性排布；「记忆链路」沿来源原话→事实→事件阶段/关联→回想只读展开；「召回时间线」读 `~/.ondra/logs/ondra-code.log` 的 `inject.*` 记账（新格式带 session/persona，旧格式按可见记忆降级） |
 | 历史对话 | 打开「历史」 | 读内核会话库，标题取第一句用户消息，按最后活动倒序 |
 | 备份与时间线 | 打开「备份」 | 内容寻址快照；时间线整窗接管，滚轮/↑↓ 穿梭、`⏎` 恢复、`esc` 退出 |
 | 记忆导入导出 | 打开「导入导出」 | 导出 Markdown / JSON，导入真写库，id + 文本双重去重 |
@@ -170,7 +170,7 @@
 | ondra-ui | 三栏外壳、注册表、引导挂载点 | ✓ |
 | ondra-onboarding | 桌面首次启动分五步配置（称呼、人设、通道、API、权限），可从上次进度继续；自定义 API 可在引导内「测试连接」，自动来源会说明依赖本机 Magpie 网关并可检查连通性。手机欢迎页可直达模型设置 | ✓ |
 | ondra-status | 状态面板：真读 ondra.db / 日志 / 端口探活 | ✓ |
-| ondra-memory | 记忆星图：真读 memory_fact / memory_link 视图，含只读记忆链路与逐轮召回时间线 | ✓ |
+| ondra-memory | 记忆星图：真读 memory_fact / memory_link / memory_event_member 视图，含只读记忆链路、事件阶段链与逐轮召回时间线 | ✓ |
 | ondra-history | 历史对话 + 会话行点开只读详情 | ✓ |
 | ondra-plugins | 插件管理：清单 18 项 + 装配层，开关真改 YAML | ✓ |
 | ondra-backup | 备份还原：真文件 + 时间线 + 平台守卫 | ✓ |
@@ -248,7 +248,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经 `/usr/bin/sqlite3 -json` 读取） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1045 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1051 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -525,7 +525,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1045 pass / 47 skip（`flutter test`）
+└── test/                         1051 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -558,7 +558,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 155 通过 / 1 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1045 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1051 通过 / 47 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -622,7 +622,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 |---|---|---|
 | Windows 发布包自带运行时与 exe 安装程序 | `1.0.0` | 已交付 |
 | Windows / Linux 原生窗口尺寸下沉 | 下一正式版 | 已完成（待发版） |
-| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线与新日志的角色/会话严格归属已完成（事件阶段/逐条打分路径待扩展） |
+| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线、新日志角色/会话严格归属与事件阶段链已完成（逐条打分路径/多事件归属待扩展） |
 | 帧率与冷启动基准测试 | 下一正式版 | 基线已完成（真机帧率待测） |
 | 真实用户上手（首次引导） | 下一正式版 | 模型连接测试与网关说明已完成（首轮真实用户走查/安装包实测待补） |
 

@@ -1,4 +1,5 @@
 import '../../../../../app/demo_flag.dart';
+import 'memory_event_model.dart';
 import 'memory_types.dart';
 
 Future<List<MemoryVersion>> loadMemoryHistory(String id) async => const [];
@@ -78,3 +79,17 @@ MemorySnapshot _demoSnapshot() {
   return MemorySnapshot(facts: facts, links: links);
 }
 // ── TEMP-DEMO 结束 ─────────────────────────────────────────────────────
+
+
+Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
+  required List<String> visibleIds,
+  String? personaId,
+  String? dbPath,
+  bool? eventAnnotationsEnabled,
+}) async => MemoryEventSnapshot.empty(
+  note: '浏览器预览没有本地文件系统，读不到事件成员；请在桌面应用里查看。',
+  annotationsEnabled: eventAnnotationsEnabled ?? false,
+  annotationsNote: eventAnnotationsEnabled == true
+      ? '浏览器预览无法读取本机事件标注。'
+      : '事件标注实验开关 event-annotations 关闭：只显示主事件成员与阶段，不读取可选标注。',
+);

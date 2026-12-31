@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_chain.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_event_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';
@@ -274,16 +275,26 @@ void main() {
     final originalSnapshot = memorySnapshotLoader;
     final originalHistory = memoryHistoryLoader;
     final originalRevisions = memoryRevisions;
+    final originalEvents = memoryEventLoader;
 
     tearDown(() {
       memorySnapshotLoader = originalSnapshot;
       memoryHistoryLoader = originalHistory;
       memoryRevisions = originalRevisions;
+      memoryEventLoader = originalEvents;
     });
 
     Future<void> pumpPage(WidgetTester tester, MemorySnapshot snapshot) async {
       memorySnapshotLoader = () async => snapshot;
       memoryRevisions = () => const Stream<StatusRevision>.empty();
+      memoryEventLoader = ({
+        required List<String> visibleIds,
+        String? personaId,
+        String? dbPath,
+        bool? eventAnnotationsEnabled,
+      }) async => const MemoryEventSnapshot.empty(
+        annotationsNote: '事件标注实验开关 event-annotations 关闭：只显示主事件成员与阶段，不读取可选标注。',
+      );
       tester.view.physicalSize = const Size(960, 660);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);

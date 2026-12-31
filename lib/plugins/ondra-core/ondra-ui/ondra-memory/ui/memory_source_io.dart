@@ -7,6 +7,8 @@ import '../../ondra-chat/ui/chat_client.dart';
 import 'memory_types.dart';
 import '../../contracts/memory_current.dart';
 import '../../contracts/memory_sql.dart';
+import '../../ondra-settings/ui/profile_config.dart';
+import 'memory_event_model.dart';
 import '../../../../../app/home_dir.dart';
 
 /// 本机的 `sqlite3` 命令行。解析交给 `app/sqlite_cli.dart`：
@@ -223,6 +225,246 @@ order by c.version desc, c.position
     }
   }
   return versions.values.toList();
+}
+
+/// 读当前角色可见快照里的事件成员/阶段链。
+///
+/// 只查 `v_event_members` / `v_event_member_annotations` 两张只读视图，
+/// 并按 `visibleIds`（当前星图快照里的可见事实）过滤；同事件的其他角色、
+/// 其他会话、已归档/删除/超出快照的成员只计数，不返回 id 或正文。
+/// `event-annotations` 开关关闭时只显示主事件成员与阶段，不读取可选标注；
+/// 旧库缺视图/表/列时返回可读说明，不抛错。
+Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
+  required List<String> visibleIds,
+  String? personaId,
+  String? dbPath,
+  bool? eventAnnotationsEnabled,
+}) async {
+  final annotationsEnabled =
+      eventAnnotationsEnabled ?? _eventAnnotationsEnabled();
+  String? annotationsNote;
+  if (!annotationsEnabled) {
+    annotationsNote =
+        '事件标注实验开关 event-annotations 关闭：只显示主事件成员与阶段，不读取可选标注。';
+  }
+  final db = File(dbPath ?? _memoryPath);
+  if (!db.existsSync()) {
+    return MemoryEventSnapshot.empty(
+      note: '还没有可供本机读取的记忆库；内核第一次收到对话后会创建。',
+      annotationsEnabled: annotationsEnabled,
+      annotationsNote: annotationsNote,
+    );
+  }
+  final owner = personaId ?? currentMemoryPersona;
+  if (owner == null) {
+    return MemoryEventSnapshot.empty(
+      note: '等角色就绪后再查看事件阶段。',
+      annotationsEnabled: annotationsEnabled,
+      annotationsNote: annotationsNote,
+    );
+  }
+  final ids = <String>{
+    for (final id in visibleIds)
+      if (id.trim().isNotEmpty) id.trim(),
+  };
+  if (ids.isEmpty) {
+    return MemoryEventSnapshot.empty(
+      annotationsEnabled: annotationsEnabled,
+      annotationsNote: annotationsNote,
+    );
+  }
+
+  try {
+    final memberRows = await _query(
+      db.path,
+      'select fact_id, event_id, stage, at, ordinal, session_id '
+      'from v_event_members '
+      'where owner_key = ${_quote(owner)} and fact_id in (${_inClause(ids)})',
+    );
+    final rawMembers = <String, MemoryEventMember>{};
+    final eventSessions = <String, String>{};
+    var malformed = 0;
+    for (final row in memberRows) {
+      final factId = _text(row['fact_id']);
+      final eventId = _text(row['event_id']);
+      final stage = _text(row['stage']);
+      final sessionId = _text(row['session_id']);
+      if (factId.isEmpty || eventId.isEmpty || !ids.contains(factId)) {
+        malformed += 1;
+        continue;
+      }
+      final existing = eventSessions[eventId];
+      if (existing != null && existing != sessionId) {
+        // 同一事件混入不同会话是坏数据：跳过冲突行，不把两个会话拼成一条链。
+        malformed += 1;
+        continue;
+      }
+      eventSessions[eventId] = sessionId;
+      rawMembers[factId] = MemoryEventMember(
+        factId: factId,
+        eventId: eventId,
+        stage: stage,
+        at: _time(row['at']),
+        ordinal: _int(row['ordinal'], 0),
+      );
+    }
+    if (rawMembers.isEmpty) {
+      return MemoryEventSnapshot.empty(
+        note: malformed > 0 ? '事件成员表里有 $malformed 行无法解析，已忽略。' : null,
+        annotationsEnabled: annotationsEnabled,
+        annotationsNote: annotationsNote,
+      );
+    }
+
+    final eventIds = {for (final member in rawMembers.values) member.eventId};
+    final eventRows = await _query(
+      db.path,
+      'select fact_id, event_id, stage, at, ordinal, session_id '
+      'from v_event_members '
+      'where owner_key = ${_quote(owner)} '
+      'and event_id in (${_inClause(eventIds)})',
+    );
+
+    final annotations = <String, MemoryEventAnnotation>{};
+    var annotationsReadable = false;
+    if (annotationsEnabled) {
+      try {
+        final annotationRows = await _query(
+          db.path,
+          'select fact_id, annotations from v_event_member_annotations '
+          'where fact_id in (${_inClause(ids)})',
+        );
+        annotationsReadable = true;
+        var badAnnotations = 0;
+        for (final row in annotationRows) {
+          final factId = _text(row['fact_id']);
+          final raw = _text(row['annotations']);
+          if (!ids.contains(factId) || raw.trim().isEmpty) continue;
+          try {
+            final decoded = jsonDecode(raw);
+            if (decoded is! Map) {
+              badAnnotations += 1;
+              continue;
+            }
+            final person = decoded['person'];
+            annotations[factId] = MemoryEventAnnotation(
+              kind: _text(decoded['kind']),
+              hasFocus: decoded['focus'] is List,
+              hasPeer:
+                  decoded['peer'] is List ||
+                  (person is String && person.trim().isNotEmpty),
+              change: decoded['change'] == true,
+              during: decoded['during'] is List
+                  ? (decoded['during'] as List).length
+                  : 0,
+            );
+          } on FormatException {
+            badAnnotations += 1;
+          }
+        }
+        if (badAnnotations > 0) {
+          annotationsNote = '有 $badAnnotations 条事件标注无法解析，已忽略。';
+        }
+      } on ProcessException {
+        annotationsNote =
+            '当前库缺少可选事件标注列或视图（旧库或尚未启用过）；主事件成员仍可显示。';
+      } on Object {
+        annotationsNote = '暂时读不到可选事件标注；主事件成员仍可显示。';
+      }
+    }
+
+    final byFact = <String, MemoryEventMember>{};
+    final byEvent = <String, List<MemoryEventMember>>{};
+    final hidden = <String, int>{};
+    for (final eventId in eventIds) {
+      final sessionId = eventSessions[eventId] ?? '';
+      final list = <MemoryEventMember>[];
+      for (final row in eventRows) {
+        if (_text(row['event_id']) != eventId) continue;
+        if (_text(row['session_id']) != sessionId) continue;
+        final factId = _text(row['fact_id']);
+        if (factId.isEmpty) {
+          malformed += 1;
+          continue;
+        }
+        if (!ids.contains(factId)) {
+          hidden[eventId] = (hidden[eventId] ?? 0) + 1;
+          continue;
+        }
+        list.add(
+          MemoryEventMember(
+            factId: factId,
+            eventId: eventId,
+            stage: _text(row['stage']),
+            at: _time(row['at']),
+            ordinal: _int(row['ordinal'], 0),
+            annotation: annotations[factId],
+          ),
+        );
+      }
+      list.sort((a, b) {
+        final at = (a.at?.millisecondsSinceEpoch ?? 0).compareTo(
+          b.at?.millisecondsSinceEpoch ?? 0,
+        );
+        if (at != 0) return at;
+        final ordinal = a.ordinal.compareTo(b.ordinal);
+        if (ordinal != 0) return ordinal;
+        return a.factId.compareTo(b.factId);
+      });
+      byEvent[eventId] = List.unmodifiable(list);
+      for (final member in list) {
+        byFact[member.factId] = member;
+      }
+    }
+    for (final entry in rawMembers.entries) {
+      byFact.putIfAbsent(entry.key, () => entry.value);
+      final existing = byEvent[entry.value.eventId];
+      if (existing == null || existing.isEmpty) {
+        byEvent[entry.value.eventId] = [entry.value];
+      }
+    }
+    return MemoryEventSnapshot(
+      byFact: Map.unmodifiable(byFact),
+      byEvent: Map.unmodifiable(byEvent),
+      hiddenByEvent: Map.unmodifiable(hidden),
+      note: malformed > 0 ? '事件成员表里有 $malformed 行无法解析，已忽略。' : null,
+      annotationsEnabled: annotationsEnabled,
+      annotationsReadable: annotationsReadable,
+      annotationsNote: annotationsNote,
+    );
+  } on ProcessException catch (error) {
+    final message = error.message;
+    final missingTable = message.contains('no such table');
+    final note = missingTable && message.contains('v_event_members')
+        ? '旧版记忆库没有事件成员视图（v_event_members）；需要内核更新后重启创建，未显示阶段链。'
+        : missingTable && message.contains('memory_event_member')
+        ? '记忆库还没有事件成员表（尚未完成事件整理）；未显示阶段链。'
+        : message.contains('no such column')
+        ? '事件成员表是旧结构，缺少阶段链所需列；未显示阶段链。'
+        : '读不到事件成员：${message.replaceFirst('ProcessException: ', '')}';
+    return MemoryEventSnapshot.empty(
+      note: note,
+      annotationsEnabled: annotationsEnabled,
+      annotationsNote: annotationsNote,
+    );
+  } on Object catch (error) {
+    return MemoryEventSnapshot.empty(
+      note: '解析事件成员失败：$error',
+      annotationsEnabled: annotationsEnabled,
+      annotationsNote: annotationsNote,
+    );
+  }
+}
+
+bool _eventAnnotationsEnabled() {
+  try {
+    final raw =
+        readPluginConfigField('ondra-memory-graph', 'event-annotations') ??
+        readPluginConfigField('ondra-memory-graph', 'eventAnnotations');
+    return raw?.trim().toLowerCase() == 'true';
+  } on Object {
+    return false;
+  }
 }
 
 String get _memoryPath =>
