@@ -8,7 +8,7 @@
 
 # 空谷 Ondra
 
-桌面陪伴体。本仓库是 **1.0.0 正式版**（tag `v1.0.0`）：Flutter 写的三栏桌面界面，左栏导航、中栏页面、
+桌面陪伴体。本仓库是 **1.1.0 正式版**（tag `1.1.0`）：Flutter 写的三栏桌面界面，左栏导航、中栏页面、
 右栏是**状态面板**（1.0.1 起锁死，聊天搬到了中栏）。能力边界由 Cordis 插件决定，页面只读插件投影出来的状态。
 
 应用名是 **空谷 Ondra**（窗口标题、Web 标题、关于页）；界面里的品牌锁定只写短名「空谷」
@@ -24,8 +24,8 @@
 
 | 位置 | 值 | 说明 |
 |---|---|---|
-| `pubspec.yaml` | `version: 1.0.0+24` | 语义版本 + 构建号 |
-| `lib/app/version.dart` | `ondraVersion = '1.0.0'` | 界面与「关于」页读这里 |
+| `pubspec.yaml` | `version: 1.1.0+31` | 语义版本 + 构建号 |
+| `lib/app/version.dart` | `ondraVersion = '1.1.0'` | 界面与「关于」页读这里 |
 | 启动屏 | 标记 + `空谷` + `记得住，也帮得上`（`ondraSlogan`） | 冷启动第一帧即可见，不显示版本号 |
 
 ## 运行
@@ -255,7 +255,7 @@ lib/
    │  │  ├─ ondra-beichen-api/ ondra-llama/ ondra-browser/
    │  │  ├─ ondra-model/ ondra-store/ ondra-runtime/
    │  │  ├─ ondra-logs/          ← 下辖 ondra-log-dialog/-plugin/-system
-   │  │  ├─ ondra-settings/      ← 下辖 5 个设置分类
+   │  │  ├─ ondra-settings/      ← 下辖 4 个设置分类
    │  │  └─ ondra-onboarding/ ondra-font/ ondra-locale/
    │  └─ ondra-flutter/          占位：平台能力（窗口 / 托盘 / 文件 / 进程）
    ├─ ondra-extensions/          随包默认、可关闭（当前为空）
@@ -745,7 +745,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 纸片层（玻璃上圆角 12 + 4px 缝） | 完成 |
 | 深色模式（跟随系统，原生玻璃同步） | 完成；设置面板导航条与主题行已适配 |
 | 右栏四态（收纳 / 展开 / 进沉浸 / 退沉浸） | 完成；共用一条宽度轨道，可中途折返；左栏开合不受影响，沉浸内容限宽 720 |
-| 设置面板 5 类（通用 / 模型基座 / 通道 / 人设 / 关于） | 结构与取值完成；对话、记忆、语音并在人设里，隐私、反馈并在关于里 |
+| 设置面板 4 类（通用 / 模型连接 / 人设 / 关于） | 结构与取值完成；对话、记忆、语音并在人设里，隐私、反馈并在关于里 |
 | 模型基座 | 按 DSH 的 provider / model 字段实现；六类来源（官方 / 合作 / 免费 / 自定义 / 本地部署 / 本地网关）+ 预设 + 端点检测。写钥匙串待平台层 |
 | 中栏对话 | **能说话**：`dsh --profile ondra` 子进程（JSON-RPC over stdio），默认路由到本机网关 magpie（`127.0.0.1:3425`），不填密钥、不联外网；`dsh_sidecar_test` 实测取回正文与用量 |
 | 人设 | 内置哦鲸鲸；加载 / 热切换 / 重载走 `ondra-persona` 投影；自定义包与偏好走导入导出页，落 `~/.ondra/user/personas/` |
@@ -766,7 +766,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 814 通过 / 4 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1019 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）
 ```

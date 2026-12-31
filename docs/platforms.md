@@ -1,6 +1,6 @@
 # 平台支持
 
-空谷 Ondra 1.0.0 的目标是**一套 Dart 代码，七个端**。当前工程不含任何平台插件
+空谷 Ondra 1.1.0 的目标是**一套 Dart 代码，七个端**。当前工程不含任何平台插件
 （没有相机、蓝牙、窗口管理、文件选择等原生依赖），所以画面与交互在七个端上完全一致，
 差异只存在于「窗口外壳」和「输入方式」。
 
@@ -10,7 +10,7 @@
 | iOS | `ios/` | 工程已生成，非目标形态 | `flutter build ios --release` | Xcode 16+、CocoaPods |
 | Windows | `windows/` | 正式版提供安装包 / `.zip` | `flutter build windows --release` | VS 2022 + Desktop C++ |
 | macOS | `macos/` | 正式版提供 `.dmg` / `.zip` | `flutter build macos --release` | Xcode 16+（仅有 CLT 不可用） |
-| Linux | `linux/` | 工程已生成，未随 `v1.0.0` 发布安装包 | `flutter build linux --release` | clang、ninja、GTK3 开发包 |
+| Linux | `linux/` | 工程已生成，未随 `1.1.0` 发布安装包 | `flutter build linux --release` | clang、ninja、GTK3 开发包 |
 | Web | `web/` | 可构建，受浏览器限制 | `flutter build web --release` | 无 |
 | HarmonyOS | `ohos/` | 工程已生成，非目标形态 | `flutter build hap --release` | 社区 OHOS Flutter SDK（见下） |
 

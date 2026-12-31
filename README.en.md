@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1015%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1019%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -208,7 +208,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read via `/usr/bin/sqlite3 -json`) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 814 pass / 4 skip |
+| Tests | `flutter test` | 1019 pass / 47 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -371,7 +371,7 @@ Ondra/
 ├── assets/                       brand, personas, icons
 ├── docs/                         design-notes.md, platforms.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh
-└── test/                         814 pass / 4 skip (`flutter test`)
+└── test/                         1019 pass / 47 skip (`flutter test`)
 ```
 
 ---
@@ -382,10 +382,10 @@ Measured locally on macOS:
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 153 gates (128 JS + 23 Python + 1 shell + 1 Dart) all green | Gate scripts under `tool/` |
+| Gates and regression | 153 passed / 1 skipped / 154 gates (129 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 814 pass / 4 skip | `flutter test --reporter expanded` |
+| Tests | 1019 pass / 47 skip | `flutter test --reporter expanded` |
 
 Not measured: frame rate, memory footprint, cold start. No numbers are published before benchmarks exist.
 
