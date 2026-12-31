@@ -85,7 +85,7 @@ channel / emotion / model / relationship / runtime / store / voice 七个目录
 | ondra-plugins | `ondra-ui/ondra-plugins` | 导入 / 安装 / 卸载 / 导出 |
 | ondra-chat | `ondra-ui/ondra-chat` | 中栏聊天整块（`chat_page.dart`）+ 内核接线；右栏不再放它 |
 
-界面侧的 15 条清单在 `assets/plugins/manifest.json`（插件扩展页的数据源）。
+界面侧的 18 条清单在 `assets/plugins/manifest.json`（插件扩展页的数据源）。
 
 ## 三、单个插件内部结构
 

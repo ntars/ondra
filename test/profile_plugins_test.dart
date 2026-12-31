@@ -407,6 +407,11 @@ void main() {
     addTearDown(client.dispose);
     await client.load();
     expect(client.error, isNull);
+    // 随包内核已经随应用分发，回退清单不能还写「待接入运行时」。
+    final kernel = client.entries.firstWhere((e) => e.id == 'dsh-base');
+    expect(kernel.desc, isNot(contains('待接入运行时')));
+    expect(kernel.desc, contains('随包运行'));
+    expect(kernel.switchable, isFalse);
     final identity = client.entries.firstWhere((e) => e.id == 'ondra-identity');
     expect(identity.kind, 'core');
     expect(identity.switchable, isFalse);

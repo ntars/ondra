@@ -35,7 +35,7 @@
       "builtIn": true,
       "enabled": true,
       "glyph": "assets/icons/sparkles.svg",
-      "desc": "agent 循环、会话日志、系统提示词、工具执行与 LLM 适配。待接入运行时。",
+      "desc": "agent 循环、会话日志、系统提示词、工具执行与 LLM 适配；随包运行，无需另装 Node 或内核。",
       "group": "kernel"
     },
     {
