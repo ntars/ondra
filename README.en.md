@@ -382,7 +382,7 @@ Measured locally on macOS:
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 151 gates (127 JS + 23 Python + 1 shell) all green | Gate scripts under `tool/` |
+| Gates and regression | 153 gates (128 JS + 23 Python + 1 shell + 1 Dart) all green | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
 | Tests | 814 pass / 4 skip | `flutter test --reporter expanded` |
