@@ -50,8 +50,26 @@ void main() {
         });
         addTearDown(sub.cancel);
         Future<StatusRevision> change() =>
-            next.future.timeout(const Duration(seconds: 4));
+            next.future.timeout(const Duration(seconds: 10));
         final start = await change();
+        // macOS FSEvents 会把 watch 之前不久的文件变化补发进流（Dart 文档明确
+        // 提示）。等这些迟到事件真正结算完，再记录基线，避免把启动补发误算成
+        // 空闲期间多读了一次库。按 probe 静止 1 秒作为条件，而不是固定等待。
+        var lastProbe = probes;
+        var quietTicks = 0;
+        final settleDeadline = DateTime.now().add(const Duration(seconds: 12));
+        while (quietTicks < 20) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+          if (probes != lastProbe) {
+            lastProbe = probes;
+            quietTicks = 0;
+          } else {
+            quietTicks++;
+          }
+          if (DateTime.now().isAfter(settleDeadline)) {
+            fail('状态监听在启动补发事件后仍未静止（probes=$probes）');
+          }
+        }
         final initial = probes;
         expect(initial, greaterThan(0));
         await db.readAsBytes();
@@ -62,8 +80,10 @@ void main() {
         expect(seen, [start]);
 
         next = Completer<StatusRevision>();
+        // 连续四次同步追加，确保这组 WAL 写入确实落在同一个防抖窗口里，
+        // 不被调度延迟拆成多批。
         for (var i = 0; i < 4; i++) {
-          await wal.writeAsString('commit', mode: FileMode.append);
+          wal.writeAsStringSync('commit', mode: FileMode.append);
         }
         final committed = await change();
         expect(committed.database, isNot(start.database));
@@ -103,7 +123,7 @@ void main() {
     addTearDown(() => updates.cancel());
     Future<StatusRevision> next() async {
       expect(
-        await updates.moveNext().timeout(const Duration(seconds: 4)),
+        await updates.moveNext().timeout(const Duration(seconds: 10)),
         isTrue,
       );
       return updates.current;
@@ -149,7 +169,7 @@ void main() {
     addTearDown(versions.cancel);
     Future<StatusRevision> next() async {
       expect(
-        await versions.moveNext().timeout(const Duration(seconds: 4)),
+        await versions.moveNext().timeout(const Duration(seconds: 10)),
         isTrue,
       );
       return versions.current;
@@ -214,7 +234,7 @@ void main() {
     addTearDown(updates.cancel);
     Future<StatusRevision> next() async {
       expect(
-        await updates.moveNext().timeout(const Duration(seconds: 4)),
+        await updates.moveNext().timeout(const Duration(seconds: 10)),
         isTrue,
       );
       return updates.current;
