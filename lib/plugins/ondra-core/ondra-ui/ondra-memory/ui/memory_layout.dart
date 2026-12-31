@@ -64,7 +64,7 @@ MemoryPoint _pointAt(MemoryRecord fact, int index, int total, List<int> links) {
   return MemoryPoint(
     record: fact,
     label: _shorten(fact.text),
-    kind: _kindOf(fact.category),
+    kind: memoryKindOf(fact.category),
     x: x,
     y: y,
     // 强度参与节点大小与连线深浅，留一个下限：显著度 0 的记忆
@@ -74,15 +74,6 @@ MemoryPoint _pointAt(MemoryRecord fact, int index, int total, List<int> links) {
     recalledAt: _recalledAt(fact.lastHitAt),
   );
 }
-
-/// `category` → 四档黑度。库里的值是内核定的，不认识的归到「事实」，
-/// 不往下猜——猜错类别比不分类更误导。
-MemoryKind _kindOf(String category) => switch (category) {
-  'preference' => MemoryKind.preference,
-  'event' => MemoryKind.event,
-  'self' => MemoryKind.self,
-  _ => MemoryKind.fact,
-};
 
 /// 确定性伪随机：FNV-1a 再混一个盐。
 ///

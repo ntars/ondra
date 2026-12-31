@@ -51,3 +51,64 @@ class MemoryPoint {
   final List<int> links;
   final String recalledAt;
 }
+/// `category` → 四档黑度。库里的值是内核定的，不认识的归到「事实」。
+MemoryKind memoryKindOf(String category) => switch (category) {
+  'preference' => MemoryKind.preference,
+  'event' => MemoryKind.event,
+  'self' => MemoryKind.self,
+  _ => MemoryKind.fact,
+};
+
+/// 把 `memory_link.relation` 翻成界面能读懂的词。未知关系原样展示，
+/// 不为它编造语义；空关系显示「关联」。
+String memoryRelationLabel(String relation) {
+  final value = relation.trim();
+  return switch (value) {
+    'same_topic' => '同主题',
+    'continuation' => '事件进展',
+    'cooccur' => '共现',
+    'surreal' => '荒诞联想',
+    'approved' => '人工批准',
+    '' => '关联',
+    _ => value,
+  };
+}
+
+/// 从当前事实出发的一跳关联（只读投影）。
+class MemoryChainLink {
+  const MemoryChainLink({required this.link, required this.other});
+
+  final MemoryLinkRecord link;
+  final MemoryRecord other;
+}
+
+/// 找出 [factId] 的可见一跳关联，按权重从高到低排列；端点不在本次快照里的
+/// 边、自环都不返回。边表是无向的，两个方向都算。
+List<MemoryChainLink> memoryChainLinks(
+  MemorySnapshot snapshot,
+  String factId,
+) {
+  final byId = <String, MemoryRecord>{
+    for (final fact in snapshot.facts) fact.id: fact,
+  };
+  final out = <MemoryChainLink>[];
+  for (final link in snapshot.links) {
+    final otherId = link.from == factId
+        ? link.to
+        : (link.to == factId ? link.from : null);
+    if (otherId == null || otherId == factId) continue;
+    final other = byId[otherId];
+    if (other == null) continue;
+    out.add(MemoryChainLink(link: link, other: other));
+  }
+  out.sort((a, b) {
+    final weight = b.link.weight.compareTo(a.link.weight);
+    if (weight != 0) return weight;
+    final relation = memoryRelationLabel(
+      a.link.relation,
+    ).compareTo(memoryRelationLabel(b.link.relation));
+    if (relation != 0) return relation;
+    return a.other.id.compareTo(b.other.id);
+  });
+  return out;
+}

@@ -16,6 +16,7 @@
 | 分享（会话/文本外发） | 本项目自研（宿主分享通道） | MIT | OHOS 无端上证据（§15.5 标 ✗）；iOS / Web 走宿主 share sheet |
 | 自动更新（发布包/刷新即更新） | 本项目自研（宿主生命周期） | MIT | Linux 手动、iOS / OHOS 无端上证据（§15.5 标 ✗）；Web 刷新即更新 |
 | 备份 / 恢复 / 记忆提炼 | 内核包 `dsh-memory-*` / `dsh-session-*`；备份 UI 本项目自研 | 内核包随上游 MIT；UI MIT | 随会话在远端（R3）持久化；本端只做展示与导出 |
+| 记忆链路（来源→事实→关联→回想） | 本项目自研 UI（只读 `v_memory_active` / `v_fact_all` / `v_link_all` / `v_memory_versions` / `v_memory_sources`） | MIT | Web 无本地库时如实说明读不到；iOS / OHOS 随远端会话只读展示 |
 | 身份 / 人设 / 情绪 / 危机干预 | 本项目插件闭包 `plugin-profile/node_modules/@ondra/cordis-plugin-ondra-*` | MIT | 与对话同构，R3 远端会话同样挂载插件闭包 |
 
 ## 不从零重写（§15.4 对齐）

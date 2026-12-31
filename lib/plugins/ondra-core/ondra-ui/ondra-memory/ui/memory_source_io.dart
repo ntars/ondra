@@ -52,10 +52,36 @@ Future<MemorySnapshot> loadMemorySnapshot({
       '${activeMemorySql(owner)} order by f.salience desc, f.created_at desc, f.id limit 64',
     );
     final ids = <String>{};
-    final facts = <MemoryRecord>[];
+    final uniqueRows = <Map<String, dynamic>>[];
     for (final row in factRows) {
       final id = _text(row['id']);
       if (id.isEmpty || !ids.add(id)) continue;
+      uniqueRows.add(row);
+    }
+
+    // 额外读数（命中/提及/修订/署名）来自 v_fact_all。旧库或损坏的视图
+    // 读不到时保留基本事实，不让整张星图因为一个统计字段变空。
+    final metaById = <String, Map<String, dynamic>>{};
+    if (ids.isNotEmpty) {
+      try {
+        final metaRows = await _query(
+          db.path,
+          'select id, hits, times_said, revisions, by from v_fact_all '
+          'where id in (${_inClause(ids)})',
+        );
+        for (final row in metaRows) {
+          final id = _text(row['id']);
+          if (id.isNotEmpty) metaById[id] = row;
+        }
+      } on Object {
+        // 旧视图没有这些列：留默认值，星图仍可看。
+      }
+    }
+
+    final facts = <MemoryRecord>[];
+    for (final row in uniqueRows) {
+      final id = _text(row['id']);
+      final meta = metaById[id];
       facts.add(
         MemoryRecord(
           id: id,
@@ -65,6 +91,10 @@ Future<MemorySnapshot> loadMemorySnapshot({
           salience: _number(row['salience'], 50).clamp(0, 100).toDouble(),
           createdAt: _time(row['created_at']),
           lastHitAt: _time(row['last_hit_at']),
+          hits: _int(meta?['hits'], 0),
+          timesSaid: _int(meta?['times_said'], 0),
+          revisions: _int(meta?['revisions'], 0),
+          by: _text(meta?['by']),
         ),
       );
     }
@@ -73,15 +103,27 @@ Future<MemorySnapshot> loadMemorySnapshot({
     // 已归档记忆之间大量已批准关联把名额占满，活跃的记忆反而没有线
     //（alpha.17 审查：「星图有真实关联却画不出线」）。
     // SQL 过滤让 limit 用在真正会画出来的线上。
-    final linkRows = ids.isEmpty
-        ? const <Map<String, dynamic>>[]
-        : await _query(
-            db.path,
-            'select from_id, to_id, weight from v_link_all '
-            'where coalesce(approved, 1) = 1 '
-            'and from_id in (${_inClause(ids)}) '
-            'and to_id in (${_inClause(ids)}) limit 256',
-          );
+    var linkRows = const <Map<String, dynamic>>[];
+    if (ids.isNotEmpty) {
+      try {
+        linkRows = await _query(
+          db.path,
+          'select from_id, to_id, relation, weight, hits, last_fired_at, '
+          'created_at, approved, surreal from v_link_all '
+          'where coalesce(approved, 1) = 1 '
+          'and from_id in (${_inClause(ids)}) '
+          'and to_id in (${_inClause(ids)}) limit 256',
+        );
+      } on ProcessException {
+        // 旧版 v_link_all 只有三列：退回基本关联，不把星图整页判成读不到。
+        linkRows = await _query(
+          db.path,
+          'select from_id, to_id, weight from v_link_all '
+          'where from_id in (${_inClause(ids)}) '
+          'and to_id in (${_inClause(ids)}) limit 256',
+        );
+      }
+    }
 
     final links = <MemoryLinkRecord>[];
     for (final row in linkRows) {
@@ -94,6 +136,12 @@ Future<MemorySnapshot> loadMemorySnapshot({
           from: from,
           to: to,
           weight: _number(row['weight'], 0.5),
+          relation: _text(row['relation']),
+          hits: _int(row['hits'], 0),
+          approved: _flag(row['approved'], true),
+          surreal: _flag(row['surreal'], false),
+          createdAt: _time(row['created_at']),
+          lastFiredAt: _time(row['last_fired_at']),
         ),
       );
     }
@@ -240,6 +288,23 @@ String _inClause(Iterable<String> values) =>
 double _number(Object? value, double fallback) {
   if (value is num) return value.toDouble();
   if (value is String) return double.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+int _int(Object? value, int fallback) {
+  if (value is num) return value.toInt();
+  if (value is String) return int.tryParse(value) ?? fallback;
+  return fallback;
+}
+
+bool _flag(Object? value, bool fallback) {
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  if (value is String) {
+    final text = value.trim().toLowerCase();
+    if (text == '1' || text == 'true') return true;
+    if (text == '0' || text == 'false') return false;
+  }
   return fallback;
 }
 

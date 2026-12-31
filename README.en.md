@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1019%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1026%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -53,7 +53,7 @@ Three columns are the shape of the interface: navigation (200) · current page (
 
 ![Memory graph: memory points rendered as neurons](docs/images/en/ui-memory.png)
 
-**Memory graph** — memory is not a search box but a graph: nodes are facts, edges are the clues that led to them. The side panel gives the selected node's source counts, links, salience and last recall. The page reads a projection view only; when the store cannot be opened it says exactly that instead of drawing fake nodes.
+**Memory graph** — memory is not a search box but a graph: nodes are facts, edges are associations. With a node selected, "Memory chain" walks a read-only path from source quotes → the current fact → link basis (relation, weight, hits) → recall state, and each related fact can be opened to continue along the chain. The page reads projection views only; when the store cannot be opened it says exactly that instead of drawing fake nodes. Details: [`docs/memory-chain.md`](docs/memory-chain.md).
 
 ![History: saved conversations](docs/images/en/ui-history.png)
 
@@ -144,7 +144,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 | [Developer mode](docs/developer-mode.md) | Enable it in About | View diagnostics in the chat and plugin pages. Off by default. |
 | Chat | Send a message | Spawns `dsh --profile ondra`, JSON-RPC over stdio, routed to the local gateway |
 | Plugin page | Open "Plugins" | Merges 18 bundled entries with the current assembly-layer entries; toggles apply on next kernel connection |
-| Memory map | Open "Memory" | Reads `memory_fact` / `memory_link` from `~/.ondra/user/ondra.db`, laid out deterministically by id hash |
+| Memory map | Open "Memory" | Reads read-only views such as `v_memory_active` / `v_link_all` from `~/.ondra/user/ondra.db`, laid out deterministically by id hash; "Memory chain" walks source → fact → association → recall |
 | History | Open "History" | Reads the kernel session store, titles from the first user message, newest activity first |
 | Backups and timeline | Open "Backups" | Content-addressed snapshots; the timeline takes the window, wheel / arrow keys to travel, `⏎` restore, `esc` exit |
 | Memory import/export | Open "Transfer" | Exports Markdown / JSON, imports really write to the database with id + text dedup |
@@ -208,7 +208,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read via `/usr/bin/sqlite3 -json`) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1019 pass / 47 skip |
+| Tests | `flutter test` | 1026 pass / 47 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -375,7 +375,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1019 pass / 47 skip (`flutter test`)
+└── test/                         1026 pass / 47 skip (`flutter test`)
 ```
 
 ---
@@ -409,7 +409,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 | Gates and regression | 154 passed / 1 skipped / 155 gates (130 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1019 pass / 47 skip | `flutter test --reporter expanded` |
+| Tests | 1026 pass / 47 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
@@ -471,7 +471,7 @@ Follows Keep a Changelog and semantic versioning.
 |---|---|---|
 | Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
 | Native window sizing on Windows / Linux | Next stable release | Implemented |
-| End-to-end memory pipeline visualisation | Later stable release | Planned |
+| End-to-end memory pipeline visualisation | Next stable release | Chain view done (event stages / recall injection pending) |
 | Frame-rate and cold-start benchmarks | Next stable release | Baseline done (real-device FPS pending) |
 
 All non-commitments.

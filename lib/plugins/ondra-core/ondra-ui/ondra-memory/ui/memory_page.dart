@@ -9,6 +9,7 @@ import '../../../../../design/dialog.dart';
 import '../../../../../design/primitives.dart';
 import 'memory_history.dart';
 import 'memory_archive.dart';
+import 'memory_chain.dart';
 import '../../contracts/memory_current.dart';
 import 'memory_layout.dart';
 import 'memory_model.dart';
@@ -77,6 +78,9 @@ class _MemoryPageState extends State<MemoryPage>
   /// 记忆点：从内核的 `memory_fact` / `memory_link` 读出来再排版，
   /// 坐标由 `memory_layout` 按 id 确定性算出，重绘不跳。
   List<MemoryPoint> _points = const <MemoryPoint>[];
+
+  /// 最近一次读取的原始投影；「记忆链路」dialog 需要用它查一跳关联。
+  MemorySnapshot? _snapshot;
 
   /// 读不到数据时的原因（库不存在 / 预览环境 / sqlite3 缺失）。
   /// 为空表示「读到了，只是真的没有记忆」。
@@ -157,6 +161,7 @@ class _MemoryPageState extends State<MemoryPage>
     setState(() {
       _persona = next;
       _points = const [];
+      _snapshot = null;
       _selected = 0;
       _hovered = null;
       _note = null;
@@ -179,6 +184,7 @@ class _MemoryPageState extends State<MemoryPage>
       setState(() {
         final previous = _points.isEmpty ? null : _points[_selected].record.id;
         _points = layoutMemoryPoints(snapshot);
+        _snapshot = snapshot;
         _note = snapshot.note;
         _hovered = null;
         _selected = math.max(
@@ -314,7 +320,26 @@ class _MemoryPageState extends State<MemoryPage>
           const SizedBox(height: 12),
           const _Legend(),
           const SizedBox(height: 12),
-          _MemoryDetail(point: point, links: point.links.length),
+          _MemoryDetail(
+            point: point,
+            links: point.links.length,
+            onOpenChain: () {
+              final snapshot =
+                  _snapshot ??
+                  MemorySnapshot(
+                    facts: [for (final p in _points) p.record],
+                    links: const [],
+                  );
+              OndraDialog.show<void>(
+                context,
+                MemoryChainDialog(
+                  snapshot: snapshot,
+                  initialId: point.record.id,
+                  persona: currentMemoryPersona,
+                ),
+              );
+            },
+          ),
         ],
       ),
     );
@@ -354,82 +379,106 @@ class _Legend extends StatelessWidget {
 
 /// 详情条：选中记忆的名称、类别、强度、关联数与最近回想。
 class _MemoryDetail extends StatelessWidget {
-  const _MemoryDetail({required this.point, required this.links});
+  const _MemoryDetail({
+    required this.point,
+    required this.links,
+    required this.onOpenChain,
+  });
 
   final MemoryPoint point;
   final int links;
+  final VoidCallback onOpenChain;
 
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return OndraPanel(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: point.kind.color.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Center(
-              child: Container(
-                width: 8,
-                height: 8,
+          Row(
+            children: [
+              Container(
+                width: 30,
+                height: 30,
                 decoration: BoxDecoration(
-                  color: point.kind.color,
+                  color: point.kind.color.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  point.record.text,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ondraText(
-                    14,
-                    weight: 500,
-                    color: s.ink,
-                    height: 20 / 14,
+                child: Center(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: point.kind.color,
+                      shape: BoxShape.circle,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  '${point.kind.label} · 关联 $links 条 · 强度 ${(point.strength * 100).round()}%',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: ondraText(11, color: s.ink45, height: 15 / 11),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (MediaQuery.sizeOf(context).width >= 700) ...[
-            Text(
-              point.recalledAt == '未回想' ? '未回想' : '最近回想 ${point.recalledAt}',
-              style: ondraText(11, color: s.ink45),
-            ),
-            const SizedBox(width: 14),
-          ],
-          OndraSmallButton(
-            label: '来源与变更',
-            height: 29,
-            fontSize: 12,
-            filled: false,
-            onTap: () => OndraDialog.show<void>(
-              context,
-              MemoryHistoryDialog(
-                record: point.record,
-                persona: currentMemoryPersona,
               ),
-            ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      point.record.text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ondraText(
+                        14,
+                        weight: 500,
+                        color: s.ink,
+                        height: 20 / 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${point.kind.label} · 关联 $links 条 · 强度 ${(point.strength * 100).round()}% · 回想 ${point.record.hits} 次',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ondraText(11, color: s.ink45, height: 15 / 11),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (MediaQuery.sizeOf(context).width >= 700)
+                Text(
+                  point.recalledAt == '未回想'
+                      ? '未回想'
+                      : '最近回想 ${point.recalledAt}',
+                  style: ondraText(11, color: s.ink45),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OndraSmallButton(
+                label: '记忆链路',
+                height: 29,
+                fontSize: 12,
+                filled: false,
+                onTap: onOpenChain,
+              ),
+              const SizedBox(width: 8),
+              OndraSmallButton(
+                label: '来源与变更',
+                height: 29,
+                fontSize: 12,
+                filled: false,
+                onTap: () => OndraDialog.show<void>(
+                  context,
+                  MemoryHistoryDialog(
+                    record: point.record,
+                    persona: currentMemoryPersona,
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

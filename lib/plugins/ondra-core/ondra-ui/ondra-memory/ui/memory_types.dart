@@ -10,6 +10,10 @@ class MemoryRecord {
     required this.salience,
     required this.createdAt,
     this.lastHitAt,
+    this.hits = 0,
+    this.timesSaid = 0,
+    this.revisions = 0,
+    this.by = '',
   });
 
   final String id;
@@ -25,6 +29,18 @@ class MemoryRecord {
 
   final DateTime? createdAt;
   final DateTime? lastHitAt;
+
+  /// 被回想的次数（`memory_fact.hits`）。0 是真实的新记忆读数。
+  final int hits;
+
+  /// 被提起的次数（`memory_fact.times_said`）。
+  final int timesSaid;
+
+  /// 修订次数（`memory_fact.revisions`）；版本链另由历史查询读取。
+  final int revisions;
+
+  /// 最初署名：`user` / `model` / `import` / `system`（旧库可能为空）。
+  final String by;
 }
 
 /// 一条关联：从哪条事实到哪条，权重 0–1。
@@ -33,11 +49,33 @@ class MemoryLinkRecord {
     required this.from,
     required this.to,
     required this.weight,
+    this.relation = '',
+    this.hits = 0,
+    this.approved = false,
+    this.surreal = false,
+    this.createdAt,
+    this.lastFiredAt,
   });
 
   final String from;
   final String to;
   final double weight;
+
+  /// 关联类型（`same_topic` / `cooccur` / `surreal` / `continuation` / `approved`）。
+  /// 旧库或旧视图可能没有这一列，留空，界面显示为「关联」。
+  final String relation;
+
+  /// 这条关联被命中/加固的次数。
+  final int hits;
+
+  /// 是否人工保留（剪枝豁免）。
+  final bool approved;
+
+  /// 是否荒诞联想（不进检索）。
+  final bool surreal;
+
+  final DateTime? createdAt;
+  final DateTime? lastFiredAt;
 }
 
 /// 一次读取的结果。

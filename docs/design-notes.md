@@ -760,7 +760,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 网页浏览 | `ondra-browser`：白名单 + 系统 WKWebView 平台视图。**被动出现**（左栏无入口），从设置的白名单或其它功能的打开请求进来 |
 | 历史对话 | 完成；读内核会话库 `~/.ondra/dsh/sessions/**/session.v4.jsonl`，标题取第一句用户消息，按最后活动倒序（本机实测 35 条） |
 | 插件扩展 | 完成；随包清单 18 条 + 当前装配层条目，扩展插件可开关（改装配层注释，下次连内核生效） |
-| 记忆星图 | 完成；读 `~/.ondra/user/ondra.db` 的 `memory_fact` / `memory_link`（走 `/usr/bin/sqlite3 -json`，不引原生包），坐标按 id 哈希确定性排布，本机实测 10 条事实 |
+| 记忆星图 | 完成；读 `~/.ondra/user/ondra.db` 的 `v_memory_active` / `v_link_all` 等只读视图（走 `sqlite3 -json`，不引原生包），坐标按 id 哈希确定性排布；「记忆链路」只读串起来源原话（`v_memory_versions` / `v_memory_sources`）→ 事实（`v_fact_all` 统计）→ 关联依据（`v_link_all` 关系/权重/命中）→ 回想，并支持点开相邻事实追踪；定义与剩余项见 `docs/memory-chain.md` |
 | 三类日志 | 完成；对话→`transport.log`、插件→`ondra-code.log`、系统→`window.log`，从尾部倒读 200 行，UTF-8 解码 |
 | 备份还原 | **完成**：内容寻址对象库（`~/.ondra/backups`），本机实测 32 个文件 / 437 KB：第二份快照与第一份内容全同，新增 0 字节；恢复前自动存底、只覆盖不删除；超额裁剪 + 孤儿对象回收 | 
 | 时间线（备份回看） | 完成：整窗接管的纵深界面，星场 + 快照窗堆叠 + 右侧时间轴，滚轮 / ↑↓ 穿梭、`⏎` 恢复、`esc` 退出。**不叫「时间机器」**，避免与 Apple 的商标撞名 |
@@ -774,7 +774,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 1019 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1026 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）
