@@ -143,6 +143,37 @@ void main() {
     },
   );
 
+  test(
+    'prerelease versions compare by prerelease number, not the build number after +',
+    () async {
+      // 旧写法把构建号拼成预发布序号（alpha.1.31），会把 alpha.2 误判成更旧。
+      expect(
+        UpdateChecker.compareVersions('3.0.0-alpha.1+31', '3.0.0-alpha.2'),
+        lessThan(0),
+      );
+      expect(
+        UpdateChecker.compareVersions('3.0.0-alpha.2+31', '3.0.0-alpha.10'),
+        lessThan(0),
+      );
+      expect(
+        UpdateChecker.compareVersions('3.0.0-alpha.2', '3.0.0-alpha.1+31'),
+        greaterThan(0),
+      );
+      final update = await UpdateChecker.check(
+        currentVersion: '3.0.0-alpha.1+31',
+        fetch: _fetch(_entry('v3.0.0-alpha.2')),
+      );
+      expect(update.status, UpdateStatus.available);
+      expect(update.latest, '3.0.0-alpha.2');
+      final current = await UpdateChecker.check(
+        currentVersion: '3.0.0-alpha.2+31',
+        fetch: _fetch(_entry('v3.0.0-alpha.2')),
+      );
+      expect(current.status, UpdateStatus.current);
+      expect(current.url, isNull);
+    },
+  );
+
   test('empty, missing, rate-limited, malformed and failing responses are explicit', () async {
     expect(
       (await UpdateChecker.check(

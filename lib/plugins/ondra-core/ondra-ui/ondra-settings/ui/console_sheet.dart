@@ -1136,7 +1136,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       children: [
         _Row(
           title: '空谷 Ondra',
-          desc: '$ondraVersion+$ondraBuild · $ondraStage',
+          desc: '$ondraVersionTag · $ondraStage',
           action: _SmallPill(
             label: _checkingUpdate ? '检查中…' : '检查更新',
             onTap: _checkUpdates,
@@ -1535,11 +1535,10 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
     final r = await UpdateChecker.check(
-      // 与官方标签 v3.0.0-alpha.17 同形：`versionCompare` 忽略 +build，
-      // 但会读 alpha 后面的数字。传 `alpha.17` 才能在 nightly 通道正确
-      // 判定「已是最新」，不再把 alpha.17 推荐给自己
-      //（alpha.17 审查：传 +15 时误报有新版本）。
-      currentVersion: '$ondraVersion.$ondraBuild',
+      // 语义化版本串：构建号必须在 `+` 之后。旧写法 `$ondraVersion.$ondraBuild`
+      // 在预发布版本（如 2.0.0-alpha.1+31）会被读成 alpha.1.31，把构建号
+      // 误当成预发布序号，导致「已是最新」判断反转。
+      currentVersion: ondraVersionTag,
       channel: settingsClient.choice('about.channel'),
     );
     if (!mounted) return;
@@ -1800,7 +1799,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       final r = await _feedback.write(
         kind: kind,
         body: body,
-        version: '$ondraVersion+$ondraBuild',
+        version: ondraVersionTag,
         attachmentPaths: List.of(_attachments),
         attachLog: true,
       );
@@ -1843,7 +1842,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         final draft = await _feedback.compose(
           kind: kind,
           body: body,
-          version: '$ondraVersion+$ondraBuild',
+          version: ondraVersionTag,
           reportPath: r.path,
           openDraft: true,
         );

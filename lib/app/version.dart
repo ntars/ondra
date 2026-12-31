@@ -25,6 +25,11 @@ const String ondraSlogan = '记得住，也帮得上';
 const String ondraVersion = '1.1.0';
 const String ondraBuild = '31';
 
+/// 完整版本串（语义版本 + 构建号）。构建号必须写在 `+` 之后：
+/// 拼成 `1.1.0.31` 或 `2.0.0-alpha.1.31` 会把构建号读进版本号或预发布序号，
+/// 让检查更新在预发布版本之间排错顺序。
+const String ondraVersionTag = '$ondraVersion+$ondraBuild';
+
 /// 「关于」里的一句话阶段说明。
 ///
 /// 2.x 写的是「前端骨架 · 未接入后端」——那时候内核确实还没接上。现在包内自带

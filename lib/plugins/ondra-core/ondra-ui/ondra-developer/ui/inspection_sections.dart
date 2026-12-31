@@ -38,7 +38,7 @@ class StatusInspection extends StatelessWidget {
         body: (_) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const _Readout('应用版本', '$ondraVersion+$ondraBuild'),
+            const _Readout('应用版本', ondraVersionTag),
             _Readout('会话编号', client.sessionId),
             _Readout('聊天归属', client.historyPersonaId),
             _Readout('人设版本', role.version),

@@ -557,7 +557,7 @@ void _writeOwnedManifest(
   // 记录出厂清单，才能在下次升级区分用户移除的插件和后来新增的插件。
   final order = _snapshotOrderOf(File('$source${Platform.pathSeparator}package.json'));
   File(_ownedManifestPath(target)).writeAsStringSync(
-    '${const JsonEncoder.withIndent('  ').convert({'seededBy': 'Ondra', 'appVersion': '$ondraVersion+$ondraBuild', 'source': _normalize(source), 'snapshot': _snapshotPackageCount(source), 'order': ?order, 'files': files})}\n',
+    '${const JsonEncoder.withIndent('  ').convert({'seededBy': 'Ondra', 'appVersion': ondraVersionTag, 'source': _normalize(source), 'snapshot': _snapshotPackageCount(source), 'order': ?order, 'files': files})}\n',
     flush: true,
   );
 }

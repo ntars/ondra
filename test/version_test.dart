@@ -21,5 +21,10 @@ void main() {
     expect(parts, hasLength(2), reason: 'pubspec 的 version 必须写成 X+Y：实际是 $full');
     expect(ondraVersion, parts[0], reason: 'ondraVersion 与 pubspec 主版本不一致');
     expect(ondraBuild, parts[1], reason: 'ondraBuild 与 pubspec 构建号不一致');
+    expect(
+      ondraVersionTag,
+      full,
+      reason: 'ondraVersionTag 必须与 pubspec 的 X+Y 完整版本串一致',
+    );
   });
 }
