@@ -52,7 +52,12 @@ process.on('SIGTERM', () => {
   if (terminating) return;
   terminating = true;
   trace('terminate');
-  setTimeout(() => process.exit(0), Number(process.env.FIXTURE_EXIT_DELAY_MS ?? 0));
+  const delay = Number(process.env.FIXTURE_EXIT_DELAY_MS ?? 0);
+  // No stdout is pending on a forced stop: exit synchronously so a loaded host
+  // cannot push the child past the transport's kill timeout (SIGKILL skips the
+  // exit trace and makes retirement assertions flaky).
+  if (delay > 0) setTimeout(() => process.exit(0), delay);
+  else process.exit(0);
 });
 
 const lines = readline.createInterface({ input: process.stdin });
@@ -82,8 +87,17 @@ lines.on('line', line => {
       }
       result(id, { protocolVersion: 1, capabilities });
     };
-    if (scenario === 'delay-initialize') setTimeout(initialize, 120);
-    else initialize();
+    if (scenario === 'gate-initialize') {
+      // Let the test release the handshake after asserting that callers are
+      // still waiting. A fixed timer turns into a scheduling race when the
+      // full suite loads the host.
+      const release = path.join(root, 'release-initialize');
+      const wait = () => {
+        if (fs.existsSync(release)) initialize();
+        else setTimeout(wait, 5);
+      };
+      wait();
+    } else initialize();
     return;
   }
   if (method === 'shutdown') {

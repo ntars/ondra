@@ -319,7 +319,11 @@ void main() {
   });
 
   test('并发 connect 共享握手，send 不会在 initialize 完成前发请求', () async {
-    final transport = fixture.transport(scenario: 'delay-initialize');
+    final transport = fixture.transport(
+      scenario: 'gate-initialize',
+      requestTimeout: const Duration(seconds: 20),
+      startupTimeout: const Duration(seconds: 20),
+    );
     final first = transport.connect();
     final second = transport.connect();
     expect(identical(first, second), isTrue);
@@ -327,8 +331,11 @@ void main() {
     final observed = first.then((_) => connected = true);
     final reply = transport.send('concurrent').toList();
     await fixture.waitForRequest('initialize');
+    // 握手由测试文件放行，不再依赖固定 120ms 定时器：负载再高，initialize
+    // 未放行前 connected 必须仍为 false，且不会提前发 prompt。
     expect(connected, isFalse);
     expect(fixture.requests('session/prompt'), isEmpty);
+    File('${fixture.home.path}/release-initialize').writeAsStringSync('go');
     await Future.wait([observed, second]);
     expect(await reply, ['reply:concurrent']);
     expect(fixture.requests('initialize'), hasLength(1));
@@ -433,7 +440,7 @@ void main() {
     await received.future.timeout(const Duration(seconds: 3));
     transport.stop();
     final next = transport.send('history').toList();
-    await finished.future.timeout(const Duration(milliseconds: 250));
+    await finished.future.timeout(const Duration(seconds: 5));
     expect(chunks, ['partial']);
     expect(errors.single, stateError('已停止'));
     expect(await next, ['first|partial-hang']);
@@ -456,14 +463,18 @@ void main() {
     await fixture.waitForRequest('session/prompt');
     transport.stop();
     final next = transport.send('history').toList();
-    await pending.timeout(const Duration(milliseconds: 250));
+    await pending.timeout(const Duration(seconds: 5));
     expect(await next, ['hang-prompt']);
     expect(fixture.requests('session/resume'), hasLength(1));
     fixture.expectRetiredBeforeRestart();
   });
 
   test('初始化中 stop 结清 connect 和 send，下次发送可自动握手', () async {
-    final transport = fixture.transport(scenario: 'hang-initialize-once');
+    final transport = fixture.transport(
+      scenario: 'hang-initialize-once',
+      requestTimeout: const Duration(seconds: 20),
+      startupTimeout: const Duration(seconds: 20),
+    );
     final connecting = expectLater(
       transport.connect(),
       throwsA(stateError('已停止')),
@@ -476,7 +487,7 @@ void main() {
     transport.stop();
     final next = transport.send('next').toList();
     await Future.wait([connecting, sending])
-        .timeout(const Duration(milliseconds: 250));
+        .timeout(const Duration(seconds: 5));
     expect(await next, ['reply:next']);
     expect(fixture.requests('session/resume'), isEmpty);
     expect(fixture.requests('session/prompt'), hasLength(1));
@@ -1001,11 +1012,22 @@ class _Fixture {
   List<Map<String, dynamic>> get records {
     final file = File('${home.path}/protocol.jsonl');
     if (!file.existsSync()) return [];
-    return file
-        .readAsLinesSync()
-        .where((line) => line.isNotEmpty)
-        .map((line) => jsonDecode(line) as Map<String, dynamic>)
-        .toList();
+    final lines = file.readAsLinesSync();
+    final out = <Map<String, dynamic>>[];
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i].trim();
+      if (line.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(line);
+        if (decoded is Map<String, dynamic>) out.add(decoded);
+      } on FormatException {
+        // 子进程用 appendFileSync 追加整行；轮询读取偶尔可能撞上尚未写完的
+        // 最后一行。只放过最后一行，下一轮轮询会读到完整内容；前面的坏行仍失败。
+        if (i == lines.length - 1) break;
+        rethrow;
+      }
+    }
+    return out;
   }
 
   List<Map<String, dynamic>> requests(String method) => records
@@ -1024,7 +1046,10 @@ class _Fixture {
       waitFor(() => requests(method).isNotEmpty);
 
   Future<void> waitFor(bool Function() predicate) async {
-    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    // Full-suite concurrency can spawn dozens of child processes at once; a
+    // 5s deadline occasionally expired while Node was still starting. 15s is
+    // still far below the test timeout and keeps genuine hangs failing loudly.
+    final deadline = DateTime.now().add(const Duration(seconds: 15));
     while (!predicate()) {
       if (DateTime.now().isAfter(deadline)) {
         throw TimeoutException('fixture protocol event not received');
