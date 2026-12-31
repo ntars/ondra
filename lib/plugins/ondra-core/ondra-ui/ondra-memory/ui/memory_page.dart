@@ -245,7 +245,11 @@ class _MemoryPageState extends State<MemoryPage>
       filled: false,
       onTap: () => OndraDialog.show<void>(
         context,
-        MemoryInjectionDialog(snapshot: snapshot, persona: _persona),
+        MemoryInjectionDialog(
+          snapshot: snapshot,
+          persona: _persona,
+          sessionId: currentMemorySessionId,
+        ),
       ),
     );
     final archive = OndraSmallButton(

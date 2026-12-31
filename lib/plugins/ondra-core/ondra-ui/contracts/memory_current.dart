@@ -11,3 +11,6 @@ String? get currentMemoryPersona {
   if (personaClient.pendingPackChange || personaClient.packs.isEmpty) return null;
   return kIsWeb ? personaClient.chatPersona.id : chatClient.historyPersonaId;
 }
+
+/// 当前角色正在进行的会话 id；未连接时为空，时间线只按角色过滤并明确提示。
+String? get currentMemorySessionId => chatClient.sessionId;

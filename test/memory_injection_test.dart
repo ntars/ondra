@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ondra/design/dialog.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_chain.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
@@ -48,6 +49,66 @@ const _visibleSnapshot = MemorySnapshot(
       id: 'f3',
       category: 'person',
       text: '外婆住在宁波。',
+      salience: 60,
+      createdAt: null,
+    ),
+  ],
+  links: [],
+);
+
+const _attributedLog = '''
+2026-12-12 10:00:01 INFO [ondra.prompt-inject] inject.budget=900 entries=2 chars=300 dropped=1 over=no session=ondra-1 persona=p1
+2026-12-12 10:00:01 INFO [ondra.prompt-inject] inject.seg id=pinned items=1 chars=160 dropped=0 core=yes
+2026-12-12 10:00:01 INFO [ondra.prompt-inject] inject.seg id=recall items=1 chars=280 dropped=1 core=no
+2026-12-12 10:00:01 INFO [ondra.prompt-inject] inject.drop id=mem:f2 block=recall chars=120 reason=over-budget
+2026-12-12 10:00:01 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=model chars=88
+2026-12-12 10:00:02 INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=ondra-2 persona=p1
+2026-12-12 10:00:02 INFO [ondra.prompt-inject] inject.src id=mem:f3 block=recall lib=memory_fact by=model chars=45
+2026-12-12 10:00:03 INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=ondra-1 persona=p2
+2026-12-12 10:00:03 INFO [ondra.prompt-inject] inject.src id=mem:f4 block=recall lib=memory_fact by=model chars=45
+2026-12-12 10:00:04 INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=- persona=-
+2026-12-12 10:00:04 INFO [ondra.prompt-inject] inject.src id=mem:f5 block=recall lib=memory_fact by=model chars=45
+''';
+
+const _legacyLog = '''
+2026-12-12 09:59:59 INFO [ondra.prompt-inject] inject.budget=500 entries=1 chars=20 dropped=0 over=no
+2026-12-12 09:59:59 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=pinned lib=memory_fact by=user chars=20
+''';
+
+const _attributionSnapshot = MemorySnapshot(
+  facts: [
+    MemoryRecord(
+      id: 'f1',
+      category: 'event',
+      text: '外婆的生日改到周六在宁波过。',
+      salience: 90,
+      createdAt: null,
+    ),
+    MemoryRecord(
+      id: 'f2',
+      category: 'event',
+      text: '周五原定回宁波给外婆过生日。',
+      salience: 75,
+      createdAt: null,
+    ),
+    MemoryRecord(
+      id: 'f3',
+      category: 'person',
+      text: '只有另一个会话选入的事实。',
+      salience: 70,
+      createdAt: null,
+    ),
+    MemoryRecord(
+      id: 'f4',
+      category: 'person',
+      text: '只有另一个角色选入的事实。',
+      salience: 65,
+      createdAt: null,
+    ),
+    MemoryRecord(
+      id: 'f5',
+      category: 'person',
+      text: '只有缺少归属标识的轮次选入的事实。',
       salience: 60,
       createdAt: null,
     ),
@@ -171,6 +232,66 @@ void main() {
       expect(injectionLibLabel('memory_fact'), '记忆事实');
       expect(injectionByLabel('model'), '角色');
     });
+    test('解析新格式预算行的 session/persona 字段，缺失值保持可区分', () {
+      final timeline = parseInjectionLogLines(
+        '$_legacyLog\n$_attributedLog'.split('\n'),
+      );
+      expect(timeline.turns, hasLength(5));
+      final tagged = timeline.turns.firstWhere(
+        (t) => t.at == DateTime(2026, 12, 12, 10, 0, 1),
+      );
+      expect(tagged.hasAttributionFields, isTrue);
+      expect(tagged.sessionId, 'ondra-1');
+      expect(tagged.personaId, 'p1');
+      final missing = timeline.turns.firstWhere(
+        (t) => t.at == DateTime(2026, 12, 12, 10, 0, 4),
+      );
+      expect(missing.hasAttributionFields, isTrue);
+      expect(missing.sessionId, isNull, reason: '- 表示内核当时没取到标识');
+      expect(missing.personaId, isNull);
+      final legacy = timeline.turns.firstWhere(
+        (t) => t.at == DateTime(2026, 12, 12, 9, 59, 59),
+      );
+      expect(legacy.hasAttributionFields, isFalse);
+      expect(legacy.attributed, isFalse);
+      expect(tagged.attributed, isTrue);
+    });
+
+    test('新格式按角色/会话严格过滤，旧格式退回可见记忆降级并明确区分', () {
+      final raw = parseInjectionLogLines(
+        '$_legacyLog\n$_attributedLog'.split('\n'),
+      );
+      final view = projectInjectionTimeline(
+        raw,
+        _attributionSnapshot,
+        personaId: 'p1',
+        sessionId: 'ondra-1',
+      );
+      expect(view.turns, hasLength(2), reason: '只剩当前会话新格式 + 旧格式');
+      expect(view.turns.first.turn.sessionId, 'ondra-1');
+      expect(view.turns.first.turn.personaId, 'p1');
+      expect(view.turns.first.turn.hasAttributionFields, isTrue);
+      expect(view.turns.first.selected.single.fact.id, 'f1');
+      expect(view.turns.first.dropped.single.fact.id, 'f2');
+      expect(view.turns.last.turn.hasAttributionFields, isFalse);
+      expect(view.turns.last.selected.single.fact.id, 'f1');
+      expect(view.legacyTurns, 1);
+      expect(view.hiddenOtherSession, 1);
+      expect(view.hiddenOtherPersona, 1);
+      expect(view.unattributedTurns, 1);
+      expect(view.hiddenTurns, 0);
+      expect(view.sessionUnfiltered, isFalse);
+
+      final noSession = projectInjectionTimeline(
+        raw,
+        _attributionSnapshot,
+        personaId: 'p1',
+      );
+      expect(noSession.sessionUnfiltered, isTrue);
+      expect(noSession.hiddenOtherSession, 0);
+      expect(noSession.hiddenOtherPersona, 1);
+      expect(noSession.turns, hasLength(3), reason: '同角色两个会话 + 旧格式都保留');
+    });
   });
 
   group('召回时间线界面', () {
@@ -212,6 +333,91 @@ void main() {
       matching: matching,
     );
 
+    Future<void> pumpDialog(
+      WidgetTester tester, {
+      required MemorySnapshot snapshot,
+      required MemoryInjectionTimeline timeline,
+      String? persona,
+      String? sessionId,
+    }) async {
+      tester.view.physicalSize = const Size(960, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ondraTheme(Brightness.light),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => OndraDialog.show<void>(
+                    context,
+                    MemoryInjectionDialog(
+                      snapshot: snapshot,
+                      persona: persona,
+                      sessionId: sessionId,
+                      loader: () async => timeline,
+                    ),
+                  ),
+                  child: const Text('打开时间线'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('打开时间线'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('新格式按当前角色/会话严格归属，旧格式明确标注并隐藏其他角色与会话', (tester) async {
+      await pumpDialog(
+        tester,
+        snapshot: _attributionSnapshot,
+        timeline: parseInjectionLogLines(
+          '$_legacyLog\n$_attributedLog'.split('\n'),
+        ),
+        persona: 'p1',
+        sessionId: 'ondra-1',
+      );
+      expect(find.byType(MemoryInjectionDialog), findsOneWidget);
+      expect(inDialog(find.textContaining('会话 ondra-1 · 角色 p1')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('旧格式（无角色/会话字段，按可见记忆过滤）')),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsWidgets);
+      expect(inDialog(find.text('周五原定回宁波给外婆过生日。')), findsOneWidget);
+      expect(inDialog(find.text('只有另一个会话选入的事实。')), findsNothing);
+      expect(inDialog(find.text('只有另一个角色选入的事实。')), findsNothing);
+      expect(inDialog(find.text('只有缺少归属标识的轮次选入的事实。')), findsNothing);
+      expect(inDialog(find.textContaining('其中 1 轮来自旧格式日志')), findsOneWidget);
+      expect(inDialog(find.textContaining('已隐藏 1 轮属于其他角色')), findsOneWidget);
+      expect(inDialog(find.textContaining('已隐藏 1 轮属于同角色其他会话')), findsOneWidget);
+      expect(inDialog(find.textContaining('有 1 轮写了 session/persona 但值缺失')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
+    testWidgets('当前会话未知时只按角色过滤并明确提示未按会话收窄', (tester) async {
+      await pumpDialog(
+        tester,
+        snapshot: _attributionSnapshot,
+        timeline: parseInjectionLogLines(
+          '$_legacyLog\n$_attributedLog'.split('\n'),
+        ),
+        persona: 'p1',
+      );
+      expect(
+        inDialog(find.textContaining('当前会话尚未就绪：以下只按角色归属，未按会话收窄。')),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('只有另一个会话选入的事实。')), findsOneWidget);
+      expect(inDialog(find.text('只有另一个角色选入的事实。')), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
     testWidgets('显示每轮选入/未装入与原因，点条目跳记忆链路，旧轮可折叠展开', (tester) async {
       memoryInjectionLoader = () async => parseInjectionLogLines(_log.split('\n'));
       await pumpPage(tester);
@@ -235,12 +441,16 @@ void main() {
 
       // 旧的一轮默认折叠，点时间展开。
       expect(inDialog(find.text('外婆住在宁波。')), findsNothing);
+      await tester.ensureVisible(inDialog(find.text('2026-12-11  09:20:03')));
+      await tester.pump();
       await tester.tap(inDialog(find.text('2026-12-11  09:20:03')));
       await tester.pump();
       expect(inDialog(find.text('外婆住在宁波。')), findsOneWidget);
       expect(inDialog(find.textContaining('超出预算')), findsWidgets);
 
       // 从选入条目跳回对应事实的链路。
+      await tester.ensureVisible(inDialog(find.text('外婆的生日改到周六在宁波过。')));
+      await tester.pump();
       await tester.tap(inDialog(find.text('外婆的生日改到周六在宁波过。')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));

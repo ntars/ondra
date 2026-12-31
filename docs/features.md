@@ -18,7 +18,7 @@
 | 备份 / 恢复 / 记忆提炼 | 内核包 `dsh-memory-*` / `dsh-session-*`；备份 UI 本项目自研 | 内核包随上游 MIT；UI MIT | 随会话在远端（R3）持久化；本端只做展示与导出 |
 | 记忆链路（来源→事实→关联→回想） | 本项目自研 UI（只读 `v_memory_active` / `v_fact_all` / `v_link_all` / `v_memory_versions` / `v_memory_sources`） | MIT | Web 无本地库时如实说明读不到；iOS / OHOS 随远端会话只读展示 |
 | 模型 API 连接测试 | 本项目自研（`lib/app/model_api_probe_io.dart`，只向用户填写的 OpenAI 兼容地址或默认本机 Magpie 网关发一次最小补全请求） | MIT | 浏览器预览不能直接测试连接，如实提示到桌面端测试 |
-| 逐轮召回时间线 | 本项目自研 UI；数据来自内核 `ondra-prompt-inject` 写入的 `~/.ondra/logs/ondra-code.log` `inject.*` 记账（只读） | MIT | 浏览器预览读不到本机日志时如实说明 |
+| 逐轮召回时间线 | 本项目自研 UI；数据来自内核 `ondra-prompt-inject` 写入的 `~/.ondra/logs/ondra-code.log` `inject.*` 记账（新格式预算行带 session/persona，旧格式降级；只读） | MIT | 浏览器预览读不到本机日志时如实说明 |
 | 身份 / 人设 / 情绪 / 危机干预 | 本项目插件闭包 `plugin-profile/node_modules/@ondra/cordis-plugin-ondra-*` | MIT | 与对话同构，R3 远端会话同样挂载插件闭包 |
 
 ## 不从零重写（§15.4 对齐）

@@ -26,11 +26,15 @@ class MemoryInjectionDialog extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.persona,
+    this.sessionId,
     this.loader,
   });
 
   final MemorySnapshot snapshot;
   final String? persona;
+
+  /// 当前角色正在进行的会话 id；为空时新格式日志只按角色过滤并明确提示未按会话收窄。
+  final String? sessionId;
   final MemoryInjectionLoader? loader;
 
   @override
@@ -109,7 +113,12 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
     final timeline = _timeline;
     final view = timeline == null
         ? null
-        : projectInjectionTimeline(timeline, widget.snapshot);
+        : projectInjectionTimeline(
+            timeline,
+            widget.snapshot,
+            personaId: widget.persona,
+            sessionId: widget.sessionId,
+          );
     return OndraDialog(
       title: '召回时间线',
       width: 560,
@@ -130,12 +139,22 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
     final meta = ondraText(11, color: s.ink60, height: 1.5);
     final rawTurns = _timeline?.turns.length ?? 0;
     if (view.turns.isEmpty) {
-      if (rawTurns > 0 && view.hiddenTurns > 0) {
-        return Text(
-          '日志里有 $rawTurns 轮注入记录，但没有一条能对应当前角色的可见记忆；'
-          '可能属于其他角色，或相关记忆已归档、删除、超出星图 64 条。',
-          style: meta,
-        );
+      if (rawTurns > 0) {
+        final reasons = <String>[
+          if (view.hiddenOtherPersona > 0)
+            '有 ${view.hiddenOtherPersona} 轮属于其他角色或当前角色未就绪',
+          if (view.hiddenOtherSession > 0)
+            '有 ${view.hiddenOtherSession} 轮属于同角色其他会话',
+          if (view.unattributedTurns > 0)
+            '有 ${view.unattributedTurns} 轮缺少 session/persona 值',
+          if (view.hiddenTurns > 0) '没有一条能对应当前角色的可见记忆',
+        ];
+        if (reasons.isNotEmpty) {
+          return Text(
+            '日志里有 $rawTurns 轮注入记录，但${reasons.join('，')}。',
+            style: meta,
+          );
+        }
       }
       return Text(
         view.note != null && view.note!.isNotEmpty
@@ -146,6 +165,19 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
     }
     final notes = <String>[
       if (view.note != null && view.note!.isNotEmpty) view.note!,
+      if (view.legacyTurns > 0)
+        '其中 ${view.legacyTurns} 轮来自旧格式日志（没有 session/persona 字段），'
+            '只能按当前可见记忆过滤，不能确认属于当前角色/会话。',
+      if (view.unattributedTurns > 0)
+        '日志里有 ${view.unattributedTurns} 轮写了 session/persona 但值缺失，无法严格归属，已隐藏。',
+      if (view.hiddenOtherPersona > 0)
+        '已隐藏 ${view.hiddenOtherPersona} 轮属于其他角色或角色未就绪的注入记录。',
+      if (view.hiddenOtherSession > 0)
+        '已隐藏 ${view.hiddenOtherSession} 轮属于同角色其他会话的注入记录。',
+      if (view.hiddenTurns > 0)
+        '已隐藏 ${view.hiddenTurns} 轮旧格式记录（无法对应当前角色的可见记忆）。',
+      if (view.sessionUnfiltered)
+        '当前会话尚未就绪：以下只按角色归属，未按会话收窄。',
       if (view.truncated) '日志只读了尾部，且最多显示最近 50 次注入。',
     ];
     return Column(
@@ -234,6 +266,15 @@ class _InjectionTurnCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(summary, style: meta),
+                        const SizedBox(height: 2),
+                        Text(
+                          turn.hasAttributionFields
+                              ? '会话 ${turn.sessionId ?? '未记录'} · 角色 ${turn.personaId ?? '未记录'}'
+                              : '旧格式（无角色/会话字段，按可见记忆过滤）',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: meta,
+                        ),
                       ],
                     ),
                   ),

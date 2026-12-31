@@ -78,11 +78,26 @@ class MemoryInjectionTurn {
     required this.segments,
     required this.sources,
     required this.drops,
+    this.sessionId,
+    this.personaId,
+    this.hasAttributionFields = false,
   });
 
   final DateTime? at;
   final int budgetChars;
   final int usedChars;
+
+  /// 该轮注入时的会话/角色标识（新格式预算行里的 `session=` / `persona=`）。
+  /// 空值表示内核当时拿不到，值为 null 且 [hasAttributionFields] 为 false 表示旧日志没有字段。
+  final String? sessionId;
+  final String? personaId;
+
+  /// 预算行是否带有 `session=` 或 `persona=` 字段。旧日志没有这两个字段，
+  /// 不能声称能严格按角色/会话归属。
+  final bool hasAttributionFields;
+
+  bool get attributed =>
+      hasAttributionFields && sessionId != null && personaId != null;
 
   /// 日志记账的选入条数（含当前角色不可见的条目）。
   final int entries;
@@ -147,17 +162,37 @@ class MemoryInjectionTimelineView {
     required this.turns,
     required this.hiddenTurns,
     required this.hiddenItems,
+    this.legacyTurns = 0,
+    this.hiddenOtherPersona = 0,
+    this.hiddenOtherSession = 0,
+    this.unattributedTurns = 0,
+    this.sessionUnfiltered = false,
     this.note,
     this.truncated = false,
   });
 
   final List<MemoryInjectionTurnView> turns;
 
-  /// 日志里有、但因为没有任何一条能对应当前角色可见记忆而隐藏的轮次数。
+  /// 旧格式日志里、因为没有任何一条能对应当前角色可见记忆而隐藏的轮次数。
   final int hiddenTurns;
 
   /// 已展示轮次里被隐藏的条目总数（含选入与未装入）。
   final int hiddenItems;
+
+  /// 已展示的旧格式（无 session/persona 字段）轮次数：只能按可见记忆降级归属。
+  final int legacyTurns;
+
+  /// 新格式日志里因角色不匹配（或当前角色未就绪）而隐藏的轮次数。
+  final int hiddenOtherPersona;
+
+  /// 新格式日志里因会话不匹配而隐藏的同角色轮次数。
+  final int hiddenOtherSession;
+
+  /// 新格式日志带了字段但 session/persona 值为缺失（`-`）的轮次数，无法严格归属。
+  final int unattributedTurns;
+
+  /// 当前会话未知时，按角色过滤展示新格式轮次（未按会话收窄）。
+  final bool sessionUnfiltered;
 
   final String? note;
   final bool truncated;
@@ -210,15 +245,43 @@ String? _factIdOf(String raw) {
 /// 已归档/删除或超出星图 64 条的事实都只计数、不展开。
 MemoryInjectionTimelineView projectInjectionTimeline(
   MemoryInjectionTimeline timeline,
-  MemorySnapshot snapshot,
-) {
+  MemorySnapshot snapshot, {
+  String? personaId,
+  String? sessionId,
+}) {
   final facts = <String, MemoryRecord>{
     for (final fact in snapshot.facts) fact.id: fact,
   };
+  final currentPersona = personaId?.trim() ?? '';
+  final currentSession = sessionId?.trim() ?? '';
   final turns = <MemoryInjectionTurnView>[];
   var hiddenTurns = 0;
   var hiddenItems = 0;
+  var legacyTurns = 0;
+  var hiddenOtherPersona = 0;
+  var hiddenOtherSession = 0;
+  var unattributedTurns = 0;
+  var sessionUnfiltered = false;
   for (final turn in timeline.turns) {
+    final tagged = turn.hasAttributionFields;
+    if (tagged) {
+      if (turn.personaId == null || turn.sessionId == null) {
+        unattributedTurns += 1;
+        continue;
+      }
+      if (currentPersona.isEmpty || turn.personaId != currentPersona) {
+        hiddenOtherPersona += 1;
+        continue;
+      }
+      if (currentSession.isNotEmpty) {
+        if (turn.sessionId != currentSession) {
+          hiddenOtherSession += 1;
+          continue;
+        }
+      } else {
+        sessionUnfiltered = true;
+      }
+    }
     final selected = <MemoryInjectionSelected>[];
     final dropped = <MemoryInjectionIgnored>[];
     var hiddenSelected = 0;
@@ -241,10 +304,13 @@ MemoryInjectionTimelineView projectInjectionTimeline(
         dropped.add(MemoryInjectionIgnored(drop: drop, fact: fact));
       }
     }
-    if (selected.isEmpty && dropped.isEmpty) {
+    // 旧格式没有归属字段，只能退回「当前可见记忆」过滤；一条都对不上就隐藏。
+    // 新格式已严格对上角色/会话，即使条目暂不在星图快照里也保留这一轮并显示计数。
+    if (!tagged && selected.isEmpty && dropped.isEmpty) {
       hiddenTurns += 1;
       continue;
     }
+    if (!tagged) legacyTurns += 1;
     hiddenItems += hiddenSelected + hiddenDropped;
     turns.add(
       MemoryInjectionTurnView(
@@ -260,9 +326,20 @@ MemoryInjectionTimelineView projectInjectionTimeline(
     turns: turns,
     hiddenTurns: hiddenTurns,
     hiddenItems: hiddenItems,
+    legacyTurns: legacyTurns,
+    hiddenOtherPersona: hiddenOtherPersona,
+    hiddenOtherSession: hiddenOtherSession,
+    unattributedTurns: unattributedTurns,
+    sessionUnfiltered: sessionUnfiltered,
     note: timeline.note,
     truncated: timeline.truncated,
   );
+}
+
+String? _attributionValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  return value;
 }
 
 // ── 日志解析 ────────────────────────────────────────────────────────────
@@ -314,6 +391,9 @@ MemoryInjectionTimeline parseInjectionLogLines(
         segments: List.unmodifiable(segments),
         sources: List.unmodifiable(sources),
         drops: List.unmodifiable(drops),
+        sessionId: turn.sessionId,
+        personaId: turn.personaId,
+        hasAttributionFields: turn.hasAttributionFields,
       ),
     );
     current = null;
@@ -359,6 +439,7 @@ MemoryInjectionTimeline parseInjectionLogLines(
       }
       flush();
       final over = (f['over'] ?? '').toLowerCase();
+      final tagged = f.containsKey('session') || f.containsKey('persona');
       current = MemoryInjectionTurn(
         at: at,
         budgetChars: budget,
@@ -369,6 +450,9 @@ MemoryInjectionTimeline parseInjectionLogLines(
         segments: const [],
         sources: const [],
         drops: const [],
+        sessionId: tagged ? _attributionValue(f['session']) : null,
+        personaId: tagged ? _attributionValue(f['persona']) : null,
+        hasAttributionFields: tagged,
       );
       continue;
     }
