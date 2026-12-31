@@ -61,7 +61,8 @@ flutter build web --release     # → build/web（无子进程，中栏聊天连
 1. **关闭 App Sandbox**（`macos/Runner/Release.entitlements`）：空谷要拉起本机的 `dsh`
    子进程、读写用户目录，沙箱下都做不到。代价是不能上 Mac App Store，本应用直接分发。
 2. **不引入原生插件**：窗口尺寸与标题栏写在 `macos/Runner/MainFlutterWindow.swift`，
-   因此不需要 CocoaPods / SPM——少一套容易和 Xcode 版本打架的集成。
+   Windows / Linux 也由各自原生入口（`windows/runner/`、`linux/runner/`）设置，
+   因此不需要 CocoaPods / SPM 或第三方窗口插件——少一套容易和工具链版本打架的集成。
 3. **GUI 应用要自己找 `dsh`**：Finder 启动的进程 PATH 是极简版。传输层按
    「显式参数 → 环境变量 → 绝对路径候选（含 nvm / 自带 node 的版本目录）→ PATH」
    依次探测，并把 dsh 所在目录塞进子进程 PATH——`dsh` 是 `#!/usr/bin/env node` 脚本，
@@ -90,12 +91,12 @@ flutter build web --release     # → build/web（无子进程，中栏聊天连
 |---|---|---|
 | macOS | 可构建、可运行 | 关闭沙箱；无标题栏；960×600 |
 | Web | 可构建 | 界面完整，无法起子进程 |
-| Windows / Linux | 生成过工程 | 窗口尺寸尚未下沉到原生入口，功能不受影响 |
+| Windows / Linux | 生成过工程 | 原生入口设内容区 960×600、最小同值、启动居中；Linux 未随正式版发安装包 |
 | iOS / Android / 鸿蒙 | 生成过工程 | 三栏在窄屏退化为抽屉，非目标形态 |
 
 ## 窗口与三档
 
-**窗口没有系统标题栏，内容正好 960×600**（`macos/Runner/MainFlutterWindow.swift`）：
+**macOS 窗口没有系统标题栏，内容正好 960×600**（`macos/Runner/MainFlutterWindow.swift`）：
 
 1. 标题栏并入内容区（`fullSizeContentView` + 透明标题栏 + 隐藏标题 + 去掉分隔线）：
    三栏各有自己的表头，再叠一条系统标题栏就成了两条。
@@ -104,6 +105,12 @@ flutter build web --release     # → build/web（无子进程，中栏聊天连
 3. 最小尺寸与内容尺寸同值；每次启动居中，不读也不写上次的尺寸。
 4. 系统红绿灯留在左上角，落在侧栏 48 高的表头里；折叠键与三键同处上方 28 高一带，
    Dart 侧不再画仿制三键（只在浏览器预览里画）。
+
+Windows / Linux 保留系统标题栏，但内容区同样固定为 960×600、最小尺寸同值、启动居中：
+Windows 在 `win32_window.cpp` 用 `AdjustWindowRectExForDpi` 扣除非客户区后再建窗，
+`WM_GETMINMAXINFO` 也按外框换算最小尺寸；Linux 在 `my_application.cc` 用 GTK 默认尺寸
+与 `GDK_HINT_MIN_SIZE` 几何提示，并在主显示器工作区居中；两端共用 `shared/window_geometry.h`
+的常量、DPI 换算与居中算法，常量与 `lib/app/version.dart` 由门禁核对。
 
 | 窗口宽 | 形态 | 行为 |
 |---|---|---|
@@ -232,7 +239,7 @@ lib/
 │  ├─ ondra_app.dart             根组件：壳状态 + 主题 + 启动屏 → 主壳
 │  ├─ window_geometry.dart       窗口能力入口：条件导出（桌面 / web 空实现）
 │  ├─ window_geometry_stub.dart  web：空实现
-│  ├─ window_geometry_desktop.dart  原生侧已设好尺寸，这里只留调用点
+│  ├─ window_geometry_desktop.dart  macOS/Windows/Linux 原生侧已设好尺寸，这里只留调用点
 │  └─ version.dart               应用名、版本号、窗口基线尺寸、调试端口
 ├─ design/                       设计层：页面不写死色值与字号
 │  ├─ tokens.dart                颜色 / 圆角 / 间距 / 字重轴值

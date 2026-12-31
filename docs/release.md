@@ -11,7 +11,7 @@
 
 ## 2. 发布前检查
 
-1. 门禁与回归全绿（`tool/` 下脚本：129 JS + 23 Python + 1 shell + 1 Dart；当前实测 153 通过 / 1 跳过 / 154 道门禁，0 失败）。
+1. 门禁与回归全绿（`tool/` 下脚本：130 JS + 23 Python + 1 shell + 1 Dart；当前实测 154 通过 / 1 跳过 / 155 道门禁，0 失败）。
 2. `flutter test` 通过（1019 pass / 47 skip 为基线）。
 3. `CHANGELOG.md` 写入本版小节，`pubspec.yaml` 版本号递增并带构建号。
 4. 平台相关功能核对 `docs/features.md` 与 `docs/platforms.md` 的降级列。

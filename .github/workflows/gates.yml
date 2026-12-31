@@ -34,9 +34,9 @@ jobs:
       - name: flutter analyze
         run: flutter analyze
 
-      # 运行器自测：发现 / 跳过 / 失败 / 超时语义。
+      # 运行器自测：发现 / 跳过 / 失败 / 超时语义；窗口几何纯函数单测。
       - name: gate runner tests
-        run: node --test test/run_gates_test.mjs
+        run: node --test test/run_gates_test.mjs test/window_geometry_test.mjs
 
       # 全量门禁：自动发现 tool/check_*，不在 workflow 里维护手写子集。
       # 无本机运行时的门禁（runtime boot / seed manifest / volume）自带 SKIP

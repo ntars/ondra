@@ -28,13 +28,16 @@ class Win32Window {
   Win32Window();
   virtual ~Win32Window();
 
-  // Creates a win32 window with |title| that is positioned and sized using
-  // |origin| and |size|. New windows are created on the default monitor. Window
-  // sizes are specified to the OS in physical pixels, hence to ensure a
-  // consistent size this function will scale the inputted width and height as
-  // as appropriate for the default monitor. The window is invisible until
-  // |Show| is called. Returns true if the window was created successfully.
-  bool Create(const std::wstring& title, const Point& origin, const Size& size);
+  // Creates a window with |title| whose **client area** is |client_size|
+  // logical pixels (96 DPI) and which is centered on the primary monitor's
+  // work area. The outer frame (title bar + borders) is added at the target
+  // DPI so the Flutter content area is exactly 960×600, matching macOS.
+  // The window is invisible until |Show| is called. Returns true if created.
+  bool Create(const std::wstring& title, const Size& client_size);
+
+  // Outer window size (frame included) needed for |client| logical pixels at
+  // |dpi|. Used both by Create() and WM_GETMINMAXINFO.
+  static Size WindowSizeForClient(const Size& client, UINT dpi);
 
   // Show the current window. Returns true if the window was successfully shown.
   bool Show();

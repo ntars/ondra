@@ -34,6 +34,7 @@ Ondra 是本地优先的桌面（兼移动端）AI 陪伴体：Flutter 做界面
 | `lib/plugins/*` | 以 Cordis 插件提供全部能力 | 插件间只通过 `inject` 声明依赖；UI 跨模块只依赖 `ondra-ui/contracts/`、`*_client.dart` 与登记门面 |
 | `*_client.dart` | 界面与插件之间唯一投影层 | 页面不直接 import 插件内部；跨模块 `*_io.dart` 已清零 |
 | `shared/persona/` | 人格与记忆契约单源 | 被 Flutter 端与 `dsh-plugin/` 共同引用 |
+| `shared/window_geometry.h` | 原生窗口几何常量与纯计算 | Windows/Linux 原生入口共用；常量与 `lib/app/version.dart` 同值，由 `tool/check_window_geometry.mjs` 核对 |
 | `dsh-plugin/` | DeepSeek Harness 插件 `dsh-ondra`（人格 + 最小记忆） | 只用宿主注入的内存存储，不落盘 |
 | `web-extension/` | Ondra-web 侧边栏与新标签页扩展 | 对话由用户自填 OpenAI 兼容 API |
 | `runtime/<平台>-<架构>/` | 随包内核闭包（含 `dsh` 与插件闭包） | 不修改内核代码，只动协议适配层 |

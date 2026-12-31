@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include "../../shared/window_geometry.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -25,17 +26,14 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  // 与 macOS 同一个基线：960×600。
-  //
-  // 模板默认是 1280×720，那是 Flutter 的示例尺寸。三栏的排版基线写在
-  // `lib/app/version.dart` 的 `ondraWindowWidth/Height`（960×600），
-  // 两个平台用同一个值，页面在两端才是同一套版式——否则 Windows 上多出来
-  // 的 320px 会让中栏白得发空，而设计时没按那个宽度调过。
-  Win32Window::Size size(960, 600);
+  // 与 macOS 同一个内容区基线：960×600（`shared/window_geometry.h` 与
+  // `lib/app/version.dart` 同值）。模板默认是外层 1280×720、固定在 (10,10)；
+  // 这里按内容区算外框并在工作区居中，避免标题栏把内容吃掉一截。
+  Win32Window::Size size(static_cast<unsigned int>(ondra::kWindowWidth),
+                         static_cast<unsigned int>(ondra::kWindowHeight));
   // 标题用产品名，不是包名。模板的 `L"ondra"` 是工程名，出现在任务栏和
   // Alt+Tab 里；macOS 那边窗口标题是「空谷」。
-  if (!window.Create(L"空谷 Ondra", origin, size)) {
+  if (!window.Create(L"空谷 Ondra", size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

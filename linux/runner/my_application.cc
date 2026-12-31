@@ -2,6 +2,7 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include "../../shared/window_geometry.h"
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
@@ -22,7 +23,32 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_default_size(window, 1280, 720);
+  // 与 macOS/Windows 同一内容区基线：960×600、最小同值（`shared/window_geometry.h`
+  // 与 `lib/app/version.dart` 同值）。GTK 的尺寸是逻辑像素，随 GDK_SCALE 缩放。
+  gtk_window_set_default_size(window, ondra::kWindowWidth, ondra::kWindowHeight);
+  GdkGeometry geometry = {};
+  geometry.min_width = ondra::kMinWindowWidth;
+  geometry.min_height = ondra::kMinWindowHeight;
+  gtk_window_set_geometry_hints(window, nullptr, &geometry, GDK_HINT_MIN_SIZE);
+
+  // 启动时在工作区居中，不记忆上次尺寸（Wayland 下由合成器决定位置）。
+  GdkDisplay* display = gdk_display_get_default();
+  GdkMonitor* monitor =
+      display != nullptr ? gdk_display_get_primary_monitor(display) : nullptr;
+  if (monitor == nullptr && display != nullptr) {
+    monitor = gdk_display_get_monitor(display, 0);
+  }
+  if (monitor != nullptr) {
+    GdkRectangle workarea = {};
+    gdk_monitor_get_workarea(monitor, &workarea);
+    if (workarea.width > 0 && workarea.height > 0) {
+      const ondra::WindowPoint origin = ondra::CenterInWorkArea(
+          ondra::WindowSize{ondra::kWindowWidth, ondra::kWindowHeight},
+          ondra::WindowPoint{workarea.x, workarea.y},
+          ondra::WindowSize{workarea.width, workarea.height});
+      gtk_window_move(window, origin.x, origin.y);
+    }
+  }
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and
@@ -33,7 +59,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "ondra");
+  gtk_window_set_title(window, "空谷 Ondra");
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(

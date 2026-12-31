@@ -3,6 +3,7 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include "../../shared/window_geometry.h"
 #include "resource.h"
 
 namespace {
@@ -31,10 +32,22 @@ static int g_active_window_count = 0;
 
 using EnableNonClientDpiScaling = BOOL __stdcall(HWND hwnd);
 
-// Scale helper to convert logical scaler values to physical using passed in
-// scale factor
-int Scale(int source, double scale_factor) {
-  return static_cast<int>(source * scale_factor);
+// AdjustWindowRectExForDpi 是 Win10 1607+ 的 API；动态取地址，老系统回退到
+// 系统 DPI 口径，避免为了一个窗口边框换算抬高整份 runner 的系统下限。
+using AdjustWindowRectExForDpiFn = BOOL(WINAPI*)(LPRECT, DWORD, BOOL, DWORD,
+                                                  UINT);
+
+BOOL AdjustRectForDpi(LPRECT rect, DWORD style, DWORD ex_style, UINT dpi) {
+  static const AdjustWindowRectExForDpiFn adjust_for_dpi = [] {
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    if (user32 == nullptr) return static_cast<AdjustWindowRectExForDpiFn>(nullptr);
+    return reinterpret_cast<AdjustWindowRectExForDpiFn>(
+        GetProcAddress(user32, "AdjustWindowRectExForDpi"));
+  }();
+  if (adjust_for_dpi != nullptr) {
+    return adjust_for_dpi(rect, style, FALSE, ex_style, dpi);
+  }
+  return AdjustWindowRectEx(rect, style, FALSE, ex_style);
 }
 
 // Dynamically loads the |EnableNonClientDpiScaling| from the User32 module.
@@ -120,24 +133,54 @@ Win32Window::~Win32Window() {
   Destroy();
 }
 
-bool Win32Window::Create(const std::wstring& title,
-                         const Point& origin,
-                         const Size& size) {
+Win32Window::Size Win32Window::WindowSizeForClient(const Size& client,
+                                                    UINT dpi) {
+  const int client_width = ondra::ScaleForDpi(
+      static_cast<int>(client.width), dpi);
+  const int client_height = ondra::ScaleForDpi(
+      static_cast<int>(client.height), dpi);
+  RECT rect = {0, 0, client_width, client_height};
+  AdjustRectForDpi(&rect, WS_OVERLAPPEDWINDOW, 0, dpi);
+  return Size(static_cast<unsigned int>(rect.right - rect.left),
+              static_cast<unsigned int>(rect.bottom - rect.top));
+}
+
+bool Win32Window::Create(const std::wstring& title, const Size& client_size) {
   Destroy();
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
 
-  const POINT target_point = {static_cast<LONG>(origin.x),
-                              static_cast<LONG>(origin.y)};
-  HMONITOR monitor = MonitorFromPoint(target_point, MONITOR_DEFAULTTONEAREST);
-  UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-  double scale_factor = dpi / 96.0;
+  // 主显示器左上角固定在虚拟屏幕 (0,0)；先在主显示器上按目标 DPI 算外框，
+  // 再在工作区内居中。CreateWindow 的宽高是含标题栏/边框的外框，不是客户区。
+  const POINT anchor = {0, 0};
+  const HMONITOR monitor =
+      MonitorFromPoint(anchor, MONITOR_DEFAULTTOPRIMARY);
+  const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
+  const Size window_size = WindowSizeForClient(client_size, dpi);
+
+  MONITORINFO monitor_info = {};
+  monitor_info.cbSize = sizeof(monitor_info);
+  ondra::WindowPoint origin;
+  if (GetMonitorInfo(monitor, &monitor_info)) {
+    origin = ondra::CenterInWorkArea(
+        ondra::WindowSize{static_cast<int>(window_size.width),
+                          static_cast<int>(window_size.height)},
+        ondra::WindowPoint{monitor_info.rcWork.left, monitor_info.rcWork.top},
+        ondra::WindowSize{monitor_info.rcWork.right - monitor_info.rcWork.left,
+                          monitor_info.rcWork.bottom - monitor_info.rcWork.top});
+  } else {
+    origin = ondra::CenterInWorkArea(
+        ondra::WindowSize{static_cast<int>(window_size.width),
+                          static_cast<int>(window_size.height)},
+        ondra::WindowPoint{0, 0},
+        ondra::WindowSize{GetSystemMetrics(SM_CXSCREEN),
+                          GetSystemMetrics(SM_CYSCREEN)});
+  }
 
   HWND window = CreateWindow(
-      window_class, title.c_str(), WS_OVERLAPPEDWINDOW,
-      Scale(origin.x, scale_factor), Scale(origin.y, scale_factor),
-      Scale(size.width, scale_factor), Scale(size.height, scale_factor),
+      window_class, title.c_str(), WS_OVERLAPPEDWINDOW, origin.x, origin.y,
+      static_cast<int>(window_size.width), static_cast<int>(window_size.height),
       nullptr, nullptr, GetModuleHandle(nullptr), this);
 
   if (!window) {

@@ -12,20 +12,16 @@
 
 #include <optional>
 
+#include "../../shared/window_geometry.h"
 #include "flutter/generated_plugin_registrant.h"
 #include "web_view_win.h"
 
 namespace {
 
-// 窗口最小尺寸：与 macOS 的 `contentMinSize` 同一个值。
-//
-// 960×600 是三栏成立的下限（左 200 + 右 280 之后中栏还剩 480），
-// 写在 `lib/app/version.dart` 的 `ondraWindowWidth/Height` 里。macOS 那边
-// 由 `MainFlutterWindow.swift` 的 `contentMinSize` 设，这里补上 Windows 的
-// 对应实现——模板默认不设最小尺寸，用户可以把它拖成一条竖线，三栏会先
-// 挤成畸形再溢出。
-constexpr int kMinWindowWidth = 960;
-constexpr int kMinWindowHeight = 600;
+// 窗口最小尺寸：与 macOS 的 `contentMinSize` 同一个内容区下限 960×600
+// （左 200 + 右 280 之后中栏还剩 480）。常量在 `shared/window_geometry.h`，
+// 与 `lib/app/version.dart` 的 `ondraWindowWidth/Height` 同值；这里在
+// WM_GETMINMAXINFO 里把内容区下限换算成含标题栏/边框的外框再钳住。
 
 // Keeps the Windows sleep assertion alive for exactly as long as Flutter
 // claims the preventSleep setting. `ES_SYSTEM_REQUIRED` resets Windows' idle
@@ -415,19 +411,19 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
         static_cast<int>(client.bottom - client.top));
   }
 
-  // 最小尺寸：按 DPI 缩放后再钳住，否则高分屏上 960 物理像素只有 640 逻辑宽，
-  // 三栏照样挤坏。
+  // 最小尺寸：按目标 DPI 把 960×600 内容区换算成含非客户区的外框再钳住。
+  // Windows 的 ptMinTrackSize 量的是外框；直接写 960×600 会让客户区比设计
+  // 矮掉标题栏那 31px，三栏会先挤成畸形再溢出。
   if (message == WM_GETMINMAXINFO) {
     auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
-    // 与 `win32_window.cpp` 的 `Create()` 同一套取 DPI 的方式：
-    // 用 MonitorFromWindow + FlutterDesktopGetDpiForMonitor，不用
-    // GetDpiForWindow（那是 Win10 1607 才有的 API，而这里没必要为了一个
-    // 尺寸钳制去抬系统的下限）。
     const HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     const UINT dpi = FlutterDesktopGetDpiForMonitor(monitor);
-    const double scale = dpi == 0 ? 1.0 : dpi / 96.0;
-    info->ptMinTrackSize.x = static_cast<LONG>(kMinWindowWidth * scale);
-    info->ptMinTrackSize.y = static_cast<LONG>(kMinWindowHeight * scale);
+    const Win32Window::Size min_size = Win32Window::WindowSizeForClient(
+        Win32Window::Size(static_cast<unsigned int>(ondra::kMinWindowWidth),
+                          static_cast<unsigned int>(ondra::kMinWindowHeight)),
+        dpi);
+    info->ptMinTrackSize.x = static_cast<LONG>(min_size.width);
+    info->ptMinTrackSize.y = static_cast<LONG>(min_size.height);
     return 0;
   }
 

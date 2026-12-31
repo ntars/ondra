@@ -367,7 +367,10 @@ Ondra/
 │       ├── ondra-core/           bundled, not closable (UI under ondra-ui/)
 │       ├── ondra-extensions/     bundled, closable
 │       └── ondra-custom/         user-installed
+├── shared/window_geometry.h      shared native window geometry constants and pure math
 ├── macos/                        native window entry (no title bar, 960×600)
+├── windows/                      native window entry (960×600 content, min same, centered)
+├── linux/                        native window entry (960×600 content, min same, centered)
 ├── assets/                       brand, personas, icons
 ├── docs/                         design-notes.md, platforms.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh
@@ -382,7 +385,7 @@ Measured locally on macOS:
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 153 passed / 1 skipped / 154 gates (129 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
+| Gates and regression | 154 passed / 1 skipped / 155 gates (130 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
 | Tests | 1019 pass / 47 skip | `flutter test --reporter expanded` |
@@ -407,7 +410,7 @@ Not measured: frame rate, memory footprint, cold start. No numbers are published
 | Platform | Status | Note |
 |---|---|---|
 | macOS | Stable `.dmg` / `.zip` | Sandbox off; no title bar; 960×600 |
-| Windows | Stable installer / `.zip` | Runtime bundled; native window entry is still the generated Flutter shell |
+| Windows | Stable installer / `.zip` | Runtime bundled; native entry opens 960×600 content centered with the same minimum (system title bar kept) |
 | Android | Stable `.apk` | ARM64 local kernel, single-column chat and full-screen pages |
 | Linux / iOS / HarmonyOS | Projects generated | No `1.1.0` installer; narrow-screen targets are non-goals |
 | Web | builds | Full UI, no subprocess (browser limitation) |
@@ -429,7 +432,6 @@ Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 24.9+. Mi
 
 | Feature | Reason | Status |
 |---|---|---|
-| Native window sizing on Windows / Linux | Needs per-platform entry | Planned |
 | `asr` / `vision` plugins | Privacy and manifest dependencies missing | Unscheduled |
 | Multi-user and cloud sync | Conflicts with the local-data positioning | Not planned |
 
@@ -446,7 +448,7 @@ Follows Keep a Changelog and semantic versioning.
 | Item | Target | Status |
 |---|---|---|
 | Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
-| Native window sizing on Windows / Linux | Later stable release | Planned |
+| Native window sizing on Windows / Linux | Next stable release | Implemented |
 | End-to-end memory pipeline visualisation | Later stable release | Planned |
 | Frame-rate and cold-start benchmarks | Later stable release | Planned |
 
