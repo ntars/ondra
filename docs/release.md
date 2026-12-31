@@ -12,7 +12,7 @@
 ## 2. 发布前检查
 
 1. 门禁与回归全绿（`tool/` 下脚本：130 JS + 23 Python + 1 shell + 1 Dart；当前实测 154 通过 / 1 跳过 / 155 道门禁，0 失败）。
-2. `flutter test` 通过（1026 pass / 47 skip 为基线）。
+2. `flutter test` 通过（1034 pass / 47 skip 为基线）。
 3. `CHANGELOG.md` 写入本版小节，`pubspec.yaml` 版本号递增并带构建号。
 4. 平台相关功能核对 `docs/features.md` 与 `docs/platforms.md` 的降级列。
 5. 仓库不含构建产物、依赖副本或密钥；`plugin-profile/node_modules/@ondra/` 为随仓插件闭包，属预期文件。

@@ -48,6 +48,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('API 基础地址'), findsOneWidget);
     expect(find.text('API Key'), findsOneWidget);
+    expect(find.text('测试连接'), findsOneWidget);
   }, variant: desktopFormFactor);
 
   testWidgets('设置 → 主题三段控件可渲染、不溢出', (tester) async {

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/primitives.dart';
 import 'package:ondra/design/theme.dart';
+import 'package:ondra/app/model_api_probe.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-onboarding/ui/onboarding_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-onboarding/ui/onboarding_wizard.dart';
 
@@ -312,5 +313,158 @@ void main() {
     expect(find.text('本机权限'), findsOneWidget);
     expect(find.text('完成并开始使用'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自定义 API 测试连接：成功/失败可读，改字段后清空结果', (tester) async {
+    await _setSize(tester, const Size(1200, 900));
+    final originalProbe = modelApiProbe;
+    final originalKey = savedModelApiKey;
+    addTearDown(() {
+      modelApiProbe = originalProbe;
+      savedModelApiKey = originalKey;
+    });
+    final calls =
+        <({String baseUrl, String modelId, String apiKey})>[];
+    modelApiProbe = ({
+      required String baseUrl,
+      required String modelId,
+      String apiKey = '',
+      Duration timeout = const Duration(seconds: 12),
+    }) async {
+      calls.add((baseUrl: baseUrl, modelId: modelId, apiKey: apiKey));
+      return const ModelApiProbeResult(
+        ok: true,
+        message: '连接成功：模型 mock-model 返回正常。',
+        httpStatus: 200,
+        latency: Duration(milliseconds: 42),
+      );
+    };
+    final actions = _FakeActions(const OnboardingDefaults(initialStep: 3));
+    await tester.pumpWidget(_host(actions, onDone: () {}));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义 API'));
+    await tester.pump();
+    expect(find.text('测试连接'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('测试连接'));
+    await tester.pump();
+    await tester.tap(find.text('测试连接'));
+    await tester.pump();
+    expect(calls, isEmpty);
+    expect(find.textContaining('请填写完整的 HTTP 或 HTTPS API 基础地址'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'https://api.example.com/v1');
+    await tester.enterText(fields.at(1), 'mock-model');
+    await tester.enterText(fields.at(2), 'sk-mock');
+    await tester.ensureVisible(find.text('测试连接'));
+    await tester.pump();
+    await tester.tap(find.text('测试连接'));
+    await tester.pump();
+    await tester.pump();
+    expect(calls.single.baseUrl, 'https://api.example.com/v1');
+    expect(calls.single.modelId, 'mock-model');
+    expect(calls.single.apiKey, 'sk-mock');
+    expect(find.textContaining('连接成功：模型 mock-model 返回正常'), findsOneWidget);
+    expect(find.textContaining('42 ms'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'https://api.example.com/v2');
+    await tester.pump();
+    expect(find.textContaining('连接成功'), findsNothing);
+
+    modelApiProbe = ({
+      required String baseUrl,
+      required String modelId,
+      String apiKey = '',
+      Duration timeout = const Duration(seconds: 12),
+    }) async => const ModelApiProbeResult(
+      ok: false,
+      message: '凭据被拒绝（HTTP 401）：请检查 API Key 是否正确、是否有该模型权限。',
+      httpStatus: 401,
+    );
+    await tester.ensureVisible(find.text('测试连接'));
+    await tester.pump();
+    await tester.tap(find.text('测试连接'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('凭据被拒绝（HTTP 401）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自动来源说明本机 Magpie 网关依赖，并可检查网关连通性', (tester) async {
+    await _setSize(tester, const Size(1200, 900));
+    final originalProbe = modelApiProbe;
+    addTearDown(() => modelApiProbe = originalProbe);
+    final calls =
+        <({String baseUrl, String modelId, String apiKey})>[];
+    modelApiProbe = ({
+      required String baseUrl,
+      required String modelId,
+      String apiKey = '',
+      Duration timeout = const Duration(seconds: 12),
+    }) async {
+      calls.add((baseUrl: baseUrl, modelId: modelId, apiKey: apiKey));
+      return const ModelApiProbeResult(
+        ok: true,
+        message: '连接成功：模型 group/ntars 返回正常。',
+      );
+    };
+    final actions = _FakeActions(const OnboardingDefaults(initialStep: 3));
+    await tester.pumpWidget(_host(actions, onDone: () {}));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('127.0.0.1:3425'), findsOneWidget);
+    expect(find.textContaining('需要本机已安装并运行 Magpie'), findsOneWidget);
+    await tester.tap(find.text('检查本机网关'));
+    await tester.pump();
+    await tester.pump();
+    expect(calls.single.baseUrl, 'http://127.0.0.1:3425/v1');
+    expect(calls.single.modelId, 'group/ntars');
+    expect(calls.single.apiKey, isEmpty);
+    expect(find.textContaining('连接成功：模型 group/ntars 返回正常'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('旧自定义 API 地址不变、密钥留空时测试连接沿用已保存密钥', (tester) async {
+    await _setSize(tester, const Size(1200, 900));
+    final originalProbe = modelApiProbe;
+    final originalKey = savedModelApiKey;
+    addTearDown(() {
+      modelApiProbe = originalProbe;
+      savedModelApiKey = originalKey;
+    });
+    var readSaved = 0;
+    savedModelApiKey = ({
+      required String baseUrl,
+      required String modelId,
+    }) async {
+      readSaved += 1;
+      return 'saved-only-key';
+    };
+    String? seenKey;
+    modelApiProbe = ({
+      required String baseUrl,
+      required String modelId,
+      String apiKey = '',
+      Duration timeout = const Duration(seconds: 12),
+    }) async {
+      seenKey = apiKey;
+      return const ModelApiProbeResult(ok: true, message: '连接成功');
+    };
+    final actions = _FakeActions(
+      const OnboardingDefaults(
+        initialStep: 3,
+        apiBaseUrl: 'https://api.example.com/v1',
+        apiModelId: 'saved-model',
+        apiKeyConfigured: true,
+      ),
+    );
+    await tester.pumpWidget(_host(actions, onDone: () {}));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('测试连接'));
+    await tester.pump();
+    await tester.pump();
+    expect(readSaved, 1);
+    expect(seenKey, 'saved-only-key');
+    expect(find.textContaining('连接成功'), findsOneWidget);
   });
 }

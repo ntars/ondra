@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1026%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1034%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -168,7 +168,7 @@
 | 插件 | 功能 | 状态 |
 |---|---|---|
 | ondra-ui | 三栏外壳、注册表、引导挂载点 | ✓ |
-| ondra-onboarding | 桌面首次启动分五步配置（称呼、人设、通道、API、权限），可从上次进度继续。手机欢迎页可直达模型设置 | ✓ |
+| ondra-onboarding | 桌面首次启动分五步配置（称呼、人设、通道、API、权限），可从上次进度继续；自定义 API 可在引导内「测试连接」，自动来源会说明依赖本机 Magpie 网关并可检查连通性。手机欢迎页可直达模型设置 | ✓ |
 | ondra-status | 状态面板：真读 ondra.db / 日志 / 端口探活 | ✓ |
 | ondra-memory | 记忆星图：真读 memory_fact / memory_link 视图，含只读记忆链路 | ✓ |
 | ondra-history | 历史对话 + 会话行点开只读详情 | ✓ |
@@ -248,7 +248,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经 `/usr/bin/sqlite3 -json` 读取） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1026 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1034 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -439,6 +439,8 @@ export DEEPSEEK_API_KEY=sk-...  # 模型密钥
 
 预期结果：启动屏显示「空谷 · 记得住，也帮得上」，进入三栏外壳；左栏十项可切换；右栏发送消息后返回正文与用量。
 
+第一次打开会进入五步引导。第 4 步「连接 API」里，选「自定义 API」可点「测试连接」：它只向你填写的地址发一次最小 OpenAI 兼容补全请求（不跟随重定向，避免密钥被带到别处），并按 API Key、地址/模型、限流、超时给出原因。选「自动来源」时界面会明确写明它使用的是本机 Magpie 网关（`127.0.0.1:3425`，需要本机已安装并运行 Magpie），可点「检查本机网关」确认连通性；未运行 Magpie 时请改选自定义 API。
+
 调试参数（仅 Web）：`?page=plugins` 直达某页、`?settings=1` 开设置、`?boot=hold` 停住启动屏。
 
 ### 桌面端的人设和关系
@@ -523,7 +525,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1026 pass / 47 skip（`flutter test`）
+└── test/                         1034 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -556,7 +558,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 154 通过 / 1 跳过 / 155 道门禁（130 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1026 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1034 通过 / 47 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -622,6 +624,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | Windows / Linux 原生窗口尺寸下沉 | 下一正式版 | 已完成（待发版） |
 | 记忆链路端到端可视化 | 下一正式版 | 链路视图已完成（事件阶段/召回注入待扩展） |
 | 帧率与冷启动基准测试 | 下一正式版 | 基线已完成（真机帧率待测） |
+| 真实用户上手（首次引导） | 下一正式版 | 模型连接测试与网关说明已完成（首轮真实用户走查/安装包实测待补） |
 
 均为非承诺计划，按实际需要调整。
 

@@ -564,7 +564,6 @@
   "把她的鲜活感拉满，适合想要更热烈陪伴的时候。": "Turn her liveliness all the way up for warmer companionship.",
   "请填写完整的 HTTP 或 HTTPS API 基础地址。": "Enter a complete HTTP or HTTPS API base URL.",
   "请填写服务商提供的模型 ID。": "Enter the model ID provided by your provider.",
-  "请填写 API Key，或回到上一步选择自动模型来源。": "Enter an API key, or go back and choose the automatic model source.",
   "这一步没有保存成功，请再试一次。": "This step wasn't saved. Please try again.",
   "初次设置": "Initial setup",
   "跳过": "Skip",
@@ -1047,7 +1046,6 @@
   "优先使用自定义 API": "Prefer the custom API",
   "停用后恢复原有模型来源": "Disable to return to the original model source",
   "Magpie 网关": "Magpie gateway",
-  "统一选择聊天使用的模型来源": "Choose a model source for your chats",
   "应用": "App",
   "已关闭": "Off",
   "帮助与反馈": "Help and feedback",
@@ -1081,5 +1079,10 @@
   "左栏是目录与入口，中栏是页面内容，右栏是状态面板，随时能看到 TA 现在怎么样。右栏可以随时折叠，折叠后中栏会变宽；左栏收起时，左上角会出现一颗圆角按钮把它拉回来。": "The left column is the index and the ways in; the middle shows the current page; the right column is the status panel, so you can always see how they are doing. The right column folds away at any time and the middle column widens; when the left column is collapsed, a rounded button at the top left brings it back.",
   "左栏选「聊天」，在中栏底部输入，回车发送。对话与「记忆」是两件事：聊天记录留在历史对话里，值得长期记住的东西才会沉成记忆点。": "Choose “Chat” on the left, type at the bottom of the middle column and press Enter. Conversation and “memory” are two things: transcripts stay under History, and only what is worth keeping settles into a memory point.",
   "还有没说清的？设置 → 关于空谷 → 问题反馈里写给我们。": "Still unclear? Settings → About → Feedback reaches us.",
-  "agent 循环、会话日志、系统提示词、工具执行与 LLM 适配；随包运行，无需另装 Node 或内核。": "The agent loop, session logs, system prompt, tool execution and LLM adapters; the runtime ships with the app, so no separate Node or kernel install is needed."
+  "agent 循环、会话日志、系统提示词、工具执行与 LLM 适配；随包运行，无需另装 Node 或内核。": "The agent loop, session logs, system prompt, tool execution and LLM adapters; the runtime ships with the app, so no separate Node or kernel install is needed.",
+  "测试连接": "Test connection",
+  "测试中…": "Testing…",
+  "检查本机网关": "Check local gateway",
+  "只请求你上面填写的地址，不会发到其他服务。保存前可先确认地址、密钥与模型是否可用。": "Only the address you entered is contacted; nothing is sent elsewhere. Verify the address, key and model before saving.",
+  "只请求你填写的地址，不会发到其他服务；保存前可先确认地址、密钥与模型是否可用。": "Only the address you entered is contacted; nothing is sent elsewhere. Verify the address, key and model before saving."
 }

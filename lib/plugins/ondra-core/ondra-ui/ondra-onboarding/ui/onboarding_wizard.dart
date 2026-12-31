@@ -10,6 +10,7 @@ import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
 import '../../../../../app/i18n.dart' show t;
+import '../../../../../app/model_api_probe.dart';
 import '../../contracts/plugin_config_catalog.dart';
 import '../../contracts/persona_model.dart';
 import 'onboarding_actions.dart';
@@ -74,6 +75,9 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
   bool _permissionsLoading = false;
   String? _permissionError;
   String? _permissionBusy;
+  bool _probing = false;
+  String? _probeMessage;
+  bool? _probeOk;
 
   @override
   void initState() {
@@ -175,6 +179,16 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
     });
   }
 
+  void _resetProbe() {
+    if (_probeMessage == null && !_probing) return;
+    if (!mounted) return;
+    setState(() {
+      _probeMessage = null;
+      _probeOk = null;
+      _probing = false;
+    });
+  }
+
   Future<void> _pickAvatar() async {
     if (!avatarStore.pickerSupported) return;
     final changed = await avatarStore.pick();
@@ -225,6 +239,8 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
       _channelId = id;
       _error = null;
       _notice = null;
+      _probeMessage = null;
+      _probeOk = null;
     });
   }
 
@@ -282,10 +298,63 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         _defaults.apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
     if (_apiKey.text.trim().isEmpty &&
         (!_defaults.apiKeyConfigured || baseChanged)) {
-      _setError('请填写 API Key，或回到上一步选择自动模型来源。');
+      _setError('请填写 API Key，或选择上方的「自动来源」。');
       return false;
     }
     return true;
+  }
+
+  String _normalizedBase(String value) =>
+      value.trim().replaceFirst(RegExp(r'/+$'), '');
+
+  Future<void> _probeConnection() async {
+    if (_probing) return;
+    String baseUrl;
+    String modelId;
+    var apiKey = '';
+    if (_modelMode == 'auto') {
+      baseUrl = ondraLocalGatewayBaseUrl;
+      modelId = ondraLocalGatewayModel;
+    } else {
+      if (!_validateConnection()) return;
+      baseUrl = _baseUrl.text.trim();
+      modelId = _modelId.text.trim();
+      apiKey = _apiKey.text.trim();
+      if (apiKey.isEmpty &&
+          _defaults.apiKeyConfigured &&
+          _normalizedBase(baseUrl) == _normalizedBase(_defaults.apiBaseUrl)) {
+        apiKey = await savedModelApiKey(baseUrl: baseUrl, modelId: modelId) ?? '';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _probing = true;
+      _probeMessage = null;
+      _probeOk = null;
+      _error = null;
+      _notice = null;
+    });
+    ModelApiProbeResult result;
+    try {
+      result = await modelApiProbe(
+        baseUrl: baseUrl,
+        modelId: modelId,
+        apiKey: apiKey,
+      );
+    } on Object catch (error) {
+      result = ModelApiProbeResult(
+        ok: false,
+        message: t('连接测试失败：{error}', {'error': error}),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      _probing = false;
+      _probeOk = result.ok;
+      _probeMessage = result.latency == null
+          ? result.message
+          : '${result.message}（${result.latency!.inMilliseconds} ms）';
+    });
   }
 
   Future<void> _next() async {
@@ -373,6 +442,8 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
       _step -= 1;
       _error = null;
       _notice = null;
+      _probeMessage = null;
+      _probeOk = null;
     });
   }
 
@@ -1043,6 +1114,8 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                 onTap: () => setState(() {
                   _modelMode = 'auto';
                   _error = null;
+                  _probeMessage = null;
+                  _probeOk = null;
                 }),
               ),
             ),
@@ -1056,11 +1129,31 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                 onTap: () => setState(() {
                   _modelMode = 'custom';
                   _error = null;
+                  _probeMessage = null;
+                  _probeOk = null;
                 }),
               ),
             ),
           ],
         ),
+        if (_modelMode == 'auto') ...[
+          const SizedBox(height: 12),
+          const _SectionNote(
+            '自动来源使用本机 Magpie 网关（127.0.0.1:3425），需要本机已安装并运行 '
+            'Magpie；它不是随包模型。没有运行 Magpie 时，请选择「自定义 API」并填写自己的服务。',
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OndraSmallButton(
+              label: _probing ? '检查中…' : '检查本机网关',
+              height: 29,
+              fontSize: 12,
+              filled: false,
+              onTap: _probing ? null : _probeConnection,
+            ),
+          ),
+        ],
         if (_modelMode == 'custom') ...[
           const SizedBox(height: 14),
           _WizardField(
@@ -1069,13 +1162,17 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             hint: 'https://api.openai.com/v1',
             helper: '填写服务商提供的 OpenAI 兼容接口地址。',
             keyboardType: TextInputType.url,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) {
+              setState(() {});
+              _resetProbe();
+            },
           ),
           const SizedBox(height: 12),
           _WizardField(
             label: '模型 ID',
             controller: _modelId,
             hint: '服务商提供的模型名称',
+            onChanged: (_) => _resetProbe(),
           ),
           const SizedBox(height: 12),
           _WizardField(
@@ -1088,6 +1185,30 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                 : '服务商提供的密钥',
             helper: '密钥只写入本机凭据文件，不进入普通配置文件。',
             secret: true,
+            onChanged: (_) => _resetProbe(),
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OndraSmallButton(
+              label: _probing ? '测试中…' : '测试连接',
+              height: 29,
+              fontSize: 12,
+              filled: false,
+              onTap: _probing ? null : _probeConnection,
+            ),
+          ),
+          const SizedBox(height: 5),
+          const _SectionNote('只请求你上面填写的地址，不会发到其他服务。保存前可先确认地址、密钥与模型是否可用。'),
+        ],
+        if (_probeMessage != null) ...[
+          const SizedBox(height: 10),
+          Semantics(
+            liveRegion: true,
+            child: _InlineBanner(
+              message: _probeMessage!,
+              error: _probeOk == false,
+            ),
           ),
         ],
         if (spec != null) ...[
@@ -1412,6 +1533,21 @@ class _TextLink extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SectionNote extends StatelessWidget {
+  const _SectionNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return Text(
+      text,
+      style: ondraText(11.5, color: s.ink45, height: 17 / 11.5),
     );
   }
 }

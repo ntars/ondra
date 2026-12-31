@@ -28,6 +28,7 @@ import './android_settings_widgets.dart';
 import './feedback.dart';
 import '../../../../../app/model_api_connection_stub.dart'
     if (dart.library.io) '../../../../../app/model_api_connection_io.dart';
+import '../../../../../app/model_api_probe.dart';
 import '../../ondra-chat/ui/android_persona_switch.dart';
 import '../../ondra-chat/ui/chat_client.dart';
 import '../../ondra-chat/ui/role_inbox.dart';
@@ -726,8 +727,13 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       children: [
         _Row(
           title: 'Magpie 网关',
-          desc: ondraIsAndroid ? null : '统一选择聊天使用的模型来源',
-          action: Text('已启用', style: ondraText(12, color: s.ink60)),
+          desc: ondraIsAndroid
+              ? null
+              : '自动来源：本机 127.0.0.1:3425（需要 Magpie 运行）；配置自定义 API 会覆盖它',
+          action: Text(
+            ondraIsAndroid ? '已启用' : '自动来源',
+            style: ondraText(12, color: s.ink60),
+          ),
         ),
         _Row(
           title: '自定义 API',
@@ -3199,6 +3205,9 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
   late final model = TextEditingController(text: widget.saved?.modelId);
   final keyField = TextEditingController();
   String? error;
+  bool probing = false;
+  String? probeMessage;
+  bool? probeOk;
 
   @override
   void dispose() {
@@ -3206,6 +3215,68 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
     model.dispose();
     keyField.dispose();
     super.dispose();
+  }
+
+  Future<void> probe() async {
+    if (probing) return;
+    final ModelApiConnection source;
+    try {
+      source = ModelApiConnection(address.text, model.text);
+    } on FormatException catch (e) {
+      setState(() {
+        error = e.message;
+        probeMessage = null;
+        probeOk = null;
+      });
+      return;
+    }
+    var key = keyField.text.trim();
+    if (key.isEmpty) {
+      if (widget.saved != null && source.baseUrl != widget.saved!.baseUrl) {
+        setState(() {
+          error = '请填写该地址的 API Key。';
+          probeMessage = null;
+          probeOk = null;
+        });
+        return;
+      }
+      if (widget.saved != null) {
+        key =
+            await savedModelApiKey(
+              baseUrl: source.baseUrl,
+              modelId: source.modelId,
+            ) ??
+            '';
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      probing = true;
+      error = null;
+      probeMessage = null;
+      probeOk = null;
+    });
+    ModelApiProbeResult result;
+    try {
+      result = await modelApiProbe(
+        baseUrl: source.baseUrl,
+        modelId: source.modelId,
+        apiKey: key,
+      );
+    } on Object catch (e) {
+      result = ModelApiProbeResult(
+        ok: false,
+        message: t('连接测试失败：{error}', {'error': e}),
+      );
+    }
+    if (!mounted) return;
+    setState(() {
+      probing = false;
+      probeOk = result.ok;
+      probeMessage = result.latency == null
+          ? result.message
+          : '${result.message}（${result.latency!.inMilliseconds} ms）';
+    });
   }
 
   void submit() {
@@ -3273,7 +3344,13 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
                   ? TextInputAction.done
                   : TextInputAction.next,
               onChanged: (_) {
-                if (error != null) setState(() => error = null);
+                if (error != null || probeMessage != null) {
+                  setState(() {
+                    error = null;
+                    probeMessage = null;
+                    probeOk = null;
+                  });
+                }
               },
               obscureText: secret,
               enableSuggestions: false,
@@ -3304,12 +3381,47 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
           widget.saved == null ? '服务商提供的密钥' : '地址相同时留空可沿用密钥',
           secret: true,
         ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OndraSmallButton(
+            label: probing ? '测试中…' : '测试连接',
+            height: 29,
+            fontSize: 12,
+            filled: false,
+            onTap: probing ? null : probe,
+          ),
+        ),
+        const SizedBox(height: 5),
+        Text(
+          '只请求你填写的地址，不会发到其他服务；保存前可先确认地址、密钥与模型是否可用。',
+          style: ondraText(11, color: s.ink45, height: 1.5),
+        ),
+        if (probeMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                probeMessage!,
+                style: ondraText(
+                  ondraIsMobile ? 13 : 12,
+                  color: probeOk == true
+                      ? const Color(0xFF16A34A)
+                      : OndraColor.danger,
+                  height: 1.5,
+                ),
+              ),
+            ),
+          ),
         if (error != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              error!,
-              style: ondraText(14, color: OndraColor.danger, height: 1.5),
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                error!,
+                style: ondraText(14, color: OndraColor.danger, height: 1.5),
+              ),
             ),
           ),
       ],

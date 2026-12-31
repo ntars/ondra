@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1026%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1034%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -208,7 +208,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read via `/usr/bin/sqlite3 -json`) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1026 pass / 47 skip |
+| Tests | `flutter test` | 1034 pass / 47 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -296,6 +296,8 @@ export DEEPSEEK_API_KEY=sk-...  # model key
 
 Expected result: the boot screen shows "空谷 · 记得住，也帮得上", then the three-column shell; ten sidebar items switch pages; the right pane returns text and usage after sending a message.
 
+The first launch opens a five-step guide. In step 4 ("Connect API"), a custom API has a **Test connection** button: it sends one minimal OpenAI-compatible completion request only to the address you entered (redirects are not followed, so the key cannot be forwarded elsewhere) and reports actionable reasons for bad keys, bad address/model, rate limits or timeouts. Choosing the automatic source now states explicitly that it uses the local Magpie gateway (`127.0.0.1:3425`, with Magpie installed and running) and offers a **Check local gateway** probe; if Magpie is not running, pick the custom API instead.
+
 Debug parameters (web only): `?page=plugins`, `?settings=1`, `?boot=hold`.
 
 ### Desktop personas and relationships
@@ -375,7 +377,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1026 pass / 47 skip (`flutter test`)
+└── test/                         1034 pass / 47 skip (`flutter test`)
 ```
 
 ---
@@ -409,7 +411,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 | Gates and regression | 154 passed / 1 skipped / 155 gates (130 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1026 pass / 47 skip | `flutter test --reporter expanded` |
+| Tests | 1034 pass / 47 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
@@ -473,6 +475,7 @@ Follows Keep a Changelog and semantic versioning.
 | Native window sizing on Windows / Linux | Next stable release | Implemented |
 | End-to-end memory pipeline visualisation | Next stable release | Chain view done (event stages / recall injection pending) |
 | Frame-rate and cold-start benchmarks | Next stable release | Baseline done (real-device FPS pending) |
+| Real-user onboarding | Next stable release | Model connection test and gateway guidance done (first real-user walkthrough / installer check pending) |
 
 All non-commitments.
 
