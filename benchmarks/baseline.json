@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "command": "node tool/benchmark.mjs --iterations 5",
+  "environment": {
+    "measured_at_utc": "2026-12-31T14:37:48.599560Z",
+    "os": "darwin arm64",
+    "os_release": "27.3.0",
+    "cpu": "Apple M5 Max",
+    "memory_gib": 128,
+    "node": "v26.13.1",
+    "flutter": "3.50.0 (stable) · Dart 3.14.0",
+    "dart": "3.14.0",
+    "git_commit": "534bf6e",
+    "git_branch": "ntars/ondra-advance"
+  },
+  "metrics": {
+    "startup": {
+      "iterations": 5,
+      "prefs_load_cold_ms": 5.697,
+      "boot_screen_first_frame_ms": {
+        "count": 5,
+        "min_ms": 9.973,
+        "median_ms": 11.41,
+        "p95_ms": 11.906,
+        "max_ms": 11.906,
+        "mean_ms": 11.075
+      },
+      "main_shell_first_frame_ms": {
+        "count": 5,
+        "min_ms": 27,
+        "median_ms": 29.986,
+        "p95_ms": 33.039,
+        "max_ms": 33.039,
+        "mean_ms": 30.168
+      },
+      "configured_boot_hold_ms": 700
+    },
+    "frame": {
+      "modules": [
+        "status",
+        "memory",
+        "history",
+        "plugins",
+        "backup",
+        "transfer",
+        "guide",
+        "log-dialog",
+        "log-plugin",
+        "log-system"
+      ],
+      "cycles": 3,
+      "page_switch_frame_ms": {
+        "count": 30,
+        "min_ms": 2.039,
+        "median_ms": 18.145,
+        "p95_ms": 56.487,
+        "max_ms": 57.463,
+        "mean_ms": 22.453
+      },
+      "derived_fps_from_median_frame_ms": 55.1,
+      "per_module_median_ms": {
+        "status": 11.646,
+        "memory": 16.28,
+        "history": 14.834,
+        "plugins": 23.956,
+        "backup": 25.985,
+        "transfer": 24.188,
+        "guide": 19.37,
+        "log-dialog": 16.239,
+        "log-plugin": 17.624,
+        "log-system": 17.704
+      },
+      "samples_ms": [
+        2.039,
+        32.041,
+        16.358,
+        57.463,
+        45.483,
+        37.093,
+        56.487,
+        35.711,
+        21.517,
+        20.679,
+        14.29,
+        12.958,
+        14.834,
+        23.956,
+        25.985,
+        24.188,
+        19.37,
+        16.239,
+        17.624,
+        17.704,
+        11.646,
+        16.28,
+        12.595,
+        20.519,
+        18.145,
+        20.936,
+        15.633,
+        15.215,
+        15.462,
+        15.132
+      ]
+    }
+  },
+  "boundary": {
+    "engine": "flutter test / flutter_tester (headless, fake async)",
+    "includes": [
+      "settingsClient.load sync prefs read from isolated temp HOME",
+      "OndraApp widget build/layout and frame scheduling for BootScreen and main shell",
+      "all 10 registry modules page-switch first-frame build/layout"
+    ],
+    "excludes": [
+      "native process launch, Flutter engine initialization, GPU rasterization and compositor vsync",
+      "real wall-clock 700 ms boot-screen hold",
+      "background startup steps after first frame (persona/plugin loads, kernel connect, backup scheduler)"
+    ],
+    "note": "page_switch_frame_ms measures headless debug-test frame build/layout, not real display FPS; derived_fps is 1000/median of that same debug headless metric and must not be compared to 60 Hz vsync. Verify real device FPS separately."
+  }
+}

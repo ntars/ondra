@@ -768,6 +768,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 状态面板 | **完成**：记忆 / 活跃 / 沉淀三条体征、情绪两条轴、三份日志作监测源、网关 `127.0.0.1:3425` 探活，外加「内核装配」体检（读最近一次启动日志里的降级项，同因合并、错误在前）。零数据时说的是「情绪还没有第一次落定」，不是「等待数据源接入」 |
 | 插件（TS 源码） | `plugin-profile/` 固化当前插件包；`initialize` 实测通过；`tool/typecheck_plugins.sh` 做类型自检 |
 | 启动时序补丁 | **完成**：新增 `ondra-boot-settle`，等 `store-sqlite` / `memory-core` / `llm` 真的就绪后，把抢跑注册成「不可用」的插件重启一遍；当前门禁与回归口径见 `tool/` 下的门禁脚本（`lexicon` 的卸载期告警已结案） |
+| 性能基线 | Dart 侧无头启动/切页帧耗时基线已记录于 `docs/performance.md` 与 `benchmarks/baseline.json`；真机冷启动墙钟、GPU 帧率与内存占用待真机验证 |
 
 ### 自检
 
@@ -775,6 +776,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 flutter analyze
 flutter test                    # 1019 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
+node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）
 ```
 

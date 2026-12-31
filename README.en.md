@@ -372,8 +372,9 @@ Ondra/
 ├── windows/                      native window entry (960×600 content, min same, centered)
 ├── linux/                        native window entry (960×600 content, min same, centered)
 ├── assets/                       brand, personas, icons
-├── docs/                         design-notes.md, platforms.md
-├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh
+├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
+├── docs/                         design-notes.md, platforms.md, performance.md
+├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
 └── test/                         1019 pass / 47 skip (`flutter test`)
 ```
 
@@ -381,7 +382,27 @@ Ondra/
 
 ## 12. Performance
 
-Measured locally on macOS:
+### 12.1 Local baseline (Dart headless scope)
+
+Environment: macOS 27.3 (Darwin 27.3.0, arm64) · Apple M5 Max · 128 GiB RAM · Node.js v26.13.1 ·
+Flutter 3.50.0 stable / Dart 3.14.0; measured 2026-12-31 (UTC 14:37:48) on branch `ntars/ondra-advance` @ `534bf6e`.
+Command: `node tool/benchmark.mjs --iterations 5` (raw JSON: [`benchmarks/baseline.json`](benchmarks/baseline.json)).
+
+| Metric | Samples | Min ms | Median ms | p95 ms | Max ms |
+|---|---:|---:|---:|---:|---:|
+| Pre-first-frame prefs read (`settingsClient.load`) | 1 | 5.697 | 5.697 | 5.697 | 5.697 |
+| BootScreen first-frame build/layout | 5 | 9.973 | 11.410 | 11.906 | 11.906 |
+| Boot screen to main shell first frame | 5 | 27.000 | 29.986 | 33.039 | 33.039 |
+| Page-switch first frame (10 modules × 3 cycles) | 30 | 2.039 | 18.145 | 56.487 | 57.463 |
+
+The configured 700ms boot-screen hold is fake-clock time and is not included above; the
+`1000 / 18.145 ≈ 55.1` derived figure is the same debug headless metric, **not** real-device
+or Release display FPS. Scope: Dart widget build/layout/frame scheduling of the real `OndraApp`
+under `flutter test` / `flutter_tester`; excludes native process launch, engine init, GPU
+rasterization/vsync and post-first-frame kernel/plugin loading. Method, per-module medians and
+boundaries: [`docs/performance.md`](docs/performance.md).
+
+### 12.2 Other measured results
 
 | Item | Result | Condition |
 |---|---|---|
@@ -390,7 +411,8 @@ Measured locally on macOS:
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
 | Tests | 1019 pass / 47 skip | `flutter test --reporter expanded` |
 
-Not measured: frame rate, memory footprint, cold start. No numbers are published before benchmarks exist.
+Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
+long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
 
 ---
 
@@ -450,7 +472,7 @@ Follows Keep a Changelog and semantic versioning.
 | Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
 | Native window sizing on Windows / Linux | Next stable release | Implemented |
 | End-to-end memory pipeline visualisation | Later stable release | Planned |
-| Frame-rate and cold-start benchmarks | Later stable release | Planned |
+| Frame-rate and cold-start benchmarks | Next stable release | Baseline done (real-device FPS pending) |
 
 All non-commitments.
 

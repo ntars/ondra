@@ -520,8 +520,9 @@ Ondra/
 ├── windows/                      原生窗口入口（内容区 960×600、最小同值、居中）
 ├── linux/                        原生窗口入口（内容区 960×600、最小同值、居中）
 ├── assets/                       品牌、人设、图标
-├── docs/                         design-notes.md、platforms.md
-├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh
+├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
+├── docs/                         design-notes.md、platforms.md、performance.md
+├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
 └── test/                         1019 pass / 47 skip（`flutter test`）
 ```
 
@@ -529,7 +530,26 @@ Ondra/
 
 ## 十二、性能表现
 
-已实测指标（本机 macOS）：
+### 12.1 本机基准基线（Dart 侧无头口径）
+
+环境：macOS 27.3（Darwin 27.3.0，arm64）· Apple M5 Max · 128 GiB 内存 · Node.js v26.13.1 ·
+Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分支 `ntars/ondra-advance` @ `534bf6e`。
+命令：`node tool/benchmark.mjs --iterations 5`（原始 JSON 见 [`benchmarks/baseline.json`](benchmarks/baseline.json)）。
+
+| 指标 | 样本 | 最小 ms | 中位 ms | p95 ms | 最大 ms |
+|---|---:|---:|---:|---:|---:|
+| 首帧前读偏好（`settingsClient.load`） | 1 | 5.697 | 5.697 | 5.697 | 5.697 |
+| BootScreen 首帧构建/布局 | 5 | 9.973 | 11.410 | 11.906 | 11.906 |
+| 启动屏切主壳首帧构建/布局 | 5 | 27.000 | 29.986 | 33.039 | 33.039 |
+| 切页首帧（10 个模块 × 3 轮） | 30 | 2.039 | 18.145 | 56.487 | 57.463 |
+
+启动屏固定停留 700ms 是 fake clock 配置值，不计入上表；切页中位帧耗时换算的
+`1000 / 18.145 ≈ 55.1` 只是同一 debug 无头口径的等效值，**不是**真机或 Release 显示 FPS。
+口径：`flutter test` / `flutter_tester` 无头环境下真实 `OndraApp` 的 Dart widget 构建、
+布局与帧调度；不含原生进程启动、engine 初始化、GPU 光栅化/vsync、首帧后内核与插件加载。
+方法、逐模块中位数与边界见 [`docs/performance.md`](docs/performance.md)。
+
+### 12.2 其他已实测指标
 
 | 项 | 结果 | 条件 |
 |---|---|---|
@@ -538,7 +558,8 @@ Ondra/
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
 | 测试 | 1019 通过 / 47 跳过 | `flutter test` |
 
-未实测项：帧率、内存占用、冷启动耗时。这些数字未做基准测试前不写入文档。
+仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
+[`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
 
 ---
 
@@ -600,7 +621,7 @@ Ondra/
 | Windows 发布包自带运行时与 exe 安装程序 | `1.0.0` | 已交付 |
 | Windows / Linux 原生窗口尺寸下沉 | 下一正式版 | 已完成（待发版） |
 | 记忆链路端到端可视化 | 后续正式版 | 计划中 |
-| 帧率与冷启动基准测试 | 后续正式版 | 计划中 |
+| 帧率与冷启动基准测试 | 下一正式版 | 基线已完成（真机帧率待测） |
 
 均为非承诺计划，按实际需要调整。
 
