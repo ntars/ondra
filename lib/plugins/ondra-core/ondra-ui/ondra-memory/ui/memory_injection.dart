@@ -1,0 +1,451 @@
+import 'package:material_ui/material_ui.dart' hide Text;
+
+import '../../../../../design/dialog.dart';
+import '../../../../../design/glyph.dart';
+import '../../../../../design/primitives.dart';
+import '../../../../../design/skin.dart';
+import '../../../../../design/text_i18n.dart';
+import '../../../../../design/tokens.dart';
+import '../../contracts/memory_current.dart';
+import 'memory_chain.dart';
+import 'memory_injection_model.dart';
+import 'memory_injection_source.dart';
+import 'memory_types.dart';
+
+/// 取数入口。默认读本机 `ondra-code.log` 的 `inject.*` 记账；测试可注入 fake。
+typedef MemoryInjectionLoader = Future<MemoryInjectionTimeline> Function();
+MemoryInjectionLoader memoryInjectionLoader = loadMemoryInjectionLog;
+
+/// 召回时间线：按本机插件日志的注入记账，只读列出每一轮实际选入/未装入的记忆，
+/// 并允许从条目跳回对应事实的「记忆链路」。
+///
+/// 日志没有角色或会话编号，界面只展开能对应当前星图可见事实的条目；
+/// 其他角色、已归档/删除、超出星图 64 条的条目只计数不展开。
+class MemoryInjectionDialog extends StatefulWidget {
+  const MemoryInjectionDialog({
+    super.key,
+    required this.snapshot,
+    required this.persona,
+    this.loader,
+  });
+
+  final MemorySnapshot snapshot;
+  final String? persona;
+  final MemoryInjectionLoader? loader;
+
+  @override
+  State<MemoryInjectionDialog> createState() => _MemoryInjectionDialogState();
+}
+
+class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
+  MemoryInjectionTimeline? _timeline;
+  String? _error;
+  bool _loading = true;
+  bool _expandedInitialised = false;
+  final Set<int> _expanded = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    memoryScopeChanges.addListener(_checkPersona);
+    _load();
+  }
+
+  void _checkPersona() {
+    if (widget.persona == currentMemoryPersona) return;
+    memoryScopeChanges.removeListener(_checkPersona);
+    OndraDialog.close(context);
+  }
+
+  @override
+  void dispose() {
+    memoryScopeChanges.removeListener(_checkPersona);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final timeline = await (widget.loader ?? memoryInjectionLoader)();
+      if (!mounted) return;
+      setState(() {
+        _timeline = timeline;
+        _loading = false;
+        _error = null;
+        if (!_expandedInitialised) {
+          _expandedInitialised = true;
+          if (timeline.turns.isNotEmpty) _expanded.add(0);
+        }
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '暂时读不到召回时间线：$error';
+      });
+    }
+  }
+
+  void _toggle(int index) {
+    setState(() {
+      if (!_expanded.remove(index)) _expanded.add(index);
+    });
+  }
+
+  void _openChain(MemoryRecord fact) {
+    OndraDialog.show<void>(
+      context,
+      MemoryChainDialog(
+        snapshot: widget.snapshot,
+        initialId: fact.id,
+        persona: widget.persona,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final timeline = _timeline;
+    final view = timeline == null
+        ? null
+        : projectInjectionTimeline(timeline, widget.snapshot);
+    return OndraDialog(
+      title: '召回时间线',
+      width: 560,
+      body:
+          '来源：~/.ondra/logs/ondra-code.log 的 inject.* 记账（只读，最多最近 50 轮）。'
+          '日志不含角色编号，只展开能对应当前星图可见记忆的条目。',
+      content: _loading
+          ? Text('正在读取本机日志…', style: meta)
+          : _error != null
+          ? Text(_error!, style: meta)
+          : _body(context, view!),
+      actions: const [OndraDialogButton(label: '关闭')],
+    );
+  }
+
+  Widget _body(BuildContext context, MemoryInjectionTimelineView view) {
+    final s = OndraSkin.of(context);
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final rawTurns = _timeline?.turns.length ?? 0;
+    if (view.turns.isEmpty) {
+      if (rawTurns > 0 && view.hiddenTurns > 0) {
+        return Text(
+          '日志里有 $rawTurns 轮注入记录，但没有一条能对应当前角色的可见记忆；'
+          '可能属于其他角色，或相关记忆已归档、删除、超出星图 64 条。',
+          style: meta,
+        );
+      }
+      return Text(
+        view.note != null && view.note!.isNotEmpty
+            ? view.note!
+            : '本机插件日志里还没有记忆注入记录。',
+        style: meta,
+      );
+    }
+    final notes = <String>[
+      if (view.note != null && view.note!.isNotEmpty) view.note!,
+      if (view.truncated) '日志只读了尾部，且最多显示最近 50 次注入。',
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (notes.isNotEmpty) ...[
+          Text(notes.join(' '), style: meta),
+          const SizedBox(height: 8),
+        ],
+        if (view.hiddenTurns > 0) ...[
+          Text(
+            '已隐藏 ${view.hiddenTurns} 轮无法对应当前角色可见记忆的注入记录。',
+            style: meta,
+          ),
+          const SizedBox(height: 8),
+        ],
+        for (var i = 0; i < view.turns.length; i++) ...[
+          if (i > 0) const SizedBox(height: 10),
+          _InjectionTurnCard(
+            view: view.turns[i],
+            expanded: _expanded.contains(i),
+            onToggle: () => _toggle(i),
+            onOpenChain: _openChain,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _InjectionTurnCard extends StatelessWidget {
+  const _InjectionTurnCard({
+    required this.view,
+    required this.expanded,
+    required this.onToggle,
+    required this.onOpenChain,
+  });
+
+  final MemoryInjectionTurnView view;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<MemoryRecord> onOpenChain;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final turn = view.turn;
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final visible = view.selected.length + view.dropped.length;
+    final summary = [
+      '日志选入 ${turn.entries} 条',
+      '未装入 ${turn.dropped} 条',
+      '当前可见 $visible 条',
+      if (turn.overBudget) '超出预算',
+    ].join(' · ');
+    return Container(
+      decoration: BoxDecoration(
+        color: s.fillFaint,
+        borderRadius: BorderRadius.circular(OndraRadius.lg),
+        border: Border.all(color: s.lineFaint),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OndraPressable(
+            onTap: onToggle,
+            radius: OndraRadius.lg,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _stamp(turn.at),
+                          style: ondraText(
+                            12,
+                            weight: 500,
+                            color: s.ink,
+                            height: 17 / 12,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(summary, style: meta),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Glyph(
+                      expanded ? Glyphs.chevronDown : Glyphs.chevronRight,
+                      size: 16,
+                      color: s.ink45,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Divider(height: 1, thickness: 1, color: s.lineFaint),
+                  const SizedBox(height: 8),
+                  Text(
+                    '预算已用 ${turn.usedChars} / ${turn.budgetChars} 字',
+                    style: meta,
+                  ),
+                  if (turn.segments.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(_segmentSummary(turn), style: meta),
+                  ],
+                  if (view.hiddenSelected + view.hiddenDropped > 0) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      '另有 ${view.hiddenSelected + view.hiddenDropped} 条不在当前角色可见记忆'
+                      '（已归档/删除/超出星图/其他角色），不展开。',
+                      style: meta,
+                    ),
+                  ],
+                  if (view.selected.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _Subhead('选入（当前可见 ${view.selected.length} 条）'),
+                    const SizedBox(height: 2),
+                    for (final item in view.selected)
+                      _SelectedRow(
+                        item: item,
+                        onTap: () => onOpenChain(item.fact),
+                      ),
+                  ],
+                  if (view.dropped.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    _Subhead('未装入（当前可见 ${view.dropped.length} 条）'),
+                    const SizedBox(height: 2),
+                    for (final item in view.dropped)
+                      _DroppedRow(
+                        item: item,
+                        onTap: () => onOpenChain(item.fact),
+                      ),
+                  ],
+                  if (view.selected.isEmpty && view.dropped.isEmpty)
+                    Text('这一轮的日志明细对应当前记忆为空。', style: meta),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _segmentSummary(MemoryInjectionTurn turn) {
+    final parts = <String>[];
+    for (final segment in turn.segments) {
+      if (segment.items == 0 && segment.dropped == 0) continue;
+      final suffix = [
+        if (segment.dropped > 0) '另 ${segment.dropped} 条未展开',
+        if (segment.core) '核心段',
+      ];
+      parts.add(
+        '${injectionBlockLabel(segment.id)} ${segment.items} 条 / ${segment.chars} 字'
+        '${suffix.isEmpty ? '' : '（${suffix.join('，')}）'}',
+      );
+    }
+    return parts.isEmpty ? '日志分段：本轮没有装入任何注入块' : '日志分段：${parts.join('；')}';
+  }
+}
+
+class _Subhead extends StatelessWidget {
+  const _Subhead(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return Text(
+      text,
+      style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+    );
+  }
+}
+
+class _SelectedRow extends StatelessWidget {
+  const _SelectedRow({required this.item, required this.onTap});
+  final MemoryInjectionSelected item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final entry = item.entry;
+    return OndraPressable(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.fact.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: ondraText(
+                      12.5,
+                      weight: 500,
+                      color: s.ink,
+                      height: 18 / 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '命中块：${injectionBlockLabel(entry.block)} · 来源：${injectionLibLabel(entry.lib)}'
+                    ' · 署名：${injectionByLabel(entry.by)} · ${entry.chars} 字',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: ondraText(11, color: s.ink60, height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '链路 →',
+              style: ondraText(11, color: s.ink45, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DroppedRow extends StatelessWidget {
+  const _DroppedRow({required this.item, required this.onTap});
+  final MemoryInjectionIgnored item;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final drop = item.drop;
+    return OndraPressable(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.fact.text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: ondraText(
+                      12.5,
+                      weight: 500,
+                      color: s.ink,
+                      height: 18 / 12.5,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '未装入原因：${injectionDropReasonLabel(drop.reason)} · 命中块：${injectionBlockLabel(drop.block)}'
+                    ' · ${drop.chars} 字',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: ondraText(11, color: s.ink60, height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '链路 →',
+              style: ondraText(11, color: s.ink45, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _stamp(DateTime? at) {
+  if (at == null) return '时间未记录';
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${at.year}-${two(at.month)}-${two(at.day)}  '
+      '${two(at.hour)}:${two(at.minute)}:${two(at.second)}';
+}

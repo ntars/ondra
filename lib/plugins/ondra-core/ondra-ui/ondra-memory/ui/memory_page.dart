@@ -10,6 +10,7 @@ import '../../../../../design/primitives.dart';
 import 'memory_history.dart';
 import 'memory_archive.dart';
 import 'memory_chain.dart';
+import 'memory_injection.dart';
 import '../../contracts/memory_current.dart';
 import 'memory_layout.dart';
 import 'memory_model.dart';
@@ -230,6 +231,23 @@ class _MemoryPageState extends State<MemoryPage>
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    final snapshot =
+        _snapshot ??
+        MemorySnapshot(
+          facts: [for (final p in _points) p.record],
+          links: const [],
+          note: _note,
+        );
+    final timeline = OndraSmallButton(
+      label: '召回时间线',
+      height: 27,
+      fontSize: 12,
+      filled: false,
+      onTap: () => OndraDialog.show<void>(
+        context,
+        MemoryInjectionDialog(snapshot: snapshot, persona: _persona),
+      ),
+    );
     final archive = OndraSmallButton(
       label: '归档',
       height: 27,
@@ -240,7 +258,9 @@ class _MemoryPageState extends State<MemoryPage>
         MemoryArchiveDialog(persona: _persona, onRestored: _load),
       ),
     );
-    if (_points.isEmpty) return _EmptyMemory(note: _note, archive: archive);
+    if (_points.isEmpty) {
+      return _EmptyMemory(note: _note, actions: [timeline, archive]);
+    }
 
     final point = _points[_selected];
 
@@ -266,6 +286,7 @@ class _MemoryPageState extends State<MemoryPage>
               style: ondraText(11, color: s.ink45),
             ),
           ),
+        timeline,
         archive,
       ],
       child: Column(
@@ -324,12 +345,6 @@ class _MemoryPageState extends State<MemoryPage>
             point: point,
             links: point.links.length,
             onOpenChain: () {
-              final snapshot =
-                  _snapshot ??
-                  MemorySnapshot(
-                    facts: [for (final p in _points) p.record],
-                    links: const [],
-                  );
               OndraDialog.show<void>(
                 context,
                 MemoryChainDialog(
@@ -665,9 +680,9 @@ class _NeuronPainter extends CustomPainter {
 /// 不摆示例节点：星图一旦画出来，用户会以为那就是自己的记忆。
 /// 空态只说明「记忆从哪来」，并留出将来接 `ondra-memory` 投影的位置。
 class _EmptyMemory extends StatelessWidget {
-  const _EmptyMemory({this.note, required this.archive});
+  const _EmptyMemory({this.note, required this.actions});
 
-  final Widget archive;
+  final List<Widget> actions;
 
   /// 为什么没有点。为空表示「读到了，确实还没有记忆」。
   final String? note;
@@ -684,7 +699,7 @@ class _EmptyMemory extends StatelessWidget {
       tone: OndraPageTone.canvas,
       title: '记忆星图',
       subtitle: '以神经元呈现的记忆点',
-      actions: [archive],
+      actions: actions,
       // 关掉滚动：空态要占满可视高度才能垂直居中，否则 Center 会缩在标题下面，
       // 下面留一大片白。
       scroll: false,
