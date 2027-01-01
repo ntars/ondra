@@ -142,8 +142,8 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
       width: 560,
       body:
           '来源：~/.ondra/logs/ondra-code.log 的 inject.* 记账（只读，最多最近 50 轮）。'
-          '新格式日志按当前角色与会话严格归属，并含逐条权重/召回路径/融合分；'
-          '旧格式只展开能对应当前星图可见记忆的条目，且没有逐条打分。',
+          '新格式日志按当前角色与会话严格归属，并含逐条权重、逐通道 rank/raw/rrf、'
+          '五/六因子与融合分；旧格式只展开能对应当前星图可见记忆的条目，且没有逐条打分/路径明细。',
       content: _loading
           ? Text('正在读取本机日志…', style: meta)
           : _error != null
@@ -428,6 +428,11 @@ class _SelectedRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(11, color: s.ink60, height: 1.5),
                   ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '打分与召回路径：${entry.pathDetailLabel}',
+                    style: ondraText(11, color: s.ink45, height: 1.5),
+                  ),
                 ],
               ),
             ),
@@ -481,6 +486,11 @@ class _DroppedRow extends StatelessWidget {
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(11, color: s.ink60, height: 1.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '打分与召回路径：${drop.pathDetailLabel}',
+                    style: ondraText(11, color: s.ink45, height: 1.5),
                   ),
                 ],
               ),

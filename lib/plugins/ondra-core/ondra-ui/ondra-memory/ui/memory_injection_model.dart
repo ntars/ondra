@@ -1,5 +1,77 @@
 import 'memory_types.dart';
 
+/// 一条召回路径明细（来自 `paths=<channel>:<rank>:<raw>:<rrf>|...`）。
+class MemoryInjectionPath {
+  const MemoryInjectionPath({
+    required this.channel,
+    this.rank,
+    this.raw,
+    this.rrf,
+  });
+
+  final String channel;
+
+  /// 通道内名次（缺失或坏值为 null）。
+  final double? rank;
+
+  /// 通道原始分（缺失或坏值为 null）。
+  final double? raw;
+
+  /// 该通道对融合分的 RRF 贡献（缺失或坏值为 null）。
+  final double? rrf;
+}
+
+/// 五因子（`fac=语义,关键词,图谱,重要,新鲜`）；`semantic` / `graph` 可为 null。
+class MemoryInjectionFactors {
+  const MemoryInjectionFactors({
+    this.semantic,
+    this.keyword,
+    this.graph,
+    this.importance,
+    this.freshness,
+  });
+
+  final double? semantic;
+  final double? keyword;
+  final double? graph;
+  final double? importance;
+  final double? freshness;
+
+  bool get isEmpty =>
+      semantic == null &&
+      keyword == null &&
+      graph == null &&
+      importance == null &&
+      freshness == null;
+}
+
+/// 六因子（`ifac=层级,匹配,衰减,冷却,情绪,语境`）。
+class MemoryInjectionInjectFactors {
+  const MemoryInjectionInjectFactors({
+    this.wLayer,
+    this.matchPath,
+    this.decayShort,
+    this.cooldown,
+    this.mood,
+    this.ctx,
+  });
+
+  final double? wLayer;
+  final double? matchPath;
+  final double? decayShort;
+  final double? cooldown;
+  final double? mood;
+  final double? ctx;
+
+  bool get isEmpty =>
+      wLayer == null &&
+      matchPath == null &&
+      decayShort == null &&
+      cooldown == null &&
+      mood == null &&
+      ctx == null;
+}
+
 /// 一次记忆注入里选入的一条（来自 `ondra-code.log` 的 `inject.src`）。
 ///
 /// `id` 是内核注入账本里的条目编号：记忆事实统一是 `mem:<factId>`，
@@ -15,7 +87,12 @@ class MemoryInjectionEntry {
     this.weight,
     this.score,
     this.via,
+    this.paths,
+    this.factors,
+    this.inject,
+    this.injectFactors,
     this.hasScoringFields = false,
+    this.hasPathDetailFields = false,
   });
 
   final String id;
@@ -45,15 +122,41 @@ class MemoryInjectionEntry {
   /// 召回通道（新格式 `via=channel:channel`；`-`、缺失或坏值为 null）。
   final List<String>? via;
 
+  /// 逐通道路径明细（新格式 `paths=`；缺失或坏值为 null）。
+  final List<MemoryInjectionPath>? paths;
+
+  /// 五因子（新格式 `fac=`；缺失或坏值为 null）。
+  final MemoryInjectionFactors? factors;
+
+  /// 注入分（新格式 `inject=`；缺失或坏数字为 null）。
+  final double? inject;
+
+  /// 六因子（新格式 `ifac=`；缺失或坏值为 null）。
+  final MemoryInjectionInjectFactors? injectFactors;
+
   /// 日志行是否带 `weight` / `via` / `score` 任一字段。
   /// 旧日志为 false，界面必须说明「旧日志没有逐条打分」，不能伪造。
   final bool hasScoringFields;
+
+  /// 日志行是否带 `paths` / `fac` / `inject` / `ifac` 任一字段。
+  /// 旧日志为 false，界面必须说明「旧日志没有逐条打分/路径明细」，不能伪造。
+  final bool hasPathDetailFields;
 
   String get scoringLabel => injectionScoringLabel(
     weight: weight,
     score: score,
     via: via,
     hasScoringFields: hasScoringFields,
+  );
+
+  String get pathDetailLabel => injectionPathDetailLabel(
+    paths: paths,
+    factors: factors,
+    inject: inject,
+    injectFactors: injectFactors,
+    score: score,
+    hasScoringFields: hasScoringFields,
+    hasPathDetailFields: hasPathDetailFields,
   );
 }
 
@@ -68,7 +171,12 @@ class MemoryInjectionDrop {
     this.weight,
     this.score,
     this.via,
+    this.paths,
+    this.factors,
+    this.inject,
+    this.injectFactors,
     this.hasScoringFields = false,
+    this.hasPathDetailFields = false,
   });
 
   final String id;
@@ -86,14 +194,39 @@ class MemoryInjectionDrop {
   /// 召回通道（新格式 `via=channel:channel`；缺失或坏值为 null）。
   final List<String>? via;
 
+  /// 逐通道路径明细（新格式 `paths=`；缺失或坏值为 null）。
+  final List<MemoryInjectionPath>? paths;
+
+  /// 五因子（新格式 `fac=`；缺失或坏值为 null）。
+  final MemoryInjectionFactors? factors;
+
+  /// 注入分（新格式 `inject=`；缺失或坏数字为 null）。
+  final double? inject;
+
+  /// 六因子（新格式 `ifac=`；缺失或坏值为 null）。
+  final MemoryInjectionInjectFactors? injectFactors;
+
   /// 日志行是否带 `weight` / `via` / `score` 任一字段。
   final bool hasScoringFields;
+
+  /// 日志行是否带 `paths` / `fac` / `inject` / `ifac` 任一字段。
+  final bool hasPathDetailFields;
 
   String get scoringLabel => injectionScoringLabel(
     weight: weight,
     score: score,
     via: via,
     hasScoringFields: hasScoringFields,
+  );
+
+  String get pathDetailLabel => injectionPathDetailLabel(
+    paths: paths,
+    factors: factors,
+    inject: inject,
+    injectFactors: injectFactors,
+    score: score,
+    hasScoringFields: hasScoringFields,
+    hasPathDetailFields: hasPathDetailFields,
   );
 }
 
@@ -323,6 +456,56 @@ String injectionScoringLabel({
   return parts.join(' · ');
 }
 
+/// 一条注入记录的逐通道/因子明细说明。
+///
+/// 旧日志或新字段全部缺失时明确返回「旧日志没有逐条打分/路径明细」，
+/// 不用 0 或假路径填充；新格式逐项列出路径 rank/raw/rrf、五因子、融合分、
+/// 注入分与六因子，缺失的单项写「未记录」。
+String injectionPathDetailLabel({
+  required List<MemoryInjectionPath>? paths,
+  required MemoryInjectionFactors? factors,
+  required double? inject,
+  required MemoryInjectionInjectFactors? injectFactors,
+  required double? score,
+  required bool hasScoringFields,
+  required bool hasPathDetailFields,
+}) {
+  final hasPaths = paths != null && paths.isNotEmpty;
+  final hasFactors = factors != null && !factors.isEmpty;
+  final hasInject = inject != null;
+  final hasInjectFactors = injectFactors != null && !injectFactors.isEmpty;
+  if (!hasScoringFields && !hasPathDetailFields) {
+    return '旧日志没有逐条打分/路径明细';
+  }
+  if (!hasPaths && !hasFactors && !hasInject && !hasInjectFactors) {
+    return '旧日志没有逐条打分/路径明细';
+  }
+  final pathText = hasPaths
+      ? '路径 ${paths.map((path) => '${path.channel} #${injectionNumberLabel(path.rank)}'
+            ' raw ${injectionNumberLabel(path.raw)}'
+            ' rrf ${injectionNumberLabel(path.rrf)}').join(' | ')}'
+      : '路径明细未记录';
+  final factorText = hasFactors
+      ? '五因子 语义 ${injectionNumberLabel(factors.semantic)}'
+            ' · 关键词 ${injectionNumberLabel(factors.keyword)}'
+            ' · 图谱 ${injectionNumberLabel(factors.graph)}'
+            ' · 重要 ${injectionNumberLabel(factors.importance)}'
+            ' · 新鲜 ${injectionNumberLabel(factors.freshness)}'
+      : '五因子未记录';
+  final injectFactorText = hasInjectFactors
+      ? '六因子 层级 ${injectionNumberLabel(injectFactors.wLayer)}'
+            ' · 匹配 ${injectionNumberLabel(injectFactors.matchPath)}'
+            ' · 衰减 ${injectionNumberLabel(injectFactors.decayShort)}'
+            ' · 冷却 ${injectionNumberLabel(injectFactors.cooldown)}'
+            ' · 情绪 ${injectionNumberLabel(injectFactors.mood)}'
+            ' · 语境 ${injectionNumberLabel(injectFactors.ctx)}'
+      : '六因子未记录';
+  return '$pathText · $factorText'
+      ' · 融合分 ${injectionNumberLabel(score)}'
+      ' · 注入分 ${injectionNumberLabel(inject)}'
+      ' · $injectFactorText';
+}
+
 String? _factIdOf(String raw) {
   if (!raw.startsWith('mem:')) return null;
   final id = raw.substring(4).trim();
@@ -445,10 +628,69 @@ List<String>? _viaValue(String? raw) {
   final channels = <String>[];
   for (final part in value.split(':')) {
     final channel = part.trim();
-    if (channel.isNotEmpty && !channels.contains(channel)) channels.add(channel);
+    if (channel.isNotEmpty && !channels.contains(channel)) {
+      channels.add(channel);
+    }
   }
   return channels.isEmpty ? null : List.unmodifiable(channels);
 }
+
+List<MemoryInjectionPath>? _pathsValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  final paths = <MemoryInjectionPath>[];
+  final channels = <String>{};
+  for (final entry in value.split('|')) {
+    if (paths.length >= 8) break;
+    final parts = entry.trim().split(':');
+    final channel = parts.isEmpty ? '' : parts.first.trim();
+    if (channel.isEmpty || !channels.add(channel)) continue;
+    paths.add(
+      MemoryInjectionPath(
+        channel: channel,
+        rank: parts.length > 1 ? _numberValue(parts[1]) : null,
+        raw: parts.length > 2 ? _numberValue(parts[2]) : null,
+        rrf: parts.length > 3 ? _numberValue(parts[3]) : null,
+      ),
+    );
+  }
+  return paths.isEmpty ? null : List.unmodifiable(paths);
+}
+
+MemoryInjectionFactors? _factorsValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  final parts = value.split(',');
+  final factors = MemoryInjectionFactors(
+    semantic: _numberValue(parts.isNotEmpty ? parts[0] : null),
+    keyword: _numberValue(parts.length > 1 ? parts[1] : null),
+    graph: _numberValue(parts.length > 2 ? parts[2] : null),
+    importance: _numberValue(parts.length > 3 ? parts[3] : null),
+    freshness: _numberValue(parts.length > 4 ? parts[4] : null),
+  );
+  return factors.isEmpty ? null : factors;
+}
+
+MemoryInjectionInjectFactors? _injectFactorsValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  final parts = value.split(',');
+  final factors = MemoryInjectionInjectFactors(
+    wLayer: _numberValue(parts.isNotEmpty ? parts[0] : null),
+    matchPath: _numberValue(parts.length > 1 ? parts[1] : null),
+    decayShort: _numberValue(parts.length > 2 ? parts[2] : null),
+    cooldown: _numberValue(parts.length > 3 ? parts[3] : null),
+    mood: _numberValue(parts.length > 4 ? parts[4] : null),
+    ctx: _numberValue(parts.length > 5 ? parts[5] : null),
+  );
+  return factors.isEmpty ? null : factors;
+}
+
+bool _hasPathDetailFields(Map<String, String> fields) =>
+    fields.containsKey('paths') ||
+    fields.containsKey('fac') ||
+    fields.containsKey('inject') ||
+    fields.containsKey('ifac');
 
 // ── 日志解析 ────────────────────────────────────────────────────────────
 
@@ -465,8 +707,7 @@ final RegExp _tag = RegExp(r'^\[([^\]]+)\]\s*(.*)$');
 final RegExp _kv = RegExp(r'([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)');
 
 Map<String, String> _fields(String text) => {
-  for (final match in _kv.allMatches(text))
-    match.group(1)!: match.group(2)!,
+  for (final match in _kv.allMatches(text)) match.group(1)!: match.group(2)!,
 };
 
 /// 解析插件日志里的 `inject.*` 记账行。只认这些结构化行，其它日志忽略；
@@ -515,7 +756,8 @@ MemoryInjectionTimeline parseInjectionLogLines(
     if (line.trim().isEmpty) continue;
     var rest = line;
     DateTime? at = lastAt;
-    final stampMatch = _isoStamp.firstMatch(line) ?? _bracketStamp.firstMatch(line);
+    final stampMatch =
+        _isoStamp.firstMatch(line) ?? _bracketStamp.firstMatch(line);
     if (stampMatch != null) {
       final parsed = DateTime.tryParse(
         '${stampMatch.group(1)} ${stampMatch.group(2)}',
@@ -604,7 +846,9 @@ MemoryInjectionTimeline parseInjectionLogLines(
         continue;
       }
       final hasScoringFields =
-          f.containsKey('weight') || f.containsKey('via') || f.containsKey('score');
+          f.containsKey('weight') ||
+          f.containsKey('via') ||
+          f.containsKey('score');
       sources.add(
         MemoryInjectionEntry(
           id: id,
@@ -616,7 +860,12 @@ MemoryInjectionTimeline parseInjectionLogLines(
           weight: _numberValue(f['weight']),
           score: _numberValue(f['score']),
           via: _viaValue(f['via']),
+          paths: _pathsValue(f['paths']),
+          factors: _factorsValue(f['fac']),
+          inject: _numberValue(f['inject']),
+          injectFactors: _injectFactorsValue(f['ifac']),
           hasScoringFields: hasScoringFields,
+          hasPathDetailFields: _hasPathDetailFields(f),
         ),
       );
       continue;
@@ -632,7 +881,9 @@ MemoryInjectionTimeline parseInjectionLogLines(
         continue;
       }
       final hasScoringFields =
-          f.containsKey('weight') || f.containsKey('via') || f.containsKey('score');
+          f.containsKey('weight') ||
+          f.containsKey('via') ||
+          f.containsKey('score');
       drops.add(
         MemoryInjectionDrop(
           id: id,
@@ -643,7 +894,12 @@ MemoryInjectionTimeline parseInjectionLogLines(
           weight: _numberValue(f['weight']),
           score: _numberValue(f['score']),
           via: _viaValue(f['via']),
+          paths: _pathsValue(f['paths']),
+          factors: _factorsValue(f['fac']),
+          inject: _numberValue(f['inject']),
+          injectFactors: _injectFactorsValue(f['ifac']),
           hasScoringFields: hasScoringFields,
+          hasPathDetailFields: _hasPathDetailFields(f),
         ),
       );
       continue;

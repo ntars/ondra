@@ -89,6 +89,12 @@ const _scoredLog = '''
 2026-12-13 11:00:05 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=model chars=88 weight=500 via=bigram:graph score=0.032787
 ''';
 
+const _detailLog = '''
+2026-12-14 10:00:00 INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=1 over=no session=ondra-1 persona=p1
+2026-12-14 10:00:00 INFO [ondra.prompt-inject] inject.drop id=mem:f2 block=recall chars=40 reason=over-budget weight=499 via=bigram score=0.016 paths=bigram:2:-:- fac=0.1,-,-,-,- inject=0.002 ifac=1,0.016,1,1,1,1
+2026-12-14 10:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=model chars=40 weight=500 via=bigram:graph score=0.045 paths=bigram:1:5.5:0.016393|graph:2:0.75:0.016129 fac=-,0.5,0.25,0.8,0.9 inject=0.012346 ifac=0.4,0.045,1,0.3,1.3,1.5
+''';
+
 const _attributionSnapshot = MemorySnapshot(
   facts: [
     MemoryRecord(
@@ -213,28 +219,30 @@ void main() {
     });
 
     test('坏预算行先收口上一轮，后续明细不会并进旧轮', () {
-      final parsed = parseInjectionLogLines('''
+      final parsed = parseInjectionLogLines(
+        '''
 2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=50 dropped=0 over=no
 2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=user chars=40
 2026-12-11 10:00:05 INFO [ondra.prompt-inject] inject.budget=bad entries=1 chars=50 dropped=0 over=no
 2026-12-11 10:00:05 INFO [ondra.prompt-inject] inject.src id=mem:f2 block=recall lib=memory_fact by=user chars=40
 2026-12-11 10:00:10 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=50 dropped=0 over=no
 2026-12-11 10:00:10 INFO [ondra.prompt-inject] inject.src id=mem:f3 block=recall lib=memory_fact by=user chars=40
-'''.split('\n'));
+'''
+            .split('\n'),
+      );
       expect(parsed.turns, hasLength(2));
       expect(parsed.turns.first.sources.single.factId, 'f3');
-      expect(
-        parsed.turns.last.sources.map((e) => e.factId),
-        ['f1'],
-        reason: '坏预算行之后的 mem:f2 不能并进上一轮',
-      );
+      expect(parsed.turns.last.sources.map((e) => e.factId), [
+        'f1',
+      ], reason: '坏预算行之后的 mem:f2 不能并进上一轮');
       expect(parsed.note, contains('无法解析'));
       expect(parsed.note, contains('没有对应的预算行'));
     });
 
     test('日志超过读取上限时标出 truncated（即使轮数不足 50）', () async {
       final path = '${tmp.path}/large.log';
-      final pad = '2026-12-11 09:00:00 INFO [ondra.other] '
+      final pad =
+          '2026-12-11 09:00:00 INFO [ondra.other] '
           '${'x' * 1000}\n';
       final buffer = StringBuffer();
       for (var i = 0; i < 600; i++) {
@@ -358,20 +366,14 @@ void main() {
       expect(src.score, closeTo(0.032787, 1e-9));
       expect(src.via, ['bigram', 'graph']);
       expect(src.hasScoringFields, isTrue);
-      expect(
-        src.scoringLabel,
-        '权重 500 · 召回路径 bigram → graph · 融合分 0.032787',
-      );
+      expect(src.scoringLabel, '权重 500 · 召回路径 bigram → graph · 融合分 0.032787');
       final drop = latest.drops.single;
       expect(drop.factId, 'f2');
       expect(drop.weight, 499);
       expect(drop.score, closeTo(0.016, 1e-9));
       expect(drop.via, ['bigram']);
       expect(drop.hasScoringFields, isTrue);
-      expect(
-        drop.scoringLabel,
-        '权重 499 · 召回路径 bigram · 融合分 0.016',
-      );
+      expect(drop.scoringLabel, '权重 499 · 召回路径 bigram · 融合分 0.016');
 
       final nonRecall = scored.turns.last.sources.single;
       expect(nonRecall.block, 'pinned');
@@ -394,11 +396,14 @@ void main() {
     });
 
     test('坏数字按缺失处理，不伪造权重或融合分', () {
-      final parsed = parseInjectionLogLines('''
+      final parsed = parseInjectionLogLines(
+        '''
 2026-12-13 12:00:00 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=90 dropped=1 over=no session=ondra-1 persona=p1
 2026-12-13 12:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=model chars=40 weight=abc via=bigram: score=NaN
 2026-12-13 12:00:00 INFO [ondra.prompt-inject] inject.drop id=mem:f2 block=recall chars=40 reason=over-budget weight=- via=- score=Infinity
-'''.split('\n'));
+'''
+            .split('\n'),
+      );
       final turn = parsed.turns.single;
       final src = turn.sources.single;
       expect(src.weight, isNull);
@@ -412,6 +417,132 @@ void main() {
       expect(drop.via, isNull);
       expect(drop.hasScoringFields, isTrue);
       expect(drop.scoringLabel, '旧日志没有逐条打分');
+      expect(parsed.note, isNull, reason: '坏可选字段不算坏行');
+    });
+    test('解析逐通道路径与五/六因子：新格式可取、旧日志保持缺失', () {
+      final timeline = parseInjectionLogLines(_detailLog.split('\n'));
+      final turn = timeline.turns.single;
+      final src = turn.sources.single;
+      expect(src.paths, hasLength(2));
+      expect(src.paths![0].channel, 'bigram');
+      expect(src.paths![0].rank, 1);
+      expect(src.paths![0].raw, 5.5);
+      expect(src.paths![0].rrf, closeTo(0.016393, 1e-9));
+      expect(src.paths![1].channel, 'graph');
+      expect(src.paths![1].rank, 2);
+      expect(src.paths![1].raw, 0.75);
+      expect(src.paths![1].rrf, closeTo(0.016129, 1e-9));
+      expect(src.factors, isNotNull);
+      expect(src.factors!.semantic, isNull);
+      expect(src.factors!.keyword, 0.5);
+      expect(src.factors!.graph, 0.25);
+      expect(src.factors!.importance, 0.8);
+      expect(src.factors!.freshness, 0.9);
+      expect(src.inject, closeTo(0.012346, 1e-9));
+      expect(src.injectFactors, isNotNull);
+      expect(src.injectFactors!.wLayer, 0.4);
+      expect(src.injectFactors!.matchPath, 0.045);
+      expect(src.injectFactors!.decayShort, 1);
+      expect(src.injectFactors!.cooldown, 0.3);
+      expect(src.injectFactors!.mood, 1.3);
+      expect(src.injectFactors!.ctx, 1.5);
+      expect(src.hasPathDetailFields, isTrue);
+      expect(
+        src.pathDetailLabel,
+        '路径 bigram #1 raw 5.5 rrf 0.016393 | graph #2 raw 0.75 rrf 0.016129'
+        ' · 五因子 语义 未记录 · 关键词 0.5 · 图谱 0.25 · 重要 0.8 · 新鲜 0.9'
+        ' · 融合分 0.045 · 注入分 0.012346'
+        ' · 六因子 层级 0.4 · 匹配 0.045 · 衰减 1 · 冷却 0.3 · 情绪 1.3 · 语境 1.5',
+      );
+
+      final drop = turn.drops.single;
+      expect(drop.paths, hasLength(1));
+      expect(drop.paths!.single.channel, 'bigram');
+      expect(drop.paths!.single.rank, 2);
+      expect(drop.paths!.single.raw, isNull);
+      expect(drop.paths!.single.rrf, isNull);
+      expect(drop.factors!.semantic, 0.1);
+      expect(drop.factors!.keyword, isNull);
+      expect(drop.inject, closeTo(0.002, 1e-9));
+      expect(drop.injectFactors!.ctx, 1);
+      expect(drop.hasPathDetailFields, isTrue);
+      expect(
+        drop.pathDetailLabel,
+        startsWith('路径 bigram #2 raw 未记录 rrf 未记录 · 五因子 语义 0.1'),
+      );
+    });
+
+    test('旧日志与全缺失明细明确标注，不伪造路径或因子', () {
+      final legacy = parseInjectionLogLines(_legacyLog.split('\n'));
+      final oldSrc = legacy.turns.single.sources.single;
+      expect(oldSrc.paths, isNull);
+      expect(oldSrc.factors, isNull);
+      expect(oldSrc.inject, isNull);
+      expect(oldSrc.injectFactors, isNull);
+      expect(oldSrc.hasPathDetailFields, isFalse);
+      expect(oldSrc.pathDetailLabel, '旧日志没有逐条打分/路径明细');
+
+      final scored = parseInjectionLogLines(_scoredLog.split('\n'));
+      final scoredSrc = scored.turns.first.sources.single;
+      expect(scoredSrc.hasScoringFields, isTrue);
+      expect(scoredSrc.hasPathDetailFields, isFalse);
+      expect(scoredSrc.pathDetailLabel, '旧日志没有逐条打分/路径明细');
+
+      final emptyDetail = parseInjectionLogLines(
+        '''
+2026-12-14 11:00:00 INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=ondra-1 persona=p1
+2026-12-14 11:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=pinned lib=memory_fact by=user chars=45 weight=1100 via=- score=- paths=- fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-
+'''
+            .split('\n'),
+      );
+      final pinned = emptyDetail.turns.single.sources.single;
+      expect(pinned.hasPathDetailFields, isTrue);
+      expect(pinned.paths, isNull);
+      expect(pinned.factors, isNull);
+      expect(pinned.inject, isNull);
+      expect(pinned.injectFactors, isNull);
+      expect(pinned.pathDetailLabel, '旧日志没有逐条打分/路径明细');
+    });
+
+    test('路径与因子坏值按缺失处理，通道去重且最多 8 条', () {
+      final parsed = parseInjectionLogLines(
+        '''
+2026-12-14 12:00:00 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=90 dropped=0 over=no session=ondra-1 persona=p1
+2026-12-14 12:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=model chars=40 weight=500 via=bigram score=0.045 paths=bigram:abc:NaN:-|graph:1:2|:1:2:3|bigram:9:9:9|ch3:3:3:3|ch4:4:4:4|ch5:5:5:5|ch6:6:6:6|ch7:7:7:7|ch8:8:8:8|ch9:9:9:9 fac=0.1,NaN,abc,- inject=Infinity ifac=0.4,abc,Infinity
+'''
+            .split('\n'),
+      );
+      final src = parsed.turns.single.sources.single;
+      expect(src.paths, hasLength(8), reason: '坏通道跳过、同名通道去重、最多 8 条');
+      expect(src.paths!.map((p) => p.channel), [
+        'bigram',
+        'graph',
+        'ch3',
+        'ch4',
+        'ch5',
+        'ch6',
+        'ch7',
+        'ch8',
+      ]);
+      expect(src.paths!.first.rank, isNull);
+      expect(src.paths!.first.raw, isNull);
+      expect(src.paths!.first.rrf, isNull);
+      expect(src.paths![1].rank, 1);
+      expect(src.paths![1].raw, 2);
+      expect(src.paths![1].rrf, isNull);
+      expect(src.factors, isNotNull);
+      expect(src.factors!.semantic, 0.1);
+      expect(src.factors!.keyword, isNull);
+      expect(src.factors!.graph, isNull);
+      expect(src.factors!.importance, isNull);
+      expect(src.factors!.freshness, isNull);
+      expect(src.inject, isNull);
+      expect(src.injectFactors, isNotNull);
+      expect(src.injectFactors!.wLayer, 0.4);
+      expect(src.injectFactors!.matchPath, isNull);
+      expect(src.injectFactors!.decayShort, isNull);
+      expect(src.injectFactors!.cooldown, isNull);
+      expect(src.hasPathDetailFields, isTrue);
       expect(parsed.note, isNull, reason: '坏可选字段不算坏行');
     });
   });
@@ -435,14 +566,16 @@ void main() {
       memorySnapshotLoader = () async => _visibleSnapshot;
       memoryHistoryLoader = (_) async => const [];
       memoryRevisions = () => const Stream<StatusRevision>.empty();
-      memoryEventLoader = ({
-        required List<String> visibleIds,
-        String? personaId,
-        String? dbPath,
-        bool? eventAnnotationsEnabled,
-      }) async => const MemoryEventSnapshot.empty(
-        annotationsNote: '事件标注实验开关 event-annotations 关闭：只显示主事件成员与阶段，不读取可选标注。',
-      );
+      memoryEventLoader =
+          ({
+            required List<String> visibleIds,
+            String? personaId,
+            String? dbPath,
+            bool? eventAnnotationsEnabled,
+          }) async => const MemoryEventSnapshot.empty(
+            annotationsNote:
+                '事件标注实验开关 event-annotations 关闭：只显示主事件成员与阶段，不读取可选标注。',
+          );
       tester.view.physicalSize = const Size(960, 680);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -516,7 +649,10 @@ void main() {
         sessionId: 'ondra-1',
       );
       expect(find.byType(MemoryInjectionDialog), findsOneWidget);
-      expect(inDialog(find.textContaining('会话 ondra-1 · 角色 p1')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('会话 ondra-1 · 角色 p1')),
+        findsOneWidget,
+      );
       expect(
         inDialog(find.textContaining('旧格式（无角色/会话字段，按可见记忆过滤）')),
         findsOneWidget,
@@ -529,7 +665,10 @@ void main() {
       expect(inDialog(find.textContaining('其中 1 轮来自旧格式日志')), findsOneWidget);
       expect(inDialog(find.textContaining('已隐藏 1 轮属于其他角色')), findsOneWidget);
       expect(inDialog(find.textContaining('已隐藏 1 轮属于同角色其他会话')), findsOneWidget);
-      expect(inDialog(find.textContaining('有 1 轮写了 session/persona 但值缺失')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('有 1 轮写了 session/persona 但值缺失')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 
@@ -575,7 +714,8 @@ $_attributedLog'''
     }, variant: desktopFormFactor);
 
     testWidgets('显示每轮选入/未装入与原因，点条目跳记忆链路，旧轮可折叠展开', (tester) async {
-      memoryInjectionLoader = () async => parseInjectionLogLines(_log.split('\n'));
+      memoryInjectionLoader = () async =>
+          parseInjectionLogLines(_log.split('\n'));
       await pumpPage(tester);
 
       expect(find.byType(MemoryInjectionDialog), findsOneWidget);
@@ -583,25 +723,20 @@ $_attributedLog'''
       expect(inDialog(find.textContaining('日志选入 2 条')), findsOneWidget);
       expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsOneWidget);
       expect(
-        inDialog(
-          find.text(
-            '命中块：这会儿想起来的 · 来源：记忆事实 · 署名：角色 · 88 字 · 旧日志没有逐条打分',
-          ),
-        ),
+        inDialog(find.text('命中块：这会儿想起来的 · 来源：记忆事实 · 署名：角色 · 88 字 · 旧日志没有逐条打分')),
         findsOneWidget,
       );
       expect(inDialog(find.textContaining('来源：记忆事实')), findsOneWidget);
       expect(inDialog(find.textContaining('署名：角色')), findsOneWidget);
       expect(inDialog(find.text('周五原定回宁波给外婆过生日。')), findsOneWidget);
       expect(
-        inDialog(
-          find.text(
-            '未装入原因：超出注入预算 · 命中块：这会儿想起来的 · 120 字 · 旧日志没有逐条打分',
-          ),
-        ),
+        inDialog(find.text('未装入原因：超出注入预算 · 命中块：这会儿想起来的 · 120 字 · 旧日志没有逐条打分')),
         findsOneWidget,
       );
-      expect(inDialog(find.textContaining('预算已用 520 / 2048 字')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('预算已用 520 / 2048 字')),
+        findsOneWidget,
+      );
       expect(inDialog(find.textContaining('另有 1 条不在当前角色可见记忆')), findsOneWidget);
 
       // 旧的一轮默认折叠，点时间展开。
@@ -650,7 +785,7 @@ $_attributedLog'''
         ),
         findsOneWidget,
       );
-      expect(inDialog(find.textContaining('旧日志没有逐条打分')), findsNothing);
+      expect(inDialog(find.text('打分与召回路径：旧日志没有逐条打分/路径明细')), findsNWidgets(2));
 
       await tester.ensureVisible(inDialog(find.text('2026-12-13  11:00:01')));
       await tester.pump();
@@ -658,13 +793,46 @@ $_attributedLog'''
       await tester.pump();
       expect(
         inDialog(
+          find.text('命中块：不能忘的 · 来源：记忆事实 · 署名：你 · 45 字 · 权重 1100 · 无召回路径'),
+        ),
+        findsOneWidget,
+      );
+      expect(inDialog(find.text('打分与召回路径：旧日志没有逐条打分/路径明细')), findsNWidgets(3));
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
+    testWidgets('新格式时间线展示逐通道路径与五/六因子明细，旧日志明确标注缺失', (tester) async {
+      await pumpDialog(
+        tester,
+        snapshot: _visibleSnapshot,
+        timeline: parseInjectionLogLines(
+          '$_legacyLog\n$_detailLog'.split('\n'),
+        ),
+        persona: 'p1',
+        sessionId: 'ondra-1',
+      );
+      expect(find.byType(MemoryInjectionDialog), findsOneWidget);
+      expect(
+        inDialog(
           find.text(
-            '命中块：不能忘的 · 来源：记忆事实 · 署名：你 · 45 字 · 权重 1100 · 无召回路径',
+            '打分与召回路径：路径 bigram #1 raw 5.5 rrf 0.016393 | graph #2 raw 0.75 rrf 0.016129'
+            ' · 五因子 语义 未记录 · 关键词 0.5 · 图谱 0.25 · 重要 0.8 · 新鲜 0.9'
+            ' · 融合分 0.045 · 注入分 0.012346'
+            ' · 六因子 层级 0.4 · 匹配 0.045 · 衰减 1 · 冷却 0.3 · 情绪 1.3 · 语境 1.5',
           ),
         ),
         findsOneWidget,
       );
-      expect(inDialog(find.textContaining('旧日志没有逐条打分')), findsNothing);
+      expect(
+        inDialog(find.textContaining('打分与召回路径：路径 bigram #2 raw 未记录 rrf 未记录')),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(inDialog(find.text('2026-12-12  09:59:59')));
+      await tester.pump();
+      await tester.tap(inDialog(find.text('2026-12-12  09:59:59')));
+      await tester.pump();
+      expect(inDialog(find.text('打分与召回路径：旧日志没有逐条打分/路径明细')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 
@@ -683,10 +851,13 @@ $_attributedLog'''
     }, variant: desktopFormFactor);
 
     testWidgets('日志只有其他角色条目时如实说明并隐藏，不泄露事实', (tester) async {
-      final raw = parseInjectionLogLines('''
+      final raw = parseInjectionLogLines(
+        '''
 2026-12-11 09:00:00 INFO [ondra.prompt-inject] inject.budget=2048 entries=1 chars=100 dropped=0 over=no
 2026-12-11 09:00:00 INFO [ondra.prompt-inject] inject.src id=mem:other block=recall lib=memory_fact by=model chars=30
-'''.split('\n'));
+'''
+            .split('\n'),
+      );
       memoryInjectionLoader = () async => raw;
       await pumpPage(tester);
       expect(
@@ -724,10 +895,13 @@ $_attributedLog'''
         loads += 1;
         final session = currentMemorySessionId ?? '-';
         final fact = session == 'ondra-1' ? 'f1' : 'f3';
-        return parseInjectionLogLines('''
+        return parseInjectionLogLines(
+          '''
 2026-12-12 10:00:0$loads INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=$session persona=p1
 2026-12-12 10:00:0$loads INFO [ondra.prompt-inject] inject.src id=mem:$fact block=recall lib=memory_fact by=model chars=45
-'''.split('\n'));
+'''
+              .split('\n'),
+        );
       }
 
       await pumpDialog(
@@ -738,7 +912,10 @@ $_attributedLog'''
         persona: 'p1',
       );
       expect(loads, 1);
-      expect(inDialog(find.textContaining('会话 ondra-1 · 角色 p1')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('会话 ondra-1 · 角色 p1')),
+        findsOneWidget,
+      );
       expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsOneWidget);
 
       await client.newConversation();
@@ -746,7 +923,10 @@ $_attributedLog'''
       await tester.pump();
       expect(currentMemorySessionId, 'ondra-next');
       expect(loads, 2);
-      expect(inDialog(find.textContaining('会话 ondra-next · 角色 p1')), findsOneWidget);
+      expect(
+        inDialog(find.textContaining('会话 ondra-next · 角色 p1')),
+        findsOneWidget,
+      );
       expect(inDialog(find.text('只有另一个会话选入的事实。')), findsOneWidget);
       expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsNothing);
       expect(tester.takeException(), isNull);
@@ -755,15 +935,11 @@ $_attributedLog'''
     testWidgets('读取失败时给出降级说明', (tester) async {
       memoryInjectionLoader = () async => throw StateError('log read failed');
       await pumpPage(tester);
-      expect(
-        inDialog(find.textContaining('暂时读不到召回时间线')),
-        findsOneWidget,
-      );
+      expect(inDialog(find.textContaining('暂时读不到召回时间线')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
   });
 }
-
 
 class _SessionTransport implements DshTransport, ResumableDshTransport {
   _SessionTransport(this._sessionId);

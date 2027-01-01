@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1059%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1046%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -53,7 +53,7 @@ Three columns are the shape of the interface: navigation (200) · current page (
 
 ![Memory graph: memory points rendered as neurons](docs/images/en/ui-memory.png)
 
-**Memory graph** — memory is not a search box but a graph: nodes are facts, edges are associations. With a node selected, "Memory chain" walks a read-only path from source quotes → the current fact → link basis (relation, weight, hits) → recall state, and each related fact can be opened to continue along the chain. With a node selected, "Memory chain" also shows the fact's event, stage and visible same-event members (clickable to switch); the header's "Recall timeline" lists each recent turn's selected and dropped memories with their injection block and drop reason; tagged logs carry session/persona identifiers and are attributed strictly to the current persona and session, while legacy logs are labelled and degraded; entries jump back to the fact's memory chain. The page reads projection views only; when the store cannot be opened it says exactly that instead of drawing fake nodes. Details: [`docs/memory-chain.md`](docs/memory-chain.md).
+**Memory graph** — memory is not a search box but a graph: nodes are facts, edges are associations. With a node selected, "Memory chain" walks a read-only path from source quotes → the current fact → link basis (relation, weight, hits) → recall state, and each related fact can be opened to continue along the chain. With a node selected, "Memory chain" also shows the fact's event, stage and visible same-event members (clickable to switch); the header's "Recall timeline" lists each recent turn's selected and dropped memories with their injection block, drop reason, per-item weight, per-channel rank/raw/rrf paths and five/six-factor scores; tagged logs carry session/persona identifiers and are attributed strictly to the current persona and session, while legacy logs are labelled and degraded; entries jump back to the fact's memory chain. The page reads projection views only; when the store cannot be opened it says exactly that instead of drawing fake nodes. Details: [`docs/memory-chain.md`](docs/memory-chain.md).
 
 ![History: saved conversations](docs/images/en/ui-history.png)
 
@@ -254,7 +254,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read through the resolved `sqlite3` CLI with `-json`: `ONDRA_SQLITE3` → bundled runtime → common platform locations → PATH) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1059 pass / 47 skip |
+| Tests | `flutter test` | 1046 pass / 64 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -471,7 +471,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1059 pass / 47 skip (`flutter test`)
+└── test/                         1046 pass / 64 skip (`flutter test`)
 ```
 
 ---
@@ -502,10 +502,10 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 155 passed / 1 skipped / 156 gates (131 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
+| Gates and regression | 154 passed / 2 skipped / 156 gates (131 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1059 pass / 47 skip | `flutter test --reporter expanded` |
+| Tests | 1046 pass / 64 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
@@ -551,7 +551,7 @@ Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 24.9+. Mi
 | Feature | Reason | Status |
 |---|---|---|
 | Group-chat lookback and member permissions | Group scope is excluded from default injection; group lookback and visibility permissions are not implemented | Unscheduled |
-| Multi-event ownership | Event member table supports one primary event per fact; per-item scoring and recall paths are now persisted in tagged injection logs and shown in the recall timeline (legacy logs still lack them) | To extend |
+| Multi-event ownership | Event member table supports one primary event per fact; per-item scoring, per-channel rank/raw/rrf paths and five/six-factor scores are now persisted in tagged injection logs and shown in the recall timeline (legacy logs still lack them) | To extend |
 | Multi-user and cloud sync | Conflicts with the local-data positioning | Not planned |
 
 ---
@@ -568,7 +568,7 @@ Follows Keep a Changelog and semantic versioning.
 |---|---|---|
 | Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
 | Native window sizing on Windows / Linux | Next stable release | Implemented |
-| End-to-end memory pipeline visualisation | Next stable release | Chain view, per-turn recall timeline, strict persona/session attribution for tagged logs, per-item scoring/recall paths persistence and event stage chain done (multi-event membership pending) |
+| End-to-end memory pipeline visualisation | Next stable release | Chain view, per-turn recall timeline, strict persona/session attribution for tagged logs, per-item scoring plus per-channel path/factor persistence and event stage chain done (multi-event membership pending) |
 | Frame-rate and cold-start benchmarks | Next stable release | Baseline done (real-device FPS pending) |
 | Real-user onboarding | Next stable release | Model connection test and gateway guidance done (first real-user walkthrough / installer check pending) |
 

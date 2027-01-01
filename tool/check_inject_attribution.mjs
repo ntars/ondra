@@ -10,7 +10,9 @@
  * 4. 去重路径把 `sessionId`/`personaId` 透传给注入装箱；
  * 5. prompt-inject 从 persona-core / persona-loader 与当前 session 解析标识；
  * 6. `inject.src` / `inject.drop` 行尾追加 `weight` / `via` / `score`，坏值/缺失写 `-`，
- *    通道名净化限长，且查询/正文/密钥仍不落盘。
+ *    通道名净化限长，且查询/正文/密钥仍不落盘；
+ * 7. 行尾继续追加逐通道路径 `paths`、五因子 `fac`、注入分 `inject` 与六因子 `ifac`：
+ *    旧字段顺序不变、缺失/坏值写 `-`、通道去重/净化/限长、因子数量固定、不泄露正文或密钥。
  *
  * 用法：node tool/check_inject_attribution.mjs
  */
@@ -293,14 +295,14 @@ renderWith({
 });
 const recallSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
 check(
-  '选入行保留旧字段并在末尾追加 weight/via/score',
-  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bigram:graph score=0\.032787$/.test(recallSrc),
+  '选入行保留旧字段并在末尾追加 weight/via/score 与路径/因子字段',
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bigram:graph score=0\.032787 paths=bigram:1:4\.2:0\.016393\|graph:2:1:0\.016394 fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(recallSrc),
   recallSrc,
 );
 const pinnedSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f2 ')) ?? '';
 check(
-  '非召回条目的权重与缺失召回路径写 -',
-  /^inject\.src id=mem:f2 block=pinned lib=memory_fact by=model chars=\d+ weight=1100 via=- score=-$/.test(pinnedSrc),
+  '非召回条目的权重与缺失召回路径/因子写 -',
+  /^inject\.src id=mem:f2 block=pinned lib=memory_fact by=model chars=\d+ weight=1100 via=- score=- paths=- fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(pinnedSrc),
   pinnedSrc,
 );
 const recallJoined = lines.join('\n');
@@ -315,8 +317,8 @@ renderWith({
 });
 const overDrop = lines.find((line) => line.startsWith('inject.drop ')) ?? '';
 check(
-  'over-budget 未装入行带 weight/via/score',
-  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=over-budget weight=500 via=bigram:graph score=0\.032787$/.test(overDrop),
+  'over-budget 未装入行带 weight/via/score 与路径/因子字段',
+  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=over-budget weight=500 via=bigram:graph score=0\.032787 paths=bigram:1:4\.2:0\.016393\|graph:2:1:0\.016394 fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(overDrop),
   overDrop,
 );
 
@@ -333,8 +335,8 @@ renderWith({
 });
 const capDrop = lines.find((line) => line.startsWith('inject.drop ') && line.includes('reason=block-cap')) ?? '';
 check(
-  'block-cap 未装入行带 weight/via/score',
-  /^inject\.drop id=mem:p2 block=persons chars=\d+ reason=block-cap weight=599 via=bigram score=0\.016$/.test(capDrop),
+  'block-cap 未装入行带 weight/via/score 与路径/因子字段',
+  /^inject\.drop id=mem:p2 block=persons chars=\d+ reason=block-cap weight=599 via=bigram score=0\.016 paths=bigram:2:-:- fac=-,-,-,1,- inject=- ifac=-,-,-,-,-,-$/.test(capDrop),
   capDrop,
 );
 
@@ -349,8 +351,8 @@ renderWith({
 });
 const poolDrop = lines.find((line) => line.startsWith('inject.drop ')) ?? '';
 check(
-  'pool-denied 未装入行带 weight/via/score',
-  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=pool-denied weight=500 via=bigram:graph score=0\.032787$/.test(poolDrop),
+  'pool-denied 未装入行带 weight/via/score 与路径/因子字段',
+  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=pool-denied weight=500 via=bigram:graph score=0\.032787 paths=bigram:1:4\.2:0\.016393\|graph:2:1:0\.016394 fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(poolDrop),
   poolDrop,
 );
 
@@ -378,18 +380,158 @@ renderWith({
 const badSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
 check(
   '坏分数写 -，通道名净化并限长',
-  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bad_channel_1_next:graph:z{24} score=-$/.test(badSrc),
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bad_channel_1_next:graph:z{24} score=- paths=bad_channel_1_next:1:-:-\|graph:2:-:-\|z{24}:4:-:- fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(badSrc),
   badSrc,
 );
 const missingSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f2 ')) ?? '';
 check(
   '缺失 paths/score 的召回条目写 - 而不是编造',
-  /^inject\.src id=mem:f2 block=recall lib=memory_fact by=model chars=\d+ weight=499 via=- score=-$/.test(missingSrc),
+  /^inject\.src id=mem:f2 block=recall lib=memory_fact by=model chars=\d+ weight=499 via=- score=- paths=- fac=-,-,-,-,- inject=- ifac=-,-,-,-,-,-$/.test(missingSrc),
   missingSrc,
 );
 check(
   '净化后的日志仍是一行一条且不含原始通道脏值',
   lines.every((line) => !line.includes('\n')) && !lines.join('\n').includes('bad channel'),
+  lines.join(' | '),
+);
+
+// ── 逐通道 rank/raw/rrf 与五/六因子（继续只追加在行尾）─────────────────
+const fullHit = {
+  id: 'f1',
+  category: 'event',
+  score: 0.045,
+  paths: [
+    { channel: 'bigram', rank: 1, raw: 5.5, rrf: 0.016393 },
+    { channel: 'graph', rank: 2, raw: 0.75, rrf: 0.016129 },
+  ],
+  factors: { semantic: null, keyword: 0.5, graph: 0.25, importance: 0.8, freshness: 0.9 },
+  inject: 0.0123456,
+  injectFactors: { wLayer: 0.4, matchPath: 0.045, decayShort: 1, cooldown: 0.3, mood: 1.3, ctx: 1.5 },
+};
+renderWith({
+  settings: {},
+  sources: recallSources({ records, hits: [fullHit] }),
+});
+const fullSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+check(
+  '逐通道路径与五/六因子按固定顺序追加',
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bigram:graph score=0\.045 paths=bigram:1:5\.5:0\.016393\|graph:2:0\.75:0\.016129 fac=-,0\.5,0\.25,0\.8,0\.9 inject=0\.012346 ifac=0\.4,0\.045,1,0\.3,1\.3,1\.5$/.test(fullSrc),
+  fullSrc,
+);
+const orderKeys = ['weight=', 'via=', 'score=', 'paths=', 'fac=', 'inject=', 'ifac='];
+const orderPositions = orderKeys.map((key) => fullSrc.indexOf(` ${key}`));
+check(
+  '旧字段顺序不变且新字段只追加在行尾',
+  orderPositions.every((pos, i) => pos > 0 && (i === 0 || pos > orderPositions[i - 1])),
+  JSON.stringify(orderPositions),
+);
+const facToken = / fac=([^ ]+)/.exec(fullSrc)?.[1] ?? '';
+const ifacToken = / ifac=([^ ]+)/.exec(fullSrc)?.[1] ?? '';
+check(
+  '五因子固定 5 项、六因子固定 6 项',
+  facToken.split(',').length === 5 && ifacToken.split(',').length === 6,
+  `${facToken} / ${ifacToken}`,
+);
+
+// over-budget 未装入行同样带路径与因子明细
+renderWith({
+  settings: { budgetChars: 10 },
+  sources: recallSources({ records, hits: [fullHit] }),
+});
+const fullDrop = lines.find((line) => line.startsWith('inject.drop ')) ?? '';
+check(
+  'over-budget 未装入行同样落盘路径与五/六因子',
+  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=over-budget weight=500 via=bigram:graph score=0\.045 paths=bigram:1:5\.5:0\.016393\|graph:2:0\.75:0\.016129 fac=-,0\.5,0\.25,0\.8,0\.9 inject=0\.012346 ifac=0\.4,0\.045,1,0\.3,1\.3,1\.5$/.test(fullDrop),
+  fullDrop,
+);
+
+// 坏值/缺失/非数字一律写 -，字符串因子不落盘
+const secretFactor = 'sk-secret-factor-789';
+renderWith({
+  settings: {},
+  sources: recallSources({
+    records,
+    hits: [
+      {
+        id: 'f1',
+        category: 'event',
+        score: Infinity,
+        paths: [
+          { channel: 'graph', rank: '1', raw: NaN, rrf: Infinity },
+          { channel: 'bigram', rank: 2, raw: 3, rrf: 0.1 },
+          { channel: '  bad:name=1\t\n ', rank: 3, raw: 4, rrf: 0.2 },
+        ],
+        factors: { semantic: secretFactor, keyword: NaN, graph: null, importance: Infinity, freshness: 0.7 },
+        inject: NaN,
+        injectFactors: { wLayer: 0.4, matchPath: secretFactor, decayShort: Infinity, cooldown: null, mood: 1.1, ctx: 1 },
+      },
+    ],
+  }),
+});
+const weirdSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+check(
+  '路径与因子坏值/缺失写 -，非数字不落盘',
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=graph:bigram:bad_name_1 score=- paths=graph:-:-:-\|bigram:2:3:0\.1\|bad_name_1:3:4:0\.2 fac=-,-,-,-,0\.7 inject=- ifac=0\.4,-,-,-,1\.1,1$/.test(weirdSrc),
+  weirdSrc,
+);
+check(
+  '因子里的坏字符串不进入日志',
+  !lines.join('\n').includes(secretFactor),
+  lines.join(' | '),
+);
+
+// 路径通道去重、最多 8 条、通道名限长 24 字符
+const manyPaths = Array.from({ length: 10 }, (_, i) => ({
+  channel: `ch${i + 1}`,
+  rank: i + 1,
+  raw: i + 1,
+  rrf: 0.1,
+}));
+manyPaths.push({ channel: 'ch1', rank: 99, raw: 99, rrf: 0.99 });
+renderWith({
+  settings: {},
+  sources: recallSources({
+    records,
+    hits: [{ id: 'f1', category: 'event', score: 0.01, paths: manyPaths }],
+  }),
+});
+const cappedSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+const expectedPaths = Array.from({ length: 8 }, (_, i) => `ch${i + 1}:${i + 1}:${i + 1}:0.1`).join('|');
+check(
+  '路径最多 8 条且同名通道去重',
+  cappedSrc.includes(` paths=${expectedPaths} fac=`),
+  cappedSrc,
+);
+check(
+  '超过上限的通道与重复通道不落盘',
+  !cappedSrc.includes('ch9:') && !cappedSrc.includes('ch10:') && !cappedSrc.includes(':99:99:'),
+  cappedSrc,
+);
+renderWith({
+  settings: {},
+  sources: recallSources({
+    records,
+    hits: [
+      {
+        id: 'f1',
+        category: 'event',
+        score: 0.01,
+        paths: [{ channel: 'q'.repeat(80), rank: 1, raw: 1, rrf: 0.1 }],
+      },
+    ],
+  }),
+});
+const longChannelSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+check(
+  '路径通道名限长 24 字符',
+  longChannelSrc.includes(` paths=${'q'.repeat(24)}:1:1:0.1 fac=`),
+  longChannelSrc,
+);
+check(
+  '路径与因子日志仍不包含查询、正文或密钥',
+  !lines.join('\n').includes('sk-secret') &&
+    !lines.join('\n').includes('私密记忆正文') &&
+    !lines.join('\n').includes('请不要写进日志的查询'),
   lines.join(' | '),
 );
 
@@ -399,5 +541,5 @@ if (fail.length > 0) {
   process.exit(1);
 }
 console.log(
-  `OK 注入账归属门禁通过（${ok.length} 项断言：预算行带 session/persona、缺失写 -、标识净化、正文/密钥不入账、去重透传、接线在位、逐条权重/召回路径/融合分与坏值净化）`,
+  `OK 注入账归属门禁通过（${ok.length} 项断言：预算行带 session/persona、缺失写 -、标识净化、正文/密钥不入账、去重透传、接线在位、逐条权重/召回路径/融合分、逐通道 rank/raw/rrf、五/六因子与坏值净化）`,
 );

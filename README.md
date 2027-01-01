@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1059%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1046%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -55,7 +55,7 @@
 
 ![记忆星图：以神经元呈现的记忆点](docs/images/ui-memory.png)
 
-**记忆星图** —— 记忆不是一个搜索框，而是一张以神经元呈现的图：节点是事实，连线是关联。选中节点后点「记忆链路」，可以只读地沿着「来源原话 → 当前事实 → 关联依据（关系/权重/命中） → 回想状态」查看，并点开相邻事实继续追。选中节点后点「记忆链路」还可看到该事实所属事件、阶段与同事件可见成员（可点击切换）；页头「召回时间线」按时间列出每轮实际选入/未装入的记忆、来自哪个注入块以及未装入原因；新格式日志带会话/角色标识并按当前角色与会话严格归属，旧日志明确降级，点条目可跳回对应事实的链路。这一页只读投影视图，库打不开就照实说「读不到记忆库」，不画一组假节点。细节见 [`docs/memory-chain.md`](docs/memory-chain.md)。
+**记忆星图** —— 记忆不是一个搜索框，而是一张以神经元呈现的图：节点是事实，连线是关联。选中节点后点「记忆链路」，可以只读地沿着「来源原话 → 当前事实 → 关联依据（关系/权重/命中） → 回想状态」查看，并点开相邻事实继续追。选中节点后点「记忆链路」还可看到该事实所属事件、阶段与同事件可见成员（可点击切换）；页头「召回时间线」按时间列出每轮实际选入/未装入的记忆、来自哪个注入块、未装入原因、逐条权重、逐通道 rank/raw/rrf 路径与五/六因子打分；新格式日志带会话/角色标识并按当前角色与会话严格归属，旧日志明确降级，点条目可跳回对应事实的链路。这一页只读投影视图，库打不开就照实说「读不到记忆库」，不画一组假节点。细节见 [`docs/memory-chain.md`](docs/memory-chain.md)。
 
 ![历史对话：已保存的会话列表](docs/images/ui-history.png)
 
@@ -252,7 +252,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经解析到的 `sqlite3` 命令行 `-json` 读取：`ONDRA_SQLITE3` → 随包运行时 → 平台常见位置 → PATH） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1059 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1046 通过 / 64 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -530,7 +530,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1059 pass / 47 skip（`flutter test`）
+└── test/                         1046 pass / 64 skip（`flutter test`）
 ```
 
 ---
@@ -560,10 +560,10 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 
 | 项 | 结果 | 条件 |
 |---|---|---|
-| 门禁与回归 | 155 通过 / 1 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
+| 门禁与回归 | 154 通过 / 2 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1059 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1046 通过 / 64 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -609,7 +609,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 功能 | 原因 | 计划状态 |
 |---|---|---|
 | 群聊回看与成员权限模型 | 默认注入面已排除群聊；群内回看重建与可见范围权限未做 | 待排期 |
-| 一条记忆多事件归属 | 事件成员表主键只支持单一主事件；逐条打分与召回路径已随新格式注入账落盘并在召回时间线展示（旧日志仍缺） | 待扩展 |
+| 一条记忆多事件归属 | 事件成员表主键只支持单一主事件；逐条打分、逐通道路径 rank/raw/rrf 与五/六因子已随新格式注入账落盘并在召回时间线展示（旧日志仍缺） | 待扩展 |
 | 多用户与云同步 | 与「数据留本机」定位冲突 | 不做 |
 
 ---
@@ -628,7 +628,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 |---|---|---|
 | Windows 发布包自带运行时与 exe 安装程序 | `1.0.0` | 已交付 |
 | Windows / Linux 原生窗口尺寸下沉 | 下一正式版 | 已完成（待发版） |
-| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线、新日志角色/会话严格归属、逐条打分与召回路径落盘及事件阶段链已完成（多事件归属待扩展） |
+| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线、新日志角色/会话严格归属、逐条打分与逐通道路径/五/六因子落盘及事件阶段链已完成（多事件归属待扩展） |
 | 帧率与冷启动基准测试 | 下一正式版 | 基线已完成（真机帧率待测） |
 | 真实用户上手（首次引导） | 下一正式版 | 模型连接测试与网关说明已完成（首轮真实用户走查/安装包实测待补） |
 

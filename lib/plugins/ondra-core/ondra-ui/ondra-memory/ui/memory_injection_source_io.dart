@@ -12,9 +12,10 @@ const int _maxTurns = 50;
 /// 内核的 `ondra-prompt-inject` 每轮装箱后会写四类结构化行：
 /// `inject.budget` / `inject.seg` / `inject.drop` / `inject.src`。
 /// 新格式预算行带 `session` / `persona` 标识，`inject.src` / `inject.drop`
-/// 行尾追加逐条 `weight` / `via` / `score`；旧日志没有这些字段，
+/// 行尾追加逐条 `weight` / `via` / `score` 以及逐通道路径 `paths`、五因子
+/// `fac`、注入分 `inject` 与六因子 `ifac`；旧日志没有这些字段，
 /// 界面拿到原始时间线后按新/旧格式分别归属与展示（旧格式退回可见事实过滤，
-/// 并明确标注没有逐条打分）。
+/// 并明确标注没有逐条打分/路径明细）。
 Future<MemoryInjectionTimeline> loadMemoryInjectionLog({
   String? logPath,
   int maxTurns = _maxTurns,
