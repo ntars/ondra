@@ -18,15 +18,17 @@ import 'support/memory_views.dart';
 
 const _eventTable = '''
 create table memory_event_member (
-  fact_id text primary key not null,
-  version_id text not null,
+  fact_id text not null,
   event_id text not null,
+  version_id text not null,
   owner_key text not null,
   session_id text not null,
   stage text not null,
   at integer not null,
   ordinal integer not null,
-  annotations text
+  is_primary integer not null default 1,
+  annotations text,
+  primary key (fact_id, event_id)
 ) strict;
 ''';
 
@@ -50,12 +52,12 @@ Future<void> _seedEvents(
       ? _eventTable
       : _eventTable.replaceFirst(',\n  annotations text', '');
   final cols =
-      'fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal'
+      'fact_id, event_id, version_id, owner_key, session_id, stage, at, ordinal, is_primary'
       '${annotations ? ', annotations' : ''}';
   String row(String fact, String version, String owner, String session,
       String stage, int at, String? annotation) {
     final tail = annotations ? ", ${annotation == null ? 'null' : "'${annotation.replaceAll("'", "''")}'"}" : '';
-    return "('$fact','$version','event-a','$owner','$session','$stage',$at,0$tail)";
+    return "('$fact','event-a','$version','$owner','$session','$stage',$at,0,1$tail)";
   }
   final rows = [
     row('f1', 'v1', 'alice', 's1', 'open', 100,
@@ -70,15 +72,31 @@ Future<void> _seedEvents(
       ? memoryViewDdl
       : '''
 create view v_event_members as
-select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal
+select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal, is_primary
   from memory_event_member;
 create view v_event_member_annotations as
-select fact_id, annotations from memory_event_member;
+select fact_id, annotations from memory_event_member where annotations is not null;
 ''';
   await _sql(path, '''
 ${includeTable ? table : ''}
 $views
 ${includeTable ? 'insert into memory_event_member ($cols) values\n  $rows;' : ''}
+''');
+}
+
+Future<void> _seedMultiEvents(String path) async {
+  await _sql(path, '''
+$_eventTable
+$memoryViewDdl
+insert into memory_event_member
+  (fact_id,event_id,version_id,owner_key,session_id,stage,at,ordinal,is_primary,annotations)
+values
+  ('f1','event-a','v1','alice','s1','open',100,0,1,'{"kind":"report","focus":[0,2,0],"during":[{"stage":"step"}]}'),
+  ('f1','event-b','v1','alice','s1','milestone',150,1,0,null),
+  ('f2','event-a','v2','alice','s1','step',200,0,1,null),
+  ('f3','event-b','v3','alice','s1','result',300,0,1,'{"kind":"guess"}'),
+  ('f4','event-a','v4','alice','s1','step',250,0,1,null),
+  ('f5','event-b','v5','alice','s1','step',350,0,1,null);
 ''');
 }
 
@@ -331,6 +349,29 @@ insert into memory_event_member values ('f1','event-a','open');
       expect(old.isEmpty, isTrue);
       expect(old.note, contains('旧结构'));
 
+      final oldTableNewView = '${tmp.path}/old-newview.db';
+      await _sql(oldTableNewView, '''
+create table memory_event_member (
+  fact_id text primary key not null, version_id text not null, event_id text not null,
+  owner_key text not null, session_id text not null, stage text not null,
+  at integer not null, ordinal integer not null
+) strict;
+create view v_event_members as
+select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal, is_primary
+  from memory_event_member;
+create view v_event_member_annotations as
+select fact_id, annotations from memory_event_member where annotations is not null;
+insert into memory_event_member values ('f1','v1','event-a','alice','s1','open',100,0);
+''');
+      final oldNewView = await loadMemoryEventSnapshot(
+        visibleIds: ['f1'],
+        personaId: 'alice',
+        dbPath: oldTableNewView,
+        eventAnnotationsEnabled: false,
+      );
+      expect(oldNewView.isEmpty, isTrue);
+      expect(oldNewView.note, contains('旧结构'));
+
       final noAnnotations = '${tmp.path}/no-annotations.db';
       await _seedEvents(noAnnotations, annotations: false);
       final degraded = await loadMemoryEventSnapshot(
@@ -342,6 +383,76 @@ insert into memory_event_member values ('f1','event-a','open');
       expect(degraded.byFact.keys, unorderedEquals(['f1', 'f2']));
       expect(degraded.annotationsReadable, isFalse);
       expect(degraded.annotationsNote, contains('缺少可选事件标注列或视图'));
+    });
+    test('一条事实属于多个事件：主事件与附加事件阶段独立，隐藏成员只计数', () async {
+      final path = '${tmp.path}/ondra.db';
+      await _seedMultiEvents(path);
+      final snapshot = await loadMemoryEventSnapshot(
+        visibleIds: ['f1', 'f2', 'f3'],
+        personaId: 'alice',
+        dbPath: path,
+        eventAnnotationsEnabled: true,
+      );
+      expect(snapshot.note, isNull);
+      expect(snapshot.byFact.keys, unorderedEquals(['f1', 'f2', 'f3']));
+      final primary = snapshot.byFact['f1']!;
+      expect(primary.eventId, 'event-a');
+      expect(primary.stage, 'open');
+      expect(primary.isPrimary, isTrue);
+      final all = snapshot.membersOf('f1');
+      expect(all.map((m) => m.eventId), ['event-a', 'event-b']);
+      expect(all.map((m) => m.stage), ['open', 'milestone']);
+      expect(all.map((m) => m.isPrimary), [true, false]);
+      expect(all[1].ordinal, 1);
+      expect(snapshot.byEvent['event-a']!.map((m) => m.factId), ['f1', 'f2']);
+      expect(snapshot.byEvent['event-b']!.map((m) => m.factId), ['f1', 'f3']);
+      expect(snapshot.byEvent['event-a']!.first.annotation, isNotNull);
+      expect(snapshot.byEvent['event-b']!.first.annotation, isNull);
+      expect(snapshot.byEvent['event-b']!.first.isPrimary, isFalse);
+      expect(snapshot.hiddenByEvent['event-a'], 1);
+      expect(snapshot.hiddenByEvent['event-b'], 1);
+
+      final narrow = await loadMemoryEventSnapshot(
+        visibleIds: ['f1', 'f3'],
+        personaId: 'alice',
+        dbPath: path,
+        eventAnnotationsEnabled: true,
+      );
+      expect(narrow.byEvent['event-a']!.map((m) => m.factId), ['f1']);
+      expect(narrow.hiddenByEvent['event-a'], 2);
+      expect(narrow.hiddenByEvent['event-b'], 1);
+      expect(narrow.byFact['f3']!.eventId, 'event-b');
+      expect(narrow.byFact['f3']!.annotation, isNotNull);
+      expect(narrow.byFact['f1']!.eventId, 'event-a');
+    });
+
+    test('旧视图缺少 is_primary 时按顺序推导主事件并说明降级', () async {
+      final path = '${tmp.path}/legacy-view.db';
+      await _sql(path, '''
+$_eventTable
+create view v_event_members as
+select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal
+  from memory_event_member;
+create view v_event_member_annotations as
+select fact_id, annotations from memory_event_member where annotations is not null;
+insert into memory_event_member
+  (fact_id,event_id,version_id,owner_key,session_id,stage,at,ordinal,is_primary,annotations)
+values
+  ('f1','event-b','v1','alice','s1','milestone',50,0,0,null),
+  ('f1','event-a','v1','alice','s1','open',100,0,1,'{"kind":"report"}');
+''');
+      final snapshot = await loadMemoryEventSnapshot(
+        visibleIds: ['f1'],
+        personaId: 'alice',
+        dbPath: path,
+        eventAnnotationsEnabled: true,
+      );
+      expect(snapshot.note, contains('旧版事件视图缺少主事件标记'));
+      expect(snapshot.byFact['f1']!.eventId, 'event-b');
+      expect(snapshot.byFact['f1']!.isPrimary, isTrue);
+      expect(snapshot.membersOf('f1').map((m) => m.eventId), ['event-b', 'event-a']);
+      expect(snapshot.byEvent['event-b']!.first.annotation, isNotNull);
+      expect(snapshot.byEvent['event-a']!.first.annotation, isNull);
     });
   });
 
@@ -474,6 +585,156 @@ insert into memory_event_member values ('f1','event-a','open');
         findsOneWidget,
       );
       expect(inDialog(find.textContaining('当前阶段')), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
+    testWidgets('一条事实属于多个事件时分节展示，当前成员高亮，点击切换链路并返回', (tester) async {
+      const multi = MemoryEventSnapshot(
+        byFact: {
+          'f1': MemoryEventMember(
+            factId: 'f1',
+            eventId: 'event-a',
+            stage: 'open',
+            at: null,
+            ordinal: 0,
+            isPrimary: true,
+            annotation: MemoryEventAnnotation(
+              kind: 'report',
+              hasFocus: true,
+              hasPeer: true,
+              change: false,
+              during: 1,
+            ),
+          ),
+          'f2': MemoryEventMember(
+            factId: 'f2',
+            eventId: 'event-a',
+            stage: 'step',
+            at: null,
+            ordinal: 0,
+          ),
+          'f3': MemoryEventMember(
+            factId: 'f3',
+            eventId: 'event-b',
+            stage: 'result',
+            at: null,
+            ordinal: 0,
+          ),
+        },
+        byFactMembers: {
+          'f1': [
+            MemoryEventMember(
+              factId: 'f1',
+              eventId: 'event-a',
+              stage: 'open',
+              at: null,
+              ordinal: 0,
+              isPrimary: true,
+            ),
+            MemoryEventMember(
+              factId: 'f1',
+              eventId: 'event-b',
+              stage: 'milestone',
+              at: null,
+              ordinal: 1,
+              isPrimary: false,
+            ),
+          ],
+          'f2': [
+            MemoryEventMember(
+              factId: 'f2',
+              eventId: 'event-a',
+              stage: 'step',
+              at: null,
+              ordinal: 0,
+            ),
+          ],
+          'f3': [
+            MemoryEventMember(
+              factId: 'f3',
+              eventId: 'event-b',
+              stage: 'result',
+              at: null,
+              ordinal: 0,
+            ),
+          ],
+        },
+        byEvent: {
+          'event-a': [
+            MemoryEventMember(
+              factId: 'f1',
+              eventId: 'event-a',
+              stage: 'open',
+              at: null,
+              ordinal: 0,
+              isPrimary: true,
+              annotation: MemoryEventAnnotation(
+                kind: 'report',
+                hasFocus: true,
+                hasPeer: true,
+                change: false,
+                during: 1,
+              ),
+            ),
+            MemoryEventMember(
+              factId: 'f2',
+              eventId: 'event-a',
+              stage: 'step',
+              at: null,
+              ordinal: 0,
+            ),
+          ],
+          'event-b': [
+            MemoryEventMember(
+              factId: 'f1',
+              eventId: 'event-b',
+              stage: 'milestone',
+              at: null,
+              ordinal: 1,
+              isPrimary: false,
+            ),
+            MemoryEventMember(
+              factId: 'f3',
+              eventId: 'event-b',
+              stage: 'result',
+              at: null,
+              ordinal: 0,
+            ),
+          ],
+        },
+        hiddenByEvent: {'event-a': 1, 'event-b': 2},
+        annotationsEnabled: true,
+        annotationsReadable: true,
+      );
+      await pumpChain(tester, events: multi);
+      expect(inDialog(find.textContaining('这条记忆同时属于 2 个事件')), findsOneWidget);
+      expect(inDialog(find.text('主事件 · 事件 event-a')), findsOneWidget);
+      expect(inDialog(find.text('其他事件 · 事件 event-b')), findsOneWidget);
+      expect(inDialog(find.textContaining('当前阶段：开端 · 第 1 位（当前可见）')), findsOneWidget);
+      expect(inDialog(find.textContaining('当前阶段：转折 · 第 1 位（当前可见）')), findsOneWidget);
+      expect(inDialog(find.text('1 · 开端')), findsOneWidget);
+      expect(inDialog(find.text('2 · 进展')), findsOneWidget);
+      expect(inDialog(find.text('1 · 转折')), findsOneWidget);
+      expect(inDialog(find.text('2 · 结果')), findsOneWidget);
+      expect(inDialog(find.textContaining('事件标注：报告 · 聚焦 · 涉及人物 · 期间发生 1 件')), findsOneWidget);
+      expect(inDialog(find.textContaining('同事件另有 1 条成员不在当前可见记忆')), findsOneWidget);
+      expect(inDialog(find.textContaining('同事件另有 2 条成员不在当前可见记忆')), findsOneWidget);
+      expect(inDialog(find.textContaining('只展示当前角色可见快照内的事实')), findsOneWidget);
+
+      await tester.ensureVisible(inDialog(find.text('摄影比赛拿了银奖。')));
+      await tester.pump();
+      await tester.tap(inDialog(find.text('摄影比赛拿了银奖。')));
+      await tester.pump();
+      await tester.pump();
+      expect(inDialog(find.text('事件 event-b')), findsOneWidget);
+      expect(inDialog(find.textContaining('当前阶段：结果 · 第 2 位（当前可见）')), findsOneWidget);
+      expect(inDialog(find.text('返回上一条')), findsOneWidget);
+
+      await tester.tap(find.text('返回上一条'));
+      await tester.pump();
+      await tester.pump();
+      expect(inDialog(find.textContaining('这条记忆同时属于 2 个事件')), findsOneWidget);
+      expect(inDialog(find.textContaining('当前阶段：开端 · 第 1 位（当前可见）')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
   });

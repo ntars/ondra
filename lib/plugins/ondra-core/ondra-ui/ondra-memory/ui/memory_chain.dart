@@ -232,6 +232,68 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     final byId = <String, MemoryRecord>{
       for (final fact in widget.snapshot.facts) fact.id: fact,
     };
+    final memberships = events.membersOf(current.id);
+    final ordered = <MemoryEventMember>[
+      member,
+      for (final item in memberships)
+        if (item.eventId != member.eventId) item,
+    ];
+    if (ordered.length == 1) {
+      return _eventMembershipBody(
+        context,
+        events,
+        byId,
+        current,
+        member,
+        notes: notes,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (notes.isNotEmpty) ...[
+          Text(notes.join(' '), style: meta),
+          const SizedBox(height: 8),
+        ],
+        Text(
+          '这条记忆同时属于 ${ordered.length} 个事件（主事件 + 其他 ${ordered.length - 1} 个）；各事件的阶段独立记录。',
+          style: meta,
+        ),
+        const SizedBox(height: 8),
+        for (var i = 0; i < ordered.length; i++) ...[
+          if (i > 0) ...[
+            const SizedBox(height: 10),
+            Divider(height: 1, thickness: 1, color: s.lineFaint),
+            const SizedBox(height: 8),
+          ],
+          _eventMembershipBody(
+            context,
+            events,
+            byId,
+            current,
+            ordered[i],
+            label: i == 0 ? '主事件' : '其他事件',
+            showVisibilityNote: false,
+          ),
+        ],
+        const SizedBox(height: 6),
+        Text('只展示当前角色可见快照内的事实；其他角色、已归档或已删除成员不读取。', style: meta),
+      ],
+    );
+  }
+
+  Widget _eventMembershipBody(
+    BuildContext context,
+    MemoryEventSnapshot events,
+    Map<String, MemoryRecord> byId,
+    MemoryRecord current,
+    MemoryEventMember member, {
+    String? label,
+    List<String> notes = const [],
+    bool showVisibilityNote = true,
+  }) {
+    final s = OndraSkin.of(context);
+    final meta = ondraText(11, color: s.ink60, height: 1.5);
     final rawChain = events.byEvent[member.eventId] ?? [member];
     final chain = <(MemoryEventMember, MemoryRecord)>[
       for (final item in rawChain)
@@ -250,7 +312,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
           const SizedBox(height: 8),
         ],
         Text(
-          '事件 ${member.eventId}',
+          label == null ? '事件 ${member.eventId}' : '$label · 事件 ${member.eventId}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
@@ -286,8 +348,10 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
             style: meta,
           ),
         ],
-        const SizedBox(height: 6),
-        Text('只展示当前角色可见快照内的事实；其他角色、已归档或已删除成员不读取。', style: meta),
+        if (showVisibilityNote) ...[
+          const SizedBox(height: 6),
+          Text('只展示当前角色可见快照内的事实；其他角色、已归档或已删除成员不读取。', style: meta),
+        ],
       ],
     );
   }

@@ -120,17 +120,24 @@
 
 数据来源与现状（以代码与真实视图为准）：
 
-- `memory_event_member` 由 `ondra-memory-graph` 的事件目录写入，主键 `fact_id`（一条事实至多属于一个主事件），列为 `version_id`、`event_id`、`owner_key`、`session_id`、`stage`、`at`、`ordinal`，可选列 `annotations`。
+- `memory_event_member` 由 `ondra-memory-graph` 的事件目录写入，主键是 `(fact_id, event_id)`：**一条事实可以同时属于多个事件**，同一条事实在不同事件里的 `stage`、`ordinal`、`at` 各自独立存储。列为 `fact_id`、`event_id`、`version_id`、`owner_key`、`session_id`、`stage`、`at`、`ordinal`、`is_primary`，可选列 `annotations`；索引含 `(owner_key, session_id, at)`、`(owner_key, event_id, at, ordinal)` 与 `(owner_key, fact_id, is_primary)`。
+- **主事件规则**：`is_primary=1` 标出该事实的主事件成员，每条事实至多一行主事件；附加归属行 `is_primary=0`。旧库迁移出来的成员行全部标为 `is_primary=1`。若视图/坏数据里缺标记或有多个主事件标记，按 `at`、`ordinal`、`event_id` 升序确定性推导一个主事件，不依赖数据库返回行序。
+- 写入：`EventDirectory.attach()` 支持同一事实加入第二个事件（提炼侧可在 `event` 里用可选的 `also` 引用旧资料中已有的 `R` 编号；旧输出只给单个 `event` 时照常只写主事件）。同一事实各事件的成员行独立写入；新结果/重启只把**本次写入事件**里的旧 `result` 标为 `past`，不改同一事实在其他事件的成员。版本不符、目标事件不存在、歧义或引文/证据核验失败时整组不写半截。
+- 清理：`removeMember()`（改口、撤回触发）与 `detach()`（明确拆出）删除该事实的**全部事件归属**（不只主事件），并保留其他成员；旧 `continuation` 边仍由 `detach()` 一并解除。
+- 标注归属：`event-annotations` 的可选 `annotations` **跟随主事件成员行**（`is_primary=1`）。附加归属行不带标注；开关关闭时仍写入/保留全部事件成员与阶段，只停用标注列与标注读取；写入时只给主事件成员补标注，读取时也只读主事件成员行。
 - 阶段：`open` 开端、`step` 进展、`milestone` 转折、`result` 结果、`reopen` 重新开始、`past` 此前结果（以后续为准）；未知值原样显示。
-- `ondra-memory-graph` 的配置键 `event-annotations`（camel 别名 `eventAnnotations`）默认 `false`、`advancedOnly`，**只控制可选标注列与标注的使用**：开关关闭时仍写入/保留主事件成员与阶段；开启时 `EventDirectory` 给表补可空 `annotations` 列并写入匿名标注；停用后保留已写入的列但不再取用。本轮不改变该开关默认值与写入语义。
-- 读取视图（本轮新增，归 `ondra-memory-core` 的 `EXTRA_DDL`，内核每次 `ensure()` 会 `CREATE VIEW IF NOT EXISTS`，旧库重启内核后补齐）：
-  - `v_event_members`：稳定列 `fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal`。
-  - `v_event_member_annotations`：`fact_id, annotations`。单独成视图是因为旧库没开过标注时表没有 `annotations` 列，若把它并进主视图会让整条查询因缺列失败。
-- 读取与可见性边界：`loadMemoryEventSnapshot(visibleIds, personaId)` 只查上述视图。先按 `owner_key = 当前角色` 且 `fact_id in 当前星图可见快照 ids` 取当前事实的主事件，再按同 `owner_key`、`event_id` 和该事件的 `session_id` 取同事件成员；只有仍在当前可见快照内的事实会展示正文和参与排序，同角色同会话但不在快照里的成员只计数、不返回 id 或正文；其他角色、其他会话的成员不读取也不展示。
+- `ondra-memory-graph` 的配置键 `event-annotations`（camel 别名 `eventAnnotations`）默认 `false`、`advancedOnly`，**只控制可选标注列与标注的使用**：开关关闭时仍写入/保留事件成员与阶段；开启时 `EventDirectory` 给表补可空 `annotations` 列并写入匿名标注；停用后保留已写入的列但不再取用。本轮不改变该开关默认值与写入语义。
+- 读取视图（归 `ondra-memory-core` 的 `EXTRA_DDL`）：
+  - `v_event_members`：`fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal, is_primary`。
+  - `v_event_member_annotations`：`fact_id, annotations`（只返回非空标注）。单独成视图是因为旧库没开过标注时表没有 `annotations` 列，若把它并进主视图会让整条查询因缺列失败。
+  - 旧库里的 `CREATE VIEW IF NOT EXISTS` 不会更新列清单，所以内核每次 `ensure()` 先 `DROP VIEW IF EXISTS` 再按当前定义重建这两张只读视图；视图没有数据，重建不丢信息。内核尚未重启、旧视图仍在时，Dart 读取会按旧列回退并给出说明。
+- **旧库迁移**：内核 `ensure()` 重启时，`ondra-memory-graph` 检查 `memory_event_member` 的真实主键与列。旧单主键 `fact_id` 表在 SQLite 上先校验旧行（必要列齐全、无重复 `(fact_id, event_id)`、无空值、无未登记多余列），再在事务内建新表复制数据（旧行 `is_primary=1`、保留已有 `annotations` 列与值）、比对行数、删旧表改名、重建索引与两张只读视图；任何一步失败都回滚并保留旧表，事件目录如实降级（不写入、不分组，只记警告）。旧表缺列/多余列/重复键不做猜测迁移，保留旧表并说明。
+- 读取与可见性边界：`loadMemoryEventSnapshot(visibleIds, personaId)` 只查上述视图。先按 `owner_key = 当前角色` 且 `fact_id in 当前星图可见快照 ids` 取当前事实的全部事件归属（`byFactMembers`）并确定性选出主事件（`byFact`），再按同 `owner_key`、`event_id` 和该事件的 `session_id` 取同事件成员；只有仍在当前可见快照内的事实会展示正文和参与排序，同角色同会话但不在快照里的成员只计数、不返回 id 或正文；其他角色、其他会话的成员不读取也不展示。同一事件混入不同会话的坏行跳过并计数。
 - 可选标注：仅当开关开启时查询 `v_event_member_annotations`，只展示摘要（报告/感受/猜测、聚焦、涉及人物、有变化、期间发生 N 件），不展开原文坐标或匿名人物编号；坏 JSON 行忽略并说明数量；开关关闭或缺少标注列/视图时明确提示，主事件成员仍可显示。
-- 降级语义：缺库、缺 `v_event_members` 视图（旧库未重启内核）、缺 `memory_event_member` 表（尚未发生事件整理）、旧表缺阶段链列、坏行/跨会话冲突行分别给出说明并跳过，不伪造阶段或成员；没有登记事件成员时显示「这条记忆没有登记事件成员/阶段」。
+- 降级语义：缺库、缺 `v_event_members` 视图（旧库未重启内核）、缺 `memory_event_member` 表（尚未发生事件整理）、旧表缺阶段链列、旧视图缺 `is_primary`（按 `at`/`ordinal`/`event_id` 推导主事件并给出说明）、坏行/跨会话冲突行分别给出说明并跳过，不伪造阶段或成员；没有登记事件成员时显示「这条记忆没有登记事件成员/阶段」。
+- 召回侧：`index()` 对同一事实的多条成员行按主事件确定性分组；`pastResults()` 只看主事件成员是否为 `past`；`references()` 按主事件取材，但会读取该事实所有事件归属关联的近期事件编号；`repeatedResult()` 按 `(fact_id, event_id)` 精确核对目标事件成员；`describeHits()` 沿用主事件成员的标注。多行不会导致崩溃或随机选取。
 
-界面行为：记忆链路的「事件阶段」区展示事件 id、当前阶段与在可见成员中的位置、按 `at`/`ordinal`/`factId` 排序的同事件成员（当前成员高亮，其余可点击切换链路并用「返回上一条」返回），以及同事件不可见成员计数、可见性边界说明、标注摘要与开关/降级说明。事件 id 是 UUID，表里没有事件标题/主题字段，界面不编造标题。
+界面行为：记忆链路的「事件阶段」区展示这条记忆的全部可见事件归属（主事件在前、其他事件按时间/顺序/事件编号排列，分节显示「主事件 · 事件 id」/「其他事件 · 事件 id」）。每节展示当前阶段与在可见成员中的位置、按 `at`/`ordinal`/`factId` 排序的同事件成员（当前成员高亮，其余可点击切换链路并用「返回上一条」返回），以及同事件不可见成员计数、可见性边界说明、标注摘要与开关/降级说明；单事件时保持原有单节展示。事件 id 是 UUID，表里没有事件标题/主题字段，界面不编造标题。
 
 ## 界面行为
 
@@ -163,10 +170,15 @@
   点击跳「记忆链路」、无日志空态、只有其他角色记录、读取失败，以及新建对话切换会话后
   时间线自动刷新且不残留上一会话轮次。
 - 事件阶段链：`test/memory_event_test.dart` 用临时 SQLite 建 `memory_event_member` 与只读视图，
-  覆盖可见成员/阶段顺序、其他角色/会话过滤与同会话不可见成员计数、开关关闭不读标注、开启读摘要
-  与坏标注忽略、配置字段自动识别、缺库/缺视图/缺表/旧表缺列/缺标注列降级；widget 覆盖
-  事件/阶段/成员顺序/标注展示、点击同事件成员切换与返回、无事件与开关关闭空态、旧库与
-  读取失败降级。
+  覆盖可见成员/阶段顺序、其他角色/会话过滤与同会话不可见成员计数、一条事实多事件归属（主事件 +
+  附加事件阶段/顺序独立、按事件隐藏计数、标注只跟主事件）、旧视图缺 `is_primary` 时按顺序推导主事件
+  并说明降级、开关关闭不读标注、开启读摘要与坏标注忽略、配置字段自动识别、缺库/缺视图/缺表/旧表
+  缺列/缺标注列降级；widget 覆盖事件/阶段/成员顺序/标注展示、点击同事件成员切换与返回、多事件
+  分节展示与当前成员高亮/切换返回、无事件与开关关闭空态、旧库与读取失败降级。
+- 事件成员内核：`test/memory_events_test.mjs` 与 `test/memory_event_annotations_test.mjs` 覆盖
+  同一事实加入两个事件（含 `event.also` 与直接 `attach` 已有事实）、旧单主键表在 ensure 时迁移为
+  复合主键并保留成员行/标注/重建视图、旧表缺列/多余列时保留旧表并降级、新结果只调整本事件旧结果、
+  `pastResults` 按主事件判定、改口/撤回/拆出清理全部归属、隐私与角色/会话边界、标注只跟主事件成员。
 - 内核记账：`tool/check_inject_attribution.mjs` 直接跑真实 `Injection.render()` 与
   `Dedupe.begin()`，确认预算行追加 `session/persona`、缺失写 `-`、标识净化/限长、
   正文/查询/密钥不入日志、去重透传与 prompt-inject 接线在位，以及 `inject.src` / `inject.drop`
@@ -178,9 +190,11 @@
 
 ## 仍未覆盖
 
-- 事件成员表只有单一主事件（主键 `fact_id`）；实验中的一条记忆多事件归属没有启用，界面
-  也只展示主事件链。事件 id 没有标题/主题列，只显示 UUID；同事件成员的可见位置按当前快照
-  排序，不把隐藏成员计入名次。
+- 一条记忆多事件归属已启用（主键 `(fact_id, event_id)` + `is_primary`、迁移、只读视图与界面分节），
+  但召回选段/分组仍按主事件确定性选取，附加事件归属不单独参与召回分组；事件 id 没有标题/主题列，
+  只显示 UUID；同事件成员的可见位置按当前快照排序，不把隐藏成员计入名次。
+- 旧库迁移只在 SQLite 上执行（`ondra-memory-graph` 实际只接 SQLite 与内存兜底；JSONL 后端未接图谱）；
+  旧表缺列、多余列或重复键时保留旧表并降级，需要人工核对后再迁移；真机旧档升级仍建议先备份。
 - 事件阶段链没有做当前版本号交叉核对（内核改口/撤回时会删成员）；若旧库残留过期成员行，
   界面只按视图内容展示。
 - 新格式严格归属需要内核重连后产生的新日志；旧日志或未升级内核只有旧格式，仍按可见记忆

@@ -25,7 +25,7 @@
 | 环节 | 这次的变化 |
 | --- | --- |
 | [提炼](../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-extract/lib/service.js) | 同一次批量提炼可同时给出活动名、参与者和共同经历。接受只返回主事件的旧格式。旧编号必须来自本次实际送给模型的前情 |
-| [事件目录](../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-graph/lib/event-annotations.js) | 在已有 `memory_event_member` 上补一个可空的 `annotations` 字段，保存匿名身份、版本定位和原文位置。事实编号仍是主键。标注与主成员一起删除，不另存正文、姓名、权重或人物传记 |
+| [事件目录](../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-graph/lib/event-annotations.js) | 在已有 `memory_event_member` 上补一个可空的 `annotations` 字段，保存匿名身份、版本定位和原文位置。成员表主键已改为 `(fact_id, event_id)`，标注只跟随主事件成员行（`is_primary=1`），附加事件归属行不带标注；标注与主成员一起删除，不另存正文、姓名、权重或人物传记 |
 | [选段](../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-recall/lib/event-query.js) | 仅在本轮直接命中的范围核对人物和共同活动。选段受直接候选和原主事件选段的共同边界约束，不得加入两者都没找到的编号。主事件仍按原规则取开端、进展、结局及重启 |
 | [聊天提示](../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-prompt-inject/lib/blocks.js) | 区分活动期间发生的事、按讲述顺序整理的片段和最近提及。跨事件回顾不作为下一轮单一事件的锚点。主动补查按实际行号展开，跳过插曲和跨事件回顾 |
 
@@ -62,4 +62,4 @@ node --test test/memory_event_annotations_test.mjs test/memory_events_test.mjs t
 node --test --test-name-pattern="real agent (uses event annotations|reads the outcome|refreshes a committed event)" test/plugin_profile_integration_test.mjs
 ```
 
-第一组 88 项、第二组 3 项通过。覆盖已有联想强度与衰减、梦境边隔离、旧档开关、改口撤回、失效引文、五个角色轮换、不同会话、补查行号和 SQLite 重启后的聊天装配。没有做完整桌面打包或真实存档升级。
+第一组 96 项通过；第二组 3 项需要本机 runtime 的 DSH SDK，未装配 runtime 时跳过。覆盖已有联想强度与衰减、梦境边隔离、旧档开关、改口撤回、失效引文、五个角色轮换、不同会话、补查行号和 SQLite 重启后的聊天装配。没有做完整桌面打包或真实存档升级。

@@ -19,7 +19,7 @@
 | 记忆链路（来源→事实→关联→回想） | 本项目自研 UI（只读 `v_memory_active` / `v_fact_all` / `v_link_all` / `v_memory_versions` / `v_memory_sources`） | MIT | Web 无本地库时如实说明读不到；iOS / OHOS 随远端会话只读展示 |
 | 模型 API 连接测试 | 本项目自研（`lib/app/model_api_probe_io.dart`，只向用户填写的 OpenAI 兼容地址或默认本机 Magpie 网关发一次最小补全请求） | MIT | 浏览器预览不能直接测试连接，如实提示到桌面端测试 |
 | 逐轮召回时间线 | 本项目自研 UI；数据来自内核 `ondra-prompt-inject` 写入的 `~/.ondra/logs/ondra-code.log` `inject.*` 记账（新格式预算行带 session/persona，旧格式降级；只读） | MIT | 浏览器预览读不到本机日志时如实说明 |
-| 事件阶段链（只读） | 本项目自研 UI；读 `memory_event_member` 的只读视图 `v_event_members` / `v_event_member_annotations`（事件成员由 `ondra-memory-graph` 写入；可选标注受 `event-annotations` 开关控制） | MIT | 浏览器预览/旧库缺视图缺列时如实说明，不伪造阶段 |
+| 事件阶段链（只读，支持一条记忆多事件归属） | 本项目自研 UI；读 `memory_event_member` 的只读视图 `v_event_members` / `v_event_member_annotations`（事件成员由 `ondra-memory-graph` 写入，主键 `(fact_id, event_id)` + `is_primary`，旧单主键 SQLite 库在内核 ensure 时事务迁移；可选标注跟随主事件成员并受 `event-annotations` 开关控制） | MIT | 浏览器预览/旧库缺视图缺列或旧视图缺 `is_primary` 时按顺序推导并如实说明，不伪造阶段 |
 | 身份 / 人设 / 情绪 / 危机干预 | 本项目插件闭包 `plugin-profile/node_modules/@ondra/cordis-plugin-ondra-*` | MIT | 与对话同构，R3 远端会话同样挂载插件闭包 |
 
 ## 不从零重写（§15.4 对齐）

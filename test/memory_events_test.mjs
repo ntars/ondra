@@ -1,12 +1,50 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
 import { pipeline, candidate } from './support/memory_pipeline.mjs'
 import { apply as graph } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-graph/lib/index.js'
 import { apply as pool } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-pool/lib/index.js'
+import { EventDirectory } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-graph/lib/events.js'
+import { SqliteStore } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-store-sqlite/lib/port.js'
+import { MemoryRepository } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/repository.js'
+import { completeConfig as memorySettings } from '../plugin-profile/node_modules/@ondra/cordis-plugin-ondra-memory-core/lib/settings.js'
 import { conversation, send } from './support/memory_conversation.mjs'
 
 const day = 86400000
 const setup = ({ctx}) => { graph(ctx,{}); pool(ctx,{}) }
+
+function refsOf(request) {
+  const lines = body(request).split('\n')
+  const pick = keyword => lines.find(l=>/^R\d /.test(l) && l.includes(keyword))?.split(' ')[0]
+  const bay = pick('白榆湾'), song = pick('松涛')
+  assert.ok(bay && song, '缺少两场摄影大赛的前情\n' + body(request))
+  return { bay, song }
+}
+
+async function multiMembership(t, { eventAnnotations = false, primary = '松涛', primaryStage = 'milestone', alsoStage = 'step', net } = {}) {
+  const text = '白榆湾和松涛两场摄影大赛我都交了同一组老街夜景。'
+  const h = pipeline(t, { batchSize: 1, setup: env => conversation(env, { eventAnnotations }), complete: (q, i) => {
+    if (i === 1) return { facts: [episode('我报名了白榆湾摄影大赛。', '用户报名了白榆湾摄影大赛。', 'N1', 'open')] }
+    if (i === 2) return { facts: [episode('我报名了松涛摄影大赛。', '用户报名了松涛摄影大赛。', 'N1', 'open')] }
+    const { bay, song } = refsOf(q)
+    const primaryRef = primary === '松涛' ? song : bay
+    const otherRef = primary === '松涛' ? bay : song
+    const netValue = typeof net === 'function' ? net({ bay, song }) : net
+    return { facts: [episode(text, text, primaryRef, primaryStage, {
+      event: { ref: primaryRef, stage: primaryStage, also: [{ ref: otherRef, stage: alsoStage }] },
+      ...(netValue ? { net: netValue } : {}),
+    })] }
+  } })
+  await h.say('我报名了白榆湾摄影大赛。')
+  await h.say('我报名了松涛摄影大赛。')
+  await h.say(text)
+  h.boot()
+  const shared = h.core.listFacts().find(row => row.text === text)
+  assert.ok(shared, JSON.stringify(h.warnings))
+  const start = keyword => h.core.listFacts().find(row => row.text.includes('报名') && row.text.includes(keyword))
+  const eventOf = id => h.store.select('memory_event_member', { where: [{ column: 'fact_id', op: 'eq', value: id }] })[0]?.event_id
+  return { h, shared, bayEvent: eventOf(start('白榆湾').id), songEvent: eventOf(start('松涛').id) }
+}
 const body = request => request.messages[0].content
 function refFor(request,keyword) {
   const match = body(request).split('\n').find(l=>/^R[1-4] /.test(l) && l.includes(keyword))
@@ -649,4 +687,220 @@ test('同一条消息倒序提炼也按原话排列。重复宣布银奖不增�
   const pending=send(h,contestQuestion)
   assert.match(pending,/结局未核实/)
   assert.doesNotMatch(pending,/银奖/)
+})
+
+test('旧单主键事件成员表在 ensure 重启时迁移为复合主键，保留成员行与标注并重建视图', t => {
+  const db = new DatabaseSync(':memory:')
+  const store = new SqliteStore(db, ':memory:', ':memory:', {}, true)
+  t.after(() => store.close())
+  store.exec(`
+create table memory_link (
+  id text primary key not null, from_id text not null, to_id text not null,
+  relation text not null, weight real not null, hits integer not null,
+  last_fired_at integer not null, decayed_at integer not null,
+  created_at integer not null, approved integer not null, surreal integer not null
+) strict;
+create table memory_event_member (
+  fact_id text primary key not null, version_id text not null, event_id text not null,
+  owner_key text not null, session_id text not null, stage text not null,
+  at integer not null, ordinal integer not null, annotations text
+) strict;
+create view v_event_members as
+select fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal
+  from memory_event_member;
+create view v_event_member_annotations as
+select fact_id, annotations from memory_event_member;
+insert into memory_event_member values
+  ('f1','v1','event-1','alice','s1','open',100,0,'{"kind":"report"}'),
+  ('f2','v2','event-1','alice','s1','result',200,1,null);
+`)
+  const warnings = []
+  const log = { info() {}, warn(...args) { warnings.push(args.join(' ')) } }
+  const core = new MemoryRepository(store, memorySettings({}), log, () => 1000, {
+    activePersona: () => 'alice', poolOf: () => undefined, pinned: () => false,
+  })
+  assert.deepEqual(core.ensure(), [])
+  const viewSql = store.raw.get("SELECT sql FROM sqlite_master WHERE type = 'view' AND name = 'v_event_members'").sql
+  assert.match(viewSql, /is_primary/)
+  assert.equal(store.raw.all('PRAGMA table_info("memory_event_member")').filter(row => Number(row.pk) > 0).map(row => row.name).join(','), 'fact_id')
+  const events = new EventDirectory(store, core, log, true)
+  assert.equal(events.ready, true)
+  assert.equal(events.annotationsEnabled, true)
+  assert.deepEqual(
+    store.raw.all('PRAGMA table_info("memory_event_member")').filter(row => Number(row.pk) > 0).sort((a,b) => a.pk - b.pk).map(row => row.name),
+    ['fact_id', 'event_id'],
+  )
+  const rows = store.select('memory_event_member').sort((a,b) => a.fact_id.localeCompare(b.fact_id))
+  assert.deepEqual(rows.map(row => ({
+    fact: row.fact_id, event: row.event_id, version: row.version_id, owner: row.owner_key,
+    session: row.session_id, stage: row.stage, at: row.at, ordinal: row.ordinal,
+    primary: row.is_primary, annotations: row.annotations,
+  })), [
+    { fact: 'f1', event: 'event-1', version: 'v1', owner: 'alice', session: 's1', stage: 'open', at: 100, ordinal: 0, primary: 1, annotations: '{"kind":"report"}' },
+    { fact: 'f2', event: 'event-1', version: 'v2', owner: 'alice', session: 's1', stage: 'result', at: 200, ordinal: 1, primary: 1, annotations: null },
+  ])
+  const viewRows = store.raw.all('select * from v_event_members order by fact_id')
+  assert.equal(viewRows.length, 2)
+  assert.ok(viewRows.every(row => row.is_primary === 1))
+  store.upsert('memory_event_member', { fact_id: 'f1', event_id: 'event-2', version_id: 'v1', owner_key: 'alice',
+    session_id: 's1', stage: 'step', at: 150, ordinal: 0, is_primary: 0, annotations: null })
+  assert.deepEqual(events.membersOf('f1').map(row => row.event_id), ['event-1', 'event-2'])
+  assert.equal(events.primaryOf('f1').event_id, 'event-1')
+  assert.deepEqual(warnings, [])
+})
+
+test('旧表缺列或有多余列时迁移失败保留旧表并如实降级，不写半截', t => {
+  for (const mode of ['缺列', '多余列']) {
+    const db = new DatabaseSync(':memory:')
+    const store = new SqliteStore(db, ':memory:', ':memory:', {}, true)
+    t.after(() => store.close())
+    if (mode === '缺列') {
+      store.exec(`create table memory_event_member (
+        fact_id text primary key not null, event_id text not null, stage text not null
+      ) strict; insert into memory_event_member values ('f1','event-1','open');`)
+    } else {
+      store.exec(`create table memory_event_member (
+        fact_id text primary key not null, version_id text not null, event_id text not null,
+        owner_key text not null, session_id text not null, stage text not null,
+        at integer not null, ordinal integer not null, future_col text
+      ) strict; insert into memory_event_member values ('f1','v1','event-1','alice','s1','open',100,0,'x');`)
+    }
+    const warnings = []
+    const events = new EventDirectory(store, { ownerKey: 'alice' }, { warn(...args) { warnings.push(args.join(' ')) } }, false)
+    assert.equal(events.ready, false, mode)
+    assert.deepEqual(events.membersOf('f1'), [])
+    assert.equal(events.attach([{ id: 'f1', event: { ref: 'N1', stage: 'step', targets: [] } }], 200), false)
+    assert.equal(store.raw.all('PRAGMA table_info("memory_event_member")').filter(row => Number(row.pk) > 0).map(row => row.name).join(','), 'fact_id')
+    assert.equal(store.count('memory_event_member'), 1)
+    assert.ok(warnings.some(w => w.includes('保留旧表') || w.includes('暂不可用')), mode + ' ' + warnings.join('|'))
+  }
+})
+
+test('同一事实加入两个事件，阶段与顺序独立，标注只跟主事件成员', async t => {
+  const { h, shared, bayEvent, songEvent } = await multiMembership(t, {
+    eventAnnotations: true, primary: '松涛', primaryStage: 'milestone', alsoStage: 'step',
+    net: ({ bay }) => ({ focus: '老街夜景', context: '白榆湾', alsoIn: bay }),
+  })
+  assert.notEqual(bayEvent, songEvent)
+  const rows = h.store.select('memory_event_member', { where: [{ column: 'fact_id', op: 'eq', value: shared.id }] })
+  assert.equal(rows.length, 2)
+  const primary = rows.find(row => row.is_primary === 1)
+  const other = rows.find(row => row.is_primary === 0)
+  assert.ok(primary && other)
+  assert.equal(primary.event_id, songEvent)
+  assert.equal(primary.stage, 'milestone')
+  assert.equal(other.event_id, bayEvent)
+  assert.equal(other.stage, 'step')
+  assert.equal(primary.version_id, other.version_id)
+  assert.equal(primary.at, other.at)
+  assert.equal(primary.owner_key, 'alice')
+  assert.equal(other.owner_key, 'alice')
+  assert.match(primary.annotations, /during|白榆湾/)
+  assert.equal(other.annotations, null)
+  assert.doesNotMatch(JSON.stringify(h.store.select('memory_event_member')), /老街|夜景|松涛|白榆湾/)
+  // 召回索引按主事件确定性分组，不因同一事实多行随机。
+  const groups = eventsOf(h)
+  assert.equal(groups.length, 2)
+  assert.equal(groups.find(g => g.id === songEvent).items.length, 2)
+  assert.equal(groups.find(g => g.id === bayEvent).items.length, 1)
+  assert.equal(groups.find(g => g.id === songEvent).items.find(item => item.row.id === shared.id).stage, 'milestone')
+  // 隐私边界：换角色、换会话都取不到这两场活动和共享记忆。
+  h.select('bob')
+  assert.equal(send(h, '两场摄影大赛我都交了什么？'), '')
+  h.select('alice')
+  assert.equal(send(h, '两场摄影大赛我都交了什么？', { conversationId: 'other' }), '')
+  assert.equal(h.core.countFacts(), 3)
+})
+
+test('新结果只调整本事件的旧结果，不改同一事实在其他事件的成员；pastResults 按主事件判定', async t => {
+  const h = pipeline(t, { batchSize: 1, setup: env => conversation(env, { eventAnnotations: false }), complete: (q, i) => {
+    if (i === 1) return { facts: [episode('我报名了白榆湾摄影大赛。', '用户报名了白榆湾摄影大赛。', 'N1', 'open')] }
+    if (i === 2) return { facts: [episode('我报名了松涛摄影大赛。', '用户报名了松涛摄影大赛。', 'N1', 'open')] }
+    const { bay, song } = refsOf(q)
+    if (i === 3) return { facts: [episode('白榆湾公布成绩，我拿了银奖。', '白榆湾公布成绩，我拿了银奖。', bay, 'result', {
+      event: { ref: bay, stage: 'result', also: [{ ref: song, stage: 'step' }] },
+    })] }
+    if (i === 4) return { facts: [episode('白榆湾通知重新评审。', '白榆湾通知重新评审。', bay, 'reopen')] }
+    return { facts: [episode('白榆湾重新评审后我拿到金奖。', '白榆湾重新评审后我拿到金奖。', bay, 'result')] }
+  } })
+  await h.say('我报名了白榆湾摄影大赛。')
+  await h.say('我报名了松涛摄影大赛。')
+  await h.say('白榆湾公布成绩，我拿了银奖。')
+  await h.say('白榆湾通知重新评审。')
+  await h.say('白榆湾重新评审后我拿到金奖。')
+  h.boot()
+  const find = key => h.core.listFacts().find(row => row.text.includes(key))
+  const silver = find('银奖'), review = find('重新评审。'), gold = find('金奖')
+  const rowsOf = id => h.store.select('memory_event_member', { where: [{ column: 'fact_id', op: 'eq', value: id }] })
+  const silverRows = rowsOf(silver.id)
+  assert.equal(silverRows.length, 2)
+  assert.equal(silverRows.find(row => row.stage === 'past')?.is_primary, 1)
+  assert.equal(silverRows.find(row => row.stage === 'step')?.is_primary, 0)
+  assert.equal(rowsOf(review.id).length, 1)
+  assert.equal(rowsOf(review.id)[0].stage, 'reopen')
+  assert.equal(rowsOf(gold.id).length, 1)
+  assert.equal(rowsOf(gold.id)[0].stage, 'result')
+  // 主事件成员是 past 时会被挡住；同一事实在别的事件里仍是 past、主事件是 result 时不误挡。
+  const graphService = h.ctx.get('ondra-memory-graph')
+  const silverPrimary = silverRows.find(row => row.is_primary === 1)
+  const rowFor = (id, version) => ({ kind: 'episode', scope: 'private', ownerKey: 'alice', id, searchSources: { eventSource: { version } } })
+  assert.equal(graphService.events.pastResults([rowFor(silver.id, silverPrimary.version_id)]).has(silver.id), true)
+  const goldRow = rowsOf(gold.id)[0]
+  h.store.upsert('memory_event_member', { fact_id: gold.id, event_id: 'event-other', version_id: goldRow.version_id,
+    owner_key: 'alice', session_id: 'room', stage: 'past', at: goldRow.at, ordinal: 0, is_primary: 0 })
+  assert.equal(graphService.events.pastResults([rowFor(gold.id, goldRow.version_id)]).has(gold.id), false)
+  assert.match(send(h, '白榆湾最后怎么样了？'), /金奖/)
+  assert.doesNotMatch(send(h, '白榆湾最后怎么样了？', { conversationId: 'again' }), /银奖/)
+})
+
+test('改口、撤回与拆出清理同一事实的全部事件归属，不影响其他成员', async t => {
+  for (const action of ['改口', '撤回', '拆出']) {
+    const { h, shared } = await multiMembership(t, { eventAnnotations: false })
+    assert.equal(h.store.count('memory_event_member'), 4)
+    if (action === '改口') h.core.revise(shared.id, '那组照片是朋友交的。')
+    if (action === '撤回') h.core.forget(shared.id, '撤回', { confirm: 'forget', withdrawal: true })
+    if (action === '拆出') assert.equal(h.ctx.get('ondra-memory-graph').events.detach(shared.id), true)
+    const rows = h.store.select('memory_event_member', { where: [{ column: 'fact_id', op: 'eq', value: shared.id }] })
+    assert.equal(rows.length, 0, action)
+    assert.equal(h.store.count('memory_event_member'), 2, action)
+    h.boot()
+    assert.equal(h.store.count('memory_event_member'), 2, action)
+  }
+})
+
+test('attach 支持把已有事实加入第二个事件，版本不符时整组不写', async t => {
+  const h = pipeline(t, { batchSize: 1, setup, complete: (q, i) => i === 1
+    ? { facts: [episode('我报名了白榆湾摄影大赛。', '用户报名了白榆湾摄影大赛。', 'N1', 'open')] }
+    : i === 2
+    ? { facts: [episode('我报名了松涛摄影大赛。', '用户报名了松涛摄影大赛。', 'N1', 'open')] }
+    : { facts: [] } })
+  await h.say('我报名了白榆湾摄影大赛。')
+  await h.say('我报名了松涛摄影大赛。')
+  h.boot()
+  const graphService = h.ctx.get('ondra-memory-graph')
+  const bay = h.core.listFacts().find(row => row.text.includes('白榆湾'))
+  const song = h.core.listFacts().find(row => row.text.includes('松涛'))
+  const rowsOf = id => h.store.select('memory_event_member', { where: [{ column: 'fact_id', op: 'eq', value: id }] })
+  const bayRow = rowsOf(bay.id)[0], songRow = rowsOf(song.id)[0]
+  const at = h.now()
+  const before = JSON.stringify(h.store.select('memory_event_member'))
+  assert.equal(graphService.events.attach([{ id: bay.id, event: {
+    line: 0, offset: 0, stage: 'milestone',
+    targets: [{ groupId: songRow.event_id, basis: [{ id: song.id, version: 'wrong-version', eventId: songRow.event_id, witness: false }] }],
+  } }], at), false)
+  assert.equal(JSON.stringify(h.store.select('memory_event_member')), before)
+  assert.equal(graphService.events.attach([{ id: bay.id, event: {
+    line: 0, offset: 0, stage: 'milestone',
+    targets: [{ groupId: songRow.event_id, basis: [{ id: song.id, version: songRow.version_id, eventId: songRow.event_id, witness: false }] }],
+  } }], at), true)
+  const rows = rowsOf(bay.id)
+  assert.equal(rows.length, 2)
+  const primary = rows.find(row => row.is_primary === 1), other = rows.find(row => row.is_primary === 0)
+  assert.equal(primary.event_id, bayRow.event_id)
+  assert.equal(primary.stage, 'open')
+  assert.equal(other.event_id, songRow.event_id)
+  assert.equal(other.stage, 'milestone')
+  assert.equal(other.ordinal, 0)
+  h.boot()
+  assert.equal(rowsOf(bay.id).length, 2)
 })

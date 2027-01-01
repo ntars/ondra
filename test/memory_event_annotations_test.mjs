@@ -12,6 +12,8 @@ const fight = '摄影比赛时我和小林吵架，后来怎么样了？'
 const history = '从头讲讲我和小林的相处经过'
 const recent = '上次我说小林怎么样了？'
 const table = 'memory_event_member'
+const rowsOf=(h,id)=>h.store.select(table,{where:[{column:'fact_id',op:'eq',value:id}]})
+const primaryOf=(h,id)=>rowsOf(h,id).find(row=>Number(row.is_primary??1)===1)??rowsOf(h,id)[0]
 const graphOf = h=>h.ctx.get('ondra-memory-graph')
 const ledgerOf = h=>h.ctx.get('ondra-inject-dedupe')
 const labels = (h,batch)=>batch.ids.map(key=>h.ids.indexOf(key.slice(4)))
@@ -104,7 +106,7 @@ test('旧库默认无标注。开启后不重提炼、不更改原归属。分�
   const h=fixture(t,()=>({facts:photo.original}),6,{})
   const ids=await write(h)
   assert.doesNotMatch(h.requests[0].system,/同一条经历只写一次/)
-  assert.equal(Object.hasOwn(h.store.get(table,{fact_id:ids[1]}),'annotations'),false)
+  assert.equal(Object.hasOwn(primaryOf(h,ids[1]),'annotations'),false)
   const prior=h.store.select(table).map(row=>({...row}))
   // 旧版把争执记成了比赛的一步。默认检索也要保留小林的独立命中，
   // 不能把比赛的奖项当作争执结局，更不能把已失效的和好当作现状。
@@ -139,7 +141,7 @@ test('停用不破坏主事件。改口、拆出、撤回均使原版标注失�
     if (action==='拆出') assert.ok(graphOf(h).events.detach(ids[1]))
     if (action==='改口') h.core.revise(ids[1],'和我吵架的是其他人。')
     if (action==='撤回') h.core.forget(ids[1],'撤回',{confirm:'forget',withdrawal:true})
-    assert.equal(h.store.get(table,{fact_id:ids[1]}),undefined)
+    assert.equal(rowsOf(h,ids[1]).length,0)
     h.flags.eventAnnotations=true
     h.boot()
     assert.doesNotMatch(ask(h,contest).text,/期间发生/,action)
@@ -156,11 +158,11 @@ test('封存、转入海马体、失效引文、淡忘与损坏的标注不能�
     if (action==='海马体') h.ctx.get('ondra-memory-pool').reassign(id,'hippocampus','待核对')
     if (action==='失效') h.store.update('memory_raw',{id:h.core.getFact(id).sourceRawId},{redacted:1})
     if (action==='淡忘') h.core.scoreForFact=row=>({score:row.id===id?0.1:1})
-    if (action==='损坏') h.store.update(table,{fact_id:id},{annotations:'{not json'})
+    if (action==='损坏') h.store.update(table,{fact_id:id,event_id:primaryOf(h,id).event_id},{annotations:'{not json'})
     if (action==='伪造') {
-      const data=JSON.parse(h.store.get(table,{fact_id:id}).annotations)
+      const data=JSON.parse(primaryOf(h,id).annotations)
       data.during[0].ref.version='old-version'
-      h.store.update(table,{fact_id:id},{annotations:JSON.stringify(data)})
+      h.store.update(table,{fact_id:id,event_id:primaryOf(h,id).event_id},{annotations:JSON.stringify(data)})
     }
     // 刚写下的经历由内核保留完整细节。跨过保护期再压低清晰度。
     const opts=action==='淡忘'?{at:h.now()+10*86400000}:{}
@@ -213,7 +215,7 @@ test('跨批同名只在提炼见到并明确引用同一人时合用。身份�
     if (use==='明确') {
       assert.match(result.text,/按讲述顺序/)
       assert.deepEqual(labels(h,result),[0,1,2,3])
-      const linked=JSON.parse(h.store.get(table,{fact_id:h.ids[2]}).annotations).prior
+      const linked=JSON.parse(primaryOf(h,h.ids[2]).annotations).prior
       h.core.seal(linked.id)
       h.boot()
       assert.doesNotMatch(ask(h,query).text,/按讲述顺序/)
@@ -229,7 +231,7 @@ test('同名、亲属、第三人和猜测不能变成用户与本人的相处�
     peer:[i===1?'other':'p1',i===5?'小夏雨':'小夏'],kind:i===4?'guess':'report',change:true,
   }))}))
   const ids=await write(h,lines)
-  for (const i of [2,3]) assert.equal(h.store.get(table,{fact_id:ids[i]})?.annotations,null)
+  for (const i of [2,3]) assert.equal(primaryOf(h,ids[i])?.annotations,null)
   for (const q of ['我和小夏的相处经过','我和小夏的哥哥的相处经过','小夏和小周的相处经过','上次我说小夏怎么样了？'])
     assert.doesNotMatch(ask(h,q).text,/按讲述顺序|最近提及/,q)
   assert.doesNotMatch(ask(h,'我和小夏雨的相处经过').text,/按讲述顺序.*一起读书/)

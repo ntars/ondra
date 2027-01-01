@@ -101,6 +101,11 @@ def main() -> int:
         for view in ('v_event_members', 'v_event_member_annotations'):
             if not re.search(r'CREATE\s+VIEW\s+IF\s+NOT\s+EXISTS\s+' + view + r'\b', text):
                 failures.append(f'FAIL memory-core schema 缺少只读视图 {view}')
+        if not re.search(
+            r'CREATE\s+VIEW\s+IF\s+NOT\s+EXISTS\s+v_event_members\b[\s\S]{0,400}?\bis_primary\b',
+            text,
+        ):
+            failures.append('FAIL v_event_members 未透出主事件标记 is_primary（多事件归属契约）')
 
     if failures:
         for line in failures:

@@ -275,19 +275,55 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
   }
 
   try {
-    final memberRows = await _query(
-      db.path,
-      'select fact_id, event_id, stage, at, ordinal, session_id '
-      'from v_event_members '
-      'where owner_key = ${_quote(owner)} and fact_id in (${_inClause(ids)})',
-    );
-    final rawMembers = <String, MemoryEventMember>{};
+    var withPrimary = true;
+    List<Map<String, dynamic>> memberRows;
+    List<Map<String, dynamic>> eventRows = const [];
+    Future<List<Map<String, dynamic>>> readMembers({
+      required bool withPrimaryColumn,
+      required bool byFact,
+      required Set<String> keys,
+    }) {
+      final columns =
+          'fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal'
+          '${withPrimaryColumn ? ', is_primary' : ''}';
+      final filter = byFact
+          ? 'fact_id in (${_inClause(keys)})'
+          : 'event_id in (${_inClause(keys)})';
+      return _query(
+        db.path,
+        'select $columns from v_event_members '
+        'where owner_key = ${_quote(owner)} and $filter '
+        'order by event_id, at, ordinal, fact_id',
+      );
+    }
+
+    try {
+      memberRows = await readMembers(
+        withPrimaryColumn: true,
+        byFact: true,
+        keys: ids,
+      );
+    } on ProcessException catch (error) {
+      if (error.message.contains('no such column') &&
+          error.message.contains('is_primary')) {
+        withPrimary = false;
+        memberRows = await readMembers(
+          withPrimaryColumn: false,
+          byFact: true,
+          keys: ids,
+        );
+      } else {
+        rethrow;
+      }
+    }
+
     final eventSessions = <String, String>{};
     var malformed = 0;
+    final visibleRaw = <String, List<_RawEventMember>>{};
+    final eventIds = <String>{};
     for (final row in memberRows) {
       final factId = _text(row['fact_id']);
       final eventId = _text(row['event_id']);
-      final stage = _text(row['stage']);
       final sessionId = _text(row['session_id']);
       if (factId.isEmpty || eventId.isEmpty || !ids.contains(factId)) {
         malformed += 1;
@@ -300,30 +336,58 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
         continue;
       }
       eventSessions[eventId] = sessionId;
-      rawMembers[factId] = MemoryEventMember(
-        factId: factId,
-        eventId: eventId,
-        stage: stage,
-        at: _time(row['at']),
-        ordinal: _int(row['ordinal'], 0),
+      eventIds.add(eventId);
+      visibleRaw.putIfAbsent(factId, () => []).add(
+        _RawEventMember(
+          factId: factId,
+          eventId: eventId,
+          sessionId: sessionId,
+          stage: _text(row['stage']),
+          at: _time(row['at']),
+          ordinal: _int(row['ordinal'], 0),
+          isPrimary: withPrimary ? _flag(row['is_primary'], false) : false,
+        ),
       );
     }
-    if (rawMembers.isEmpty) {
+    final legacyNote = withPrimary
+        ? null
+        : '旧版事件视图缺少主事件标记（is_primary），已按时间与事件顺序推导主事件；内核更新并重启后会重建视图。';
+    String? combinedNote(int bad) {
+      final notes = <String>[];
+      if (legacyNote != null) notes.add(legacyNote);
+      if (bad > 0) notes.add('事件成员表里有 $bad 行无法解析，已忽略。');
+      return notes.isEmpty ? null : notes.join(' ');
+    }
+
+    if (visibleRaw.isEmpty) {
       return MemoryEventSnapshot.empty(
-        note: malformed > 0 ? '事件成员表里有 $malformed 行无法解析，已忽略。' : null,
+        note: combinedNote(malformed),
         annotationsEnabled: annotationsEnabled,
         annotationsNote: annotationsNote,
       );
     }
 
-    final eventIds = {for (final member in rawMembers.values) member.eventId};
-    final eventRows = await _query(
-      db.path,
-      'select fact_id, event_id, stage, at, ordinal, session_id '
-      'from v_event_members '
-      'where owner_key = ${_quote(owner)} '
-      'and event_id in (${_inClause(eventIds)})',
-    );
+    if (eventIds.isNotEmpty) {
+      try {
+        eventRows = await readMembers(
+          withPrimaryColumn: withPrimary,
+          byFact: false,
+          keys: eventIds,
+        );
+      } on ProcessException catch (error) {
+        if (withPrimary &&
+            error.message.contains('no such column') &&
+            error.message.contains('is_primary')) {
+          eventRows = await readMembers(
+            withPrimaryColumn: false,
+            byFact: false,
+            keys: eventIds,
+          );
+        } else {
+          rethrow;
+        }
+      }
+    }
 
     final annotations = <String, MemoryEventAnnotation>{};
     var annotationsReadable = false;
@@ -373,12 +437,74 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
       }
     }
 
-    final byFact = <String, MemoryEventMember>{};
+    int compareMembership(_RawEventMember a, _RawEventMember b) {
+      final at = (a.at?.millisecondsSinceEpoch ?? 0).compareTo(
+        b.at?.millisecondsSinceEpoch ?? 0,
+      );
+      if (at != 0) return at;
+      final ordinal = a.ordinal.compareTo(b.ordinal);
+      if (ordinal != 0) return ordinal;
+      return a.eventId.compareTo(b.eventId);
+    }
+
+    // 主事件成员：显式 is_primary 优先；缺失/冲突时按时间、顺序、事件编号推导。
+    final membersByFact = <String, List<MemoryEventMember>>{};
+    final primaryByFact = <String, MemoryEventMember>{};
+    for (final entry in visibleRaw.entries) {
+      final rows = [...entry.value]..sort(compareMembership);
+      _RawEventMember? primaryRow;
+      for (final row in rows) {
+        if (row.isPrimary) {
+          primaryRow = row;
+          break;
+        }
+      }
+      if (primaryRow == null) {
+        primaryRow = rows.first;
+        if (withPrimary) {
+          // 坏行/旧数据没有任何主事件标记时，按确定性顺序补选一个。
+          final index = rows.indexOf(primaryRow);
+          rows[index] = primaryRow.copyWith(isPrimary: true);
+          primaryRow = rows[index];
+        }
+      }
+      final primary = MemoryEventMember(
+        factId: primaryRow.factId,
+        eventId: primaryRow.eventId,
+        stage: primaryRow.stage,
+        at: primaryRow.at,
+        ordinal: primaryRow.ordinal,
+        isPrimary: true,
+        annotation: annotations[primaryRow.factId],
+      );
+      primaryByFact[entry.key] = primary;
+      final members = <MemoryEventMember>[primary];
+      for (final row in rows) {
+        if (identical(row, primaryRow) ||
+            (row.eventId == primaryRow.eventId &&
+                row.factId == primaryRow.factId)) {
+          continue;
+        }
+        members.add(
+          MemoryEventMember(
+            factId: row.factId,
+            eventId: row.eventId,
+            stage: row.stage,
+            at: row.at,
+            ordinal: row.ordinal,
+            isPrimary: false,
+          ),
+        );
+      }
+      membersByFact[entry.key] = List.unmodifiable(members);
+    }
+
     final byEvent = <String, List<MemoryEventMember>>{};
     final hidden = <String, int>{};
     for (final eventId in eventIds) {
       final sessionId = eventSessions[eventId] ?? '';
       final list = <MemoryEventMember>[];
+      final seen = <String>{};
       for (final row in eventRows) {
         if (_text(row['event_id']) != eventId) continue;
         if (_text(row['session_id']) != sessionId) continue;
@@ -388,19 +514,21 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
           continue;
         }
         if (!ids.contains(factId)) {
-          hidden[eventId] = (hidden[eventId] ?? 0) + 1;
+          if (seen.add(factId)) hidden[eventId] = (hidden[eventId] ?? 0) + 1;
           continue;
         }
-        list.add(
-          MemoryEventMember(
-            factId: factId,
-            eventId: eventId,
-            stage: _text(row['stage']),
-            at: _time(row['at']),
-            ordinal: _int(row['ordinal'], 0),
-            annotation: annotations[factId],
-          ),
+        final primary = primaryByFact[factId];
+        final isPrimary = primary != null && primary.eventId == eventId;
+        final member = MemoryEventMember(
+          factId: factId,
+          eventId: eventId,
+          stage: _text(row['stage']),
+          at: _time(row['at']),
+          ordinal: _int(row['ordinal'], 0),
+          isPrimary: isPrimary,
+          annotation: isPrimary ? annotations[factId] : null,
         );
+        if (seen.add(factId)) list.add(member);
       }
       list.sort((a, b) {
         final at = (a.at?.millisecondsSinceEpoch ?? 0).compareTo(
@@ -412,22 +540,23 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
         return a.factId.compareTo(b.factId);
       });
       byEvent[eventId] = List.unmodifiable(list);
-      for (final member in list) {
-        byFact[member.factId] = member;
-      }
     }
-    for (final entry in rawMembers.entries) {
-      byFact.putIfAbsent(entry.key, () => entry.value);
-      final existing = byEvent[entry.value.eventId];
-      if (existing == null || existing.isEmpty) {
-        byEvent[entry.value.eventId] = [entry.value];
+    for (final members in membersByFact.values) {
+      for (final member in members) {
+        final list = byEvent[member.eventId];
+        if (list == null || list.isEmpty) {
+          byEvent[member.eventId] = [member];
+        } else if (!list.any((item) => item.factId == member.factId)) {
+          byEvent[member.eventId] = List.unmodifiable([...list, member]);
+        }
       }
     }
     return MemoryEventSnapshot(
-      byFact: Map.unmodifiable(byFact),
+      byFact: Map.unmodifiable(primaryByFact),
+      byFactMembers: Map.unmodifiable(membersByFact),
       byEvent: Map.unmodifiable(byEvent),
       hiddenByEvent: Map.unmodifiable(hidden),
-      note: malformed > 0 ? '事件成员表里有 $malformed 行无法解析，已忽略。' : null,
+      note: combinedNote(malformed),
       annotationsEnabled: annotationsEnabled,
       annotationsReadable: annotationsReadable,
       annotationsNote: annotationsNote,
@@ -454,6 +583,36 @@ Future<MemoryEventSnapshot> loadMemoryEventSnapshot({
       annotationsNote: annotationsNote,
     );
   }
+}
+
+class _RawEventMember {
+  const _RawEventMember({
+    required this.factId,
+    required this.eventId,
+    required this.sessionId,
+    required this.stage,
+    required this.at,
+    required this.ordinal,
+    required this.isPrimary,
+  });
+
+  final String factId;
+  final String eventId;
+  final String sessionId;
+  final String stage;
+  final DateTime? at;
+  final int ordinal;
+  final bool isPrimary;
+
+  _RawEventMember copyWith({bool? isPrimary}) => _RawEventMember(
+    factId: factId,
+    eventId: eventId,
+    sessionId: sessionId,
+    stage: stage,
+    at: at,
+    ordinal: ordinal,
+    isPrimary: isPrimary ?? this.isPrimary,
+  );
 }
 
 bool _eventAnnotationsEnabled() {
