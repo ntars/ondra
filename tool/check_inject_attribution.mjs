@@ -8,7 +8,9 @@
  * 2. 有值时写原标识，取不到时写 `-`，不编造；空白/控制字符/`=` 被替换成 `_`；
  * 3. 日志里不出现查询正文、记忆正文或密钥；
  * 4. 去重路径把 `sessionId`/`personaId` 透传给注入装箱；
- * 5. prompt-inject 从 persona-core / persona-loader 与当前 session 解析标识。
+ * 5. prompt-inject 从 persona-core / persona-loader 与当前 session 解析标识；
+ * 6. `inject.src` / `inject.drop` 行尾追加 `weight` / `via` / `score`，坏值/缺失写 `-`，
+ *    通道名净化限长，且查询/正文/密钥仍不落盘。
  *
  * 用法：node tool/check_inject_attribution.mjs
  */
@@ -213,11 +215,189 @@ check(
   '预算日志格式未追加字段',
 );
 
+// ── 逐条打分与召回路径（只追加在 src/drop 行尾，旧字段顺序不变）─────────
+function factOf(id, category = 'event') {
+  return {
+    id,
+    category,
+    text: `私密记忆正文-${id}-不能进日志`,
+    createdAt: 1700000000000,
+    timesSaid: 1,
+    revisions: 0,
+    by: 'model',
+    salience: 80,
+  };
+}
+
+function recallSources({ records, hits, pinned = [], pool }) {
+  const base = {
+    audit: () => ({ available: true, pinned: () => pinned.map((id) => ({ id })) }),
+    core: () => ({
+      available: true,
+      getFact: (id) => records.get(id),
+      canRecall: () => true,
+      listFacts: () => [],
+      originOf: () => undefined,
+      recentTimeline: () => [],
+      dueForResurfacing: () => [],
+    }),
+    recall: () => ({
+      available: true,
+      search: () => ({ ok: true, hits }),
+      isPastResult: () => false,
+      displayOf: () => undefined,
+    }),
+    ...(pool === undefined ? {} : { pool: () => pool }),
+  };
+  return new Proxy(base, {
+    get: (target, key) => (key in target ? target[key] : () => undefined),
+  });
+}
+
+function renderWith({ settings, sources: src, request = {} }) {
+  lines.length = 0;
+  const instance = new Injection({
+    settings: injectConfig(settings),
+    log,
+    sources: src,
+    now: () => 1700000000000,
+  });
+  return instance.render({
+    query: '请不要写进日志的查询-sk-secret-recall-456',
+    at: 1700000000000,
+    ...request,
+  });
+}
+
+const records = new Map([
+  ['f1', factOf('f1')],
+  ['f2', factOf('f2')],
+  ['p1', factOf('p1', 'person')],
+  ['p2', factOf('p2', 'person')],
+]);
+const f1Hit = {
+  id: 'f1',
+  category: 'event',
+  score: 0.032787,
+  paths: [
+    { channel: 'bigram', rank: 1, raw: 4.2, rrf: 0.016393 },
+    { channel: 'graph', rank: 2, raw: 1, rrf: 0.016394 },
+    { channel: 'bigram', rank: 3, raw: 2, rrf: 0.016393 },
+  ],
+};
+
+// 1) 选入行：召回条目带 weight/via/score；非召回钉住条目 via/score 写 `-`
+renderWith({
+  settings: {},
+  sources: recallSources({ records, hits: [f1Hit], pinned: ['f2'] }),
+});
+const recallSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+check(
+  '选入行保留旧字段并在末尾追加 weight/via/score',
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bigram:graph score=0\.032787$/.test(recallSrc),
+  recallSrc,
+);
+const pinnedSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f2 ')) ?? '';
+check(
+  '非召回条目的权重与缺失召回路径写 -',
+  /^inject\.src id=mem:f2 block=pinned lib=memory_fact by=model chars=\d+ weight=1100 via=- score=-$/.test(pinnedSrc),
+  pinnedSrc,
+);
+const recallJoined = lines.join('\n');
+check('召回日志不包含查询正文', !recallJoined.includes('sk-secret-recall-456'), '查询串被写进日志');
+check('召回日志不包含记忆正文', !recallJoined.includes('私密记忆正文'), '记忆正文被写进日志');
+check('召回日志不包含密钥样式字符串', !recallJoined.includes('sk-secret'), '密钥样式字符串被写进日志');
+
+// 2) over-budget drop 也带权重与召回路径
+renderWith({
+  settings: { budgetChars: 10 },
+  sources: recallSources({ records, hits: [f1Hit] }),
+});
+const overDrop = lines.find((line) => line.startsWith('inject.drop ')) ?? '';
+check(
+  'over-budget 未装入行带 weight/via/score',
+  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=over-budget weight=500 via=bigram:graph score=0\.032787$/.test(overDrop),
+  overDrop,
+);
+
+// 3) block-cap drop 也带权重与召回路径
+renderWith({
+  settings: { maxPersons: 1 },
+  sources: recallSources({
+    records,
+    hits: [
+      { id: 'p1', category: 'person', score: 0.02, paths: [{ channel: 'bigram', rank: 1 }], factors: { importance: 1 } },
+      { id: 'p2', category: 'person', score: 0.016, paths: [{ channel: 'bigram', rank: 2 }], factors: { importance: 1 } },
+    ],
+  }),
+});
+const capDrop = lines.find((line) => line.startsWith('inject.drop ') && line.includes('reason=block-cap')) ?? '';
+check(
+  'block-cap 未装入行带 weight/via/score',
+  /^inject\.drop id=mem:p2 block=persons chars=\d+ reason=block-cap weight=599 via=bigram score=0\.016$/.test(capDrop),
+  capDrop,
+);
+
+// 4) pool-denied（guard）drop 也带权重与召回路径
+renderWith({
+  settings: {},
+  sources: recallSources({
+    records,
+    hits: [f1Hit],
+    pool: { available: true, eligibleForInjection: () => ({ eligible: false }) },
+  }),
+});
+const poolDrop = lines.find((line) => line.startsWith('inject.drop ')) ?? '';
+check(
+  'pool-denied 未装入行带 weight/via/score',
+  /^inject\.drop id=mem:f1 block=recall chars=\d+ reason=pool-denied weight=500 via=bigram:graph score=0\.032787$/.test(poolDrop),
+  poolDrop,
+);
+
+// 5) 坏值/缺失/通道名净化与限长
+renderWith({
+  settings: {},
+  sources: recallSources({
+    records,
+    hits: [
+      {
+        id: 'f1',
+        category: 'event',
+        score: Number.NaN,
+        paths: [
+          { channel: 'bad channel=1\nnext', rank: 1 },
+          { channel: 'graph', rank: 2 },
+          { channel: 123, rank: 3 },
+          { channel: 'z'.repeat(100), rank: 4 },
+        ],
+      },
+      { id: 'f2', category: 'event', paths: [] },
+    ],
+  }),
+});
+const badSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f1 ')) ?? '';
+check(
+  '坏分数写 -，通道名净化并限长',
+  /^inject\.src id=mem:f1 block=recall lib=memory_fact by=model chars=\d+ weight=500 via=bad_channel_1_next:graph:z{24} score=-$/.test(badSrc),
+  badSrc,
+);
+const missingSrc = lines.find((line) => line.startsWith('inject.src ') && line.includes('id=mem:f2 ')) ?? '';
+check(
+  '缺失 paths/score 的召回条目写 - 而不是编造',
+  /^inject\.src id=mem:f2 block=recall lib=memory_fact by=model chars=\d+ weight=499 via=- score=-$/.test(missingSrc),
+  missingSrc,
+);
+check(
+  '净化后的日志仍是一行一条且不含原始通道脏值',
+  lines.every((line) => !line.includes('\n')) && !lines.join('\n').includes('bad channel'),
+  lines.join(' | '),
+);
+
 if (fail.length > 0) {
   console.error(`FAIL 注入账归属门禁（${fail.length} 项不合规 / ${ok.length} 项通过）`);
   for (const line of fail) console.error(`  · ${line}`);
   process.exit(1);
 }
 console.log(
-  `OK 注入账归属门禁通过（${ok.length} 项断言：预算行带 session/persona、缺失写 -、标识净化、正文/密钥不入账、去重透传、接线在位）`,
+  `OK 注入账归属门禁通过（${ok.length} 项断言：预算行带 session/persona、缺失写 -、标识净化、正文/密钥不入账、去重透传、接线在位、逐条权重/召回路径/融合分与坏值净化）`,
 );

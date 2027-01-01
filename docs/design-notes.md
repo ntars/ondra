@@ -778,7 +778,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 1056 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1059 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）

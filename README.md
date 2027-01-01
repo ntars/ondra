@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1056%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1059%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -252,7 +252,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经解析到的 `sqlite3` 命令行 `-json` 读取：`ONDRA_SQLITE3` → 随包运行时 → 平台常见位置 → PATH） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1056 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1059 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -530,7 +530,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1056 pass / 47 skip（`flutter test`）
+└── test/                         1059 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -563,7 +563,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 155 通过 / 1 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1056 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1059 通过 / 47 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -609,7 +609,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 功能 | 原因 | 计划状态 |
 |---|---|---|
 | 群聊回看与成员权限模型 | 默认注入面已排除群聊；群内回看重建与可见范围权限未做 | 待排期 |
-| 一条记忆多事件归属 / 逐条打分路径 | 事件成员表主键只支持单一主事件；逐条打分只在内存诊断，未落盘 | 待扩展 |
+| 一条记忆多事件归属 | 事件成员表主键只支持单一主事件；逐条打分与召回路径已随新格式注入账落盘并在召回时间线展示（旧日志仍缺） | 待扩展 |
 | 多用户与云同步 | 与「数据留本机」定位冲突 | 不做 |
 
 ---
@@ -628,7 +628,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 |---|---|---|
 | Windows 发布包自带运行时与 exe 安装程序 | `1.0.0` | 已交付 |
 | Windows / Linux 原生窗口尺寸下沉 | 下一正式版 | 已完成（待发版） |
-| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线、新日志角色/会话严格归属与事件阶段链已完成（逐条打分路径/多事件归属待扩展） |
+| 记忆链路端到端可视化 | 下一正式版 | 链路视图、逐轮召回时间线、新日志角色/会话严格归属、逐条打分与召回路径落盘及事件阶段链已完成（多事件归属待扩展） |
 | 帧率与冷启动基准测试 | 下一正式版 | 基线已完成（真机帧率待测） |
 | 真实用户上手（首次引导） | 下一正式版 | 模型连接测试与网关说明已完成（首轮真实用户走查/安装包实测待补） |
 

@@ -12,6 +12,10 @@ class MemoryInjectionEntry {
     required this.lib,
     required this.by,
     required this.chars,
+    this.weight,
+    this.score,
+    this.via,
+    this.hasScoringFields = false,
   });
 
   final String id;
@@ -30,6 +34,27 @@ class MemoryInjectionEntry {
   final String by;
 
   final int chars;
+
+  /// 注入权重（新格式 `weight=`；旧日志缺失或坏数字为 null）。
+  final double? weight;
+
+  /// 召回排序分（新格式 `score=`；默认 RRF 模式下是融合分，`fuse=weighted`
+  /// 时是加权分；旧日志缺失或坏数字为 null）。
+  final double? score;
+
+  /// 召回通道（新格式 `via=channel:channel`；`-`、缺失或坏值为 null）。
+  final List<String>? via;
+
+  /// 日志行是否带 `weight` / `via` / `score` 任一字段。
+  /// 旧日志为 false，界面必须说明「旧日志没有逐条打分」，不能伪造。
+  final bool hasScoringFields;
+
+  String get scoringLabel => injectionScoringLabel(
+    weight: weight,
+    score: score,
+    via: via,
+    hasScoringFields: hasScoringFields,
+  );
 }
 
 /// 一次记忆注入里没装入的一条（来自 `inject.drop`）。
@@ -40,6 +65,10 @@ class MemoryInjectionDrop {
     required this.block,
     required this.chars,
     required this.reason,
+    this.weight,
+    this.score,
+    this.via,
+    this.hasScoringFields = false,
   });
 
   final String id;
@@ -47,6 +76,25 @@ class MemoryInjectionDrop {
   final String block;
   final int chars;
   final String reason;
+
+  /// 注入权重（新格式 `weight=`；旧日志缺失或坏数字为 null）。
+  final double? weight;
+
+  /// 召回排序分（新格式 `score=`；旧日志缺失或坏数字为 null）。
+  final double? score;
+
+  /// 召回通道（新格式 `via=channel:channel`；缺失或坏值为 null）。
+  final List<String>? via;
+
+  /// 日志行是否带 `weight` / `via` / `score` 任一字段。
+  final bool hasScoringFields;
+
+  String get scoringLabel => injectionScoringLabel(
+    weight: weight,
+    score: score,
+    via: via,
+    hasScoringFields: hasScoringFields,
+  );
 }
 
 /// 注入块的一段汇总（来自 `inject.seg`）。
@@ -234,6 +282,47 @@ String injectionByLabel(String by) => switch (by) {
   _ => by,
 };
 
+/// 权重/分数的展示文本：整数不带小数点，非整数最多保留 6 位小数并去掉尾零；
+/// 缺失或非有限值明确写「未记录」，不编造。
+String injectionNumberLabel(double? value) {
+  if (value == null || !value.isFinite) return '未记录';
+  if (value == value.roundToDouble()) return value.toInt().toString();
+  final fixed = value
+      .toStringAsFixed(6)
+      .replaceFirst(RegExp(r'0+$'), '')
+      .replaceFirst(RegExp(r'\.$'), '');
+  return fixed.isEmpty ? '0' : fixed;
+}
+
+/// 一条注入记录的打分/召回路径说明。
+///
+/// 旧日志（没有 `weight` / `via` / `score` 字段）明确返回「旧日志没有逐条打分」，
+/// 不用 0 或假路径填充；新格式里非召回条目的 `via=- score=-` 显示「无召回路径」。
+String injectionScoringLabel({
+  required double? weight,
+  required double? score,
+  required List<String>? via,
+  required bool hasScoringFields,
+}) {
+  if (!hasScoringFields) return '旧日志没有逐条打分';
+  if (weight == null && via == null && score == null) {
+    return '旧日志没有逐条打分';
+  }
+  final parts = <String>[
+    weight == null ? '权重缺失' : '权重 ${injectionNumberLabel(weight)}',
+  ];
+  if (via != null && via.isNotEmpty) {
+    parts.add('召回路径 ${via.join(' → ')}');
+    parts.add(score == null ? '融合分未记录' : '融合分 ${injectionNumberLabel(score)}');
+  } else if (score != null) {
+    parts.add('召回路径未记录');
+    parts.add('融合分 ${injectionNumberLabel(score)}');
+  } else {
+    parts.add('无召回路径');
+  }
+  return parts.join(' · ');
+}
+
 String? _factIdOf(String raw) {
   if (!raw.startsWith('mem:')) return null;
   final id = raw.substring(4).trim();
@@ -340,6 +429,25 @@ String? _attributionValue(String? raw) {
   final value = raw?.trim() ?? '';
   if (value.isEmpty || value == '-') return null;
   return value;
+}
+
+double? _numberValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  final parsed = double.tryParse(value);
+  if (parsed == null || !parsed.isFinite) return null;
+  return parsed;
+}
+
+List<String>? _viaValue(String? raw) {
+  final value = raw?.trim() ?? '';
+  if (value.isEmpty || value == '-') return null;
+  final channels = <String>[];
+  for (final part in value.split(':')) {
+    final channel = part.trim();
+    if (channel.isNotEmpty && !channels.contains(channel)) channels.add(channel);
+  }
+  return channels.isEmpty ? null : List.unmodifiable(channels);
 }
 
 // ── 日志解析 ────────────────────────────────────────────────────────────
@@ -495,6 +603,8 @@ MemoryInjectionTimeline parseInjectionLogLines(
         malformed += 1;
         continue;
       }
+      final hasScoringFields =
+          f.containsKey('weight') || f.containsKey('via') || f.containsKey('score');
       sources.add(
         MemoryInjectionEntry(
           id: id,
@@ -503,6 +613,10 @@ MemoryInjectionTimeline parseInjectionLogLines(
           lib: f['lib'] ?? '',
           by: f['by'] ?? '',
           chars: chars,
+          weight: _numberValue(f['weight']),
+          score: _numberValue(f['score']),
+          via: _viaValue(f['via']),
+          hasScoringFields: hasScoringFields,
         ),
       );
       continue;
@@ -517,6 +631,8 @@ MemoryInjectionTimeline parseInjectionLogLines(
         malformed += 1;
         continue;
       }
+      final hasScoringFields =
+          f.containsKey('weight') || f.containsKey('via') || f.containsKey('score');
       drops.add(
         MemoryInjectionDrop(
           id: id,
@@ -524,6 +640,10 @@ MemoryInjectionTimeline parseInjectionLogLines(
           block: block,
           chars: chars,
           reason: reason,
+          weight: _numberValue(f['weight']),
+          score: _numberValue(f['score']),
+          via: _viaValue(f['via']),
+          hasScoringFields: hasScoringFields,
         ),
       );
       continue;
