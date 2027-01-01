@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "朗读计划 / 音色 / 识别",
+  "summary": "朗读计划（长回答只念前两段）与识别状态；只出计划，发声交给平台层",
   "provides": [
     "语音服务（内核侧，键 voice）"
   ],

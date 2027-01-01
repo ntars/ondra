@@ -28,22 +28,27 @@ class MemoryHistoryDialog extends StatefulWidget {
 
 class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
   late final _history = memoryHistoryLoader(widget.record.id);
+  String? _sessionId;
 
   @override
   void initState() {
     super.initState();
-    memoryScopeChanges.addListener(_checkPersona);
+    _sessionId = currentMemorySessionId;
+    memoryScopeChanges.addListener(_checkScope);
   }
 
-  void _checkPersona() {
-    if (widget.persona == currentMemoryPersona) return;
-    memoryScopeChanges.removeListener(_checkPersona);
+  void _checkScope() {
+    if (widget.persona == currentMemoryPersona &&
+        _sessionId == currentMemorySessionId) {
+      return;
+    }
+    memoryScopeChanges.removeListener(_checkScope);
     OndraDialog.close(context);
   }
 
   @override
   void dispose() {
-    memoryScopeChanges.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkScope);
     super.dispose();
   }
 
@@ -63,7 +68,7 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
             return Text('暂时读不到变更记录。', style: ondraText(12, color: s.ink60));
           }
           final versions = snapshot.data ?? const [];
-          if (versions.isEmpty || widget.persona != currentMemoryPersona) {
+          if (versions.isEmpty || widget.persona != currentMemoryPersona || _sessionId != currentMemorySessionId) {
             return Text('这条记忆已不可见。', style: ondraText(12, color: s.ink60));
           }
           return Column(

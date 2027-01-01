@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "插件管理",
+  "summary": "导入 / 安装 / 卸载 / 导出；按四个分类定位，核心插件不可卸载",
   "provides": [
     "导入 / 安装 / 卸载 / 导出插件"
   ],

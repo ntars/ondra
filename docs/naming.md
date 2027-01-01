@@ -14,7 +14,10 @@
 ## 2. 插件与代码命名
 
 - 插件目录名：`ondra-<name>`（小写连字符），Dart 文件名仍用 snake_case。
-- 插件 `plugin.json` 字段固定为 `id` / `layer` / `closable` / `owner` / `provides` / `depends`。
+- 插件 `plugin.json` 字段固定为 `id` / `name` / `version` / `kind` / `layer` / `closable` / `owner` / `summary` / `provides` / `depends`。
+  `kind` 只能是 `implementation`（有 `src/` 或 `ui/`）或 `declaration`（只有声明、不许有 `src/`）；
+  每个插件目录必须有 `README.md`。字段、目录名、分层与 LAYOUT/manifest 的一致性由
+  `tool/check_layout.py` 机械核对。
 - 界面与插件之间只经过 `*_client.dart` 投影层，页面不直接 import 插件内部。
 - 第三方内核（`cordis`、`dsh-base`）保留上游原名，便于与官方一比一同步。
 - 随包插件：`ondra-core`（不可关闭）、`ondra-extensions`（可关闭）、`ondra-custom`（用户自装）。

@@ -33,7 +33,7 @@ class MemoryInjectionDialog extends StatefulWidget {
   final MemorySnapshot snapshot;
   final String? persona;
 
-  /// 当前角色正在进行的会话 id；为空时新格式日志只按角色过滤并明确提示未按会话收窄。
+  /// 测试可注入固定会话 id；为空时跟随当前会话，切换会话自动重新读取时间线。
   final String? sessionId;
   final MemoryInjectionLoader? loader;
 
@@ -47,30 +47,48 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
   bool _loading = true;
   bool _expandedInitialised = false;
   final Set<int> _expanded = <int>{};
+  String? _sessionId;
+  int _request = 0;
 
   @override
   void initState() {
     super.initState();
-    memoryScopeChanges.addListener(_checkPersona);
+    _sessionId = widget.sessionId ?? currentMemorySessionId;
+    memoryScopeChanges.addListener(_scopeChanged);
     _load();
   }
 
-  void _checkPersona() {
-    if (widget.persona == currentMemoryPersona) return;
-    memoryScopeChanges.removeListener(_checkPersona);
-    OndraDialog.close(context);
+  void _scopeChanged() {
+    if (widget.persona != currentMemoryPersona) {
+      memoryScopeChanges.removeListener(_scopeChanged);
+      OndraDialog.close(context);
+      return;
+    }
+    if (widget.sessionId != null) return;
+    final next = currentMemorySessionId;
+    if (next == _sessionId) return;
+    setState(() {
+      _sessionId = next;
+      _timeline = null;
+      _loading = true;
+      _error = null;
+      _expandedInitialised = false;
+      _expanded.clear();
+    });
+    _load();
   }
 
   @override
   void dispose() {
-    memoryScopeChanges.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_scopeChanged);
     super.dispose();
   }
 
   Future<void> _load() async {
+    final request = ++_request;
     try {
       final timeline = await (widget.loader ?? memoryInjectionLoader)();
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _timeline = timeline;
         _loading = false;
@@ -81,7 +99,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
         }
       });
     } on Object catch (error) {
-      if (!mounted) return;
+      if (!mounted || request != _request) return;
       setState(() {
         _loading = false;
         _error = '暂时读不到召回时间线：$error';
@@ -117,7 +135,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
             timeline,
             widget.snapshot,
             personaId: widget.persona,
-            sessionId: widget.sessionId,
+            sessionId: _sessionId,
           );
     return OndraDialog(
       title: '召回时间线',

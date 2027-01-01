@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/dialog.dart';
 import 'package:ondra/design/theme.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/memory_current.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_chain.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_event_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
@@ -12,6 +15,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_injecti
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_injection_source_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_types.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart';
 
 import 'support/form_factor.dart';
@@ -389,6 +393,7 @@ void main() {
       WidgetTester tester, {
       required MemorySnapshot snapshot,
       required MemoryInjectionTimeline timeline,
+      MemoryInjectionLoader? loader,
       String? persona,
       String? sessionId,
     }) async {
@@ -408,7 +413,7 @@ void main() {
                       snapshot: snapshot,
                       persona: persona,
                       sessionId: sessionId,
-                      loader: () async => timeline,
+                      loader: loader ?? () async => timeline,
                     ),
                   ),
                   child: const Text('打开时间线'),
@@ -562,6 +567,61 @@ $_attributedLog'''
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 
+    testWidgets('新建对话切换会话后召回时间线自动刷新，不残留上一会话轮次', (tester) async {
+      await tester.runAsync(personaClient.load);
+      expect(personaClient.packs, isNotEmpty, reason: personaClient.error);
+      final previousChat = foregroundChat.value;
+      final client = ChatClient(
+        transport: _SessionTransport('ondra-1'),
+        history: MemoryChatHistoryStore(),
+        desktopScope: (
+          id: 'p1',
+          database: 'test.db',
+          emotionDatabase: 'test-emotion.db',
+          original: false,
+          sessions: () => <String>{},
+        ),
+      );
+      addTearDown(() {
+        foregroundChat.value = previousChat;
+        client.dispose();
+      });
+      foregroundChat.value = client;
+      expect(currentMemoryPersona, 'p1');
+      expect(currentMemorySessionId, 'ondra-1');
+      var loads = 0;
+      Future<MemoryInjectionTimeline> loader() async {
+        loads += 1;
+        final session = currentMemorySessionId ?? '-';
+        final fact = session == 'ondra-1' ? 'f1' : 'f3';
+        return parseInjectionLogLines('''
+2026-12-12 10:00:0$loads INFO [ondra.prompt-inject] inject.budget=900 entries=1 chars=55 dropped=0 over=no session=$session persona=p1
+2026-12-12 10:00:0$loads INFO [ondra.prompt-inject] inject.src id=mem:$fact block=recall lib=memory_fact by=model chars=45
+'''.split('\n'));
+      }
+
+      await pumpDialog(
+        tester,
+        snapshot: _attributionSnapshot,
+        timeline: const MemoryInjectionTimeline(turns: []),
+        loader: loader,
+        persona: 'p1',
+      );
+      expect(loads, 1);
+      expect(inDialog(find.textContaining('会话 ondra-1 · 角色 p1')), findsOneWidget);
+      expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsOneWidget);
+
+      await client.newConversation();
+      await tester.pump();
+      await tester.pump();
+      expect(currentMemorySessionId, 'ondra-next');
+      expect(loads, 2);
+      expect(inDialog(find.textContaining('会话 ondra-next · 角色 p1')), findsOneWidget);
+      expect(inDialog(find.text('只有另一个会话选入的事实。')), findsOneWidget);
+      expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
     testWidgets('读取失败时给出降级说明', (tester) async {
       memoryInjectionLoader = () async => throw StateError('log read failed');
       await pumpPage(tester);
@@ -572,4 +632,46 @@ $_attributedLog'''
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
   });
+}
+
+
+class _SessionTransport implements DshTransport, ResumableDshTransport {
+  _SessionTransport(this._sessionId);
+
+  String? _sessionId;
+
+  @override
+  String? get sessionId => _sessionId;
+
+  @override
+  bool get isConnected => false;
+
+  @override
+  String? get modelConfigError => null;
+
+  @override
+  Stream<StepUsage> get usage => const Stream.empty();
+
+  @override
+  void resetSession() {
+    _sessionId = 'ondra-next';
+  }
+
+  @override
+  Future<void> connect() async {}
+
+  @override
+  Stream<String> send(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) => const Stream.empty();
+
+  @override
+  void stop() {}
+
+  @override
+  void dispose() {}
+
+  @override
+  Future<void> close() async {}
 }

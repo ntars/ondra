@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "三栏外壳、左栏菜单、插件注册表、壳状态",
+  "summary": "三栏外壳、左栏菜单、插件注册表与壳状态",
   "provides": [
     "模块注册表",
     "壳状态",

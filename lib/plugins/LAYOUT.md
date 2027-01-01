@@ -32,6 +32,9 @@ lib/plugins/
 │  │  ├─ ondra-browser/                 网页浏览：白名单 + WKWebView（被动出现，无导航项）
 │  │  ├─ ondra-model/                   模型网关（运行时侧：解析 / 校验 / 默认模型）
 │  │  ├─ ondra-desktop-pet/             桌宠窗：桌面图标层之下（原生独立 NSWindow，不吃点击）
+│  │  ├─ ondra-developer/               开发者模式：本轮诊断 / 高级日志 / 运行细节
+│  │  ├─ ondra-diary/                   日记：对话原文按天落盘（内核侧 TS）
+│  │  ├─ ondra-dream-scheduler/         梦境调度：数空闲、到点叫醒三支做梦实例（内核侧 TS）
 │  │  ├─ ondra-store/                   存储：原子写 / 快照 / 迁移
 │  │  ├─ ondra-runtime/                 运行时守护：启动 / 健康 / 退避重启
 │  │  ├─ ondra-channel/                 通道接口：QQ / 飞书 / 邮件适配 + 投递策略
@@ -47,10 +50,11 @@ lib/plugins/
 │  │  │  └─ ondra-log-system/           系统日志
 │  │  └─ ondra-settings/                设置容器（4 类，一条清单不分段）
 │  │     ├─ ondra-general/              1 通用设置
-│  │     ├─ ondra-channels/             2 通道接口（QQ 机器人等）
+│  │     ├─ ondra-channels/             通道接口声明（旧目录；设置页第 2 类现为模型连接）
 │  │     ├─ ondra-persona/              3 人设设定（含对话 / 记忆 / 语音）
 │  │     └─ ondra-about/                4 关于空谷（含隐私 / 反馈）
-├─ ondra-extensions/                    随包默认、可关闭（当前为空）
+│  └─ aliases/                          键名对齐垫片（TS）
+├─ ondra-extensions/                    随包默认、可关闭（ondra-daily-life）
 ├─ dsh-base/                            dsh 内核（真身在随包运行时里，见 README 7.4）
 └─ ondra-custom/                        用户自装插件（当前为空）
 
@@ -59,15 +63,16 @@ lib/plugins/
 `lib/plugins/*/src/` 是 **TS 实现**（运行在内核里），`*/ui/` 是 **Flutter 投影**。
 channel / emotion / model / relationship / runtime / store / voice 七个目录
 只有 src 没有 ui——它们在内核里干活，界面上没有自己的页面，**不是占位**。
-内核侧实际运行的是 `plugin-profile/` 的 `@ondra` 包快照，见 `README 7.4`。
+内核侧实际运行的是 `plugin-profile/` 的 `@ondra` 包快照，见根 `README 8.4`。
 包数不写死在这里：`ls ~/.ondra/dsh/profiles/ondra/node_modules/@ondra | wc -l`
 （2026-12-02 是 83）。写死的数字是上一轮 77 的来源，也会是下一轮对不上的来源。
 ```
 
 ## 二·五、已写好的插件（TS 实现侧）
 
-数不写在标题里：`find lib/plugins/ondra-core -type d -name src | wc -l`（2026-12-02 是 17）。
-界面侧的清单在 `assets/plugins/manifest.json`（插件扩展页的数据源），条数以该文件为准。
+当前共 35 个插件目录（ondra-core 34 / ondra-extensions 1 / ondra-custom 0）。
+数不写在标题里：`find lib/plugins/ondra-core -type d -name src | wc -l`（当前 16）。
+界面侧的 18 条清单在 `assets/plugins/manifest.json`（插件扩展页的数据源），条数以该文件为准。
 
 | 插件 | 位置 | 一句话 |
 |---|---|---|
@@ -84,6 +89,12 @@ channel / emotion / model / relationship / runtime / store / voice 七个目录
 | ondra-runtime | `ondra-ui/ondra-runtime` | 状态机 + 指数退避 |
 | ondra-plugins | `ondra-ui/ondra-plugins` | 导入 / 安装 / 卸载 / 导出 |
 | ondra-chat | `ondra-ui/ondra-chat` | 中栏聊天整块（`chat_page.dart`）+ 内核接线；右栏不再放它 |
+| ondra-desktop-pet | `ondra-ui/ondra-desktop-pet` | 桌宠窗：原生独立窗口 + 六层立绘 / 离线姿态 |
+| ondra-developer | `ondra-ui/ondra-developer` | 开发者模式：本轮诊断 / 高级日志 / 运行细节 |
+| ondra-diary | `ondra-ui/ondra-diary` | 对话原文按天落盘 `raw-days/YYYY-MM-DD.jsonl` |
+| ondra-dream-scheduler | `ondra-ui/ondra-dream-scheduler` | 数空闲、到点叫醒三支做梦实例 |
+| aliases | `aliases` | 键名对齐垫片（新键 → 旧键，带能力闸门） |
+| ondra-daily-life | `../ondra-extensions/ondra-daily-life` | 每日生活：周课表 / 当天安排 / 自动补充 |
 
 界面侧的 18 条清单在 `assets/plugins/manifest.json`（插件扩展页的数据源）。
 
@@ -91,7 +102,7 @@ channel / emotion / model / relationship / runtime / store / voice 七个目录
 
 ```
 ondra-xxx/
-├─ plugin.json      id / name / layer / closable / owner / provides / depends
+├─ plugin.json      id / name / version / kind / layer / closable / owner / summary / provides / depends
 ├─ README.md        职责 / 对外契约 / 依赖谁
 ├─ src/             Cordis 插件（TS）：数据与服务
 └─ ui/              Flutter：只读投影 + 页面
@@ -103,7 +114,8 @@ ondra-xxx/
 2. `ondra-ui` 不认识任何具体页面，只认注册表条目。
 3. 共享代码只有 `lib/design/` 与 `lib/data/`（纯数据）。
 4. 设置面板 4 类，全部在 `ondra-settings` 下，**不分段、无分割线**：
-   通用 / 通道 / 人设设定 / 关于空谷（模型基座随 P1 拆除）。对话偏好、记忆与数据、语音并入人设；
+   通用设置 / 模型连接 / 人设设定 / 关于空谷。模型连接由设置容器直接提供
+   （`ondra-channels/` 保留外部通道接口声明）；对话偏好、记忆与数据、语音并入人设；
    隐私与安全、问题反馈并入关于。「插件设置」类已删除（插件管理在 `ondra-plugins`）。
 5. `ondra-transfer` 只管数据 / 人设 / 配置，插件的导入导出归 `ondra-plugins`。
 6. 每个 `plugin.json` 必须有 `kind`：
@@ -111,7 +123,10 @@ ondra-xxx/
    - `declaration`：只有声明，实现不在这里（如 `font` 在 `lib/design/tokens.dart`、
      `locale` 在 `lib/app/i18n.dart`）。
    声明型**不许**有 `src/`（手册 §2.2 R4：声明型插件不许有逻辑）。
-   这条由 `python3 tool/check_layout.py` 机械检查，不一致直接非 0 退出。
+   这条由 `python3 tool/check_layout.py` 机械检查：四类目录里的插件都要有
+   `plugin.json` 与 README、字段齐全且 `id == 目录名`、`layer`/`closable` 与分类一致、
+   LAYOUT 与真实目录/计数一致、`assets/plugins/manifest.json` 与插件元数据一致；
+   不一致直接非 0 退出。
 
 ## 四·五、已删除的空壳
 
@@ -136,6 +151,6 @@ ondra-xxx/
 | `ondra-store` | store-{json,sqlite}, snapshot, data-migrate, path-layout | 一份状态只能有一个写入者 |
 | `ondra-runtime` | process-host, sandbox, port-picker, startup-check, install-doctor, installer | 都是「把进程拉起来并看着它」 |
 | `ondra-plugins` | installer, install-doctor 的安装部分 | 导入 / 安装 / 卸载 / 导出 |
-| `ondra-settings` | config-schema, store-json 的配置部分 | 10 个设置分类的容器与取值 |
+| `ondra-settings` | config-schema, store-json 的配置部分 | 4 个设置分类的容器与取值 |
 
 图标：所有插件统一用 `icon.svg`（沿用它最初的桌宠图标集），dsh 侧插件沿用官方图标。

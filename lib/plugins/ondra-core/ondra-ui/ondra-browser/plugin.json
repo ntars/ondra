@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-ui",
   "kind": "implementation",
-  "summary": "内嵌浏览器：只打开白名单里的站点，供后续「读网页」类能力复用",
+  "summary": "内嵌浏览器只打开白名单里的站点；用系统 WKWebView 渲染，不注入脚本、不读页面内容",
   "provides": [
     "白名单",
     "内嵌 WebView"

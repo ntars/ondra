@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "状态 / 表现 / 在场 / 呼吸",
+  "summary": "一份状态三种读数：情绪档、表现强度、在场（正在输入只在真打字时亮）",
   "provides": [
     "情绪服务（内核侧，键 emotion）"
   ],

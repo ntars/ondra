@@ -5,6 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/app/sqlite_cli.dart';
 import 'package:ondra/design/theme.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/contracts/memory_current.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_chain.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_event_model.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_history.dart';
@@ -12,6 +15,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_model.d
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_source_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-memory/ui/memory_types.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart';
 
 import 'support/form_factor.dart';
@@ -379,6 +383,43 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 
+    testWidgets('新建对话切换会话时记忆链路弹窗自动关闭', (tester) async {
+      await tester.runAsync(personaClient.load);
+      expect(personaClient.packs, isNotEmpty, reason: personaClient.error);
+      final previousChat = foregroundChat.value;
+      final client = ChatClient(
+        transport: _SessionTransport('ondra-1'),
+        history: MemoryChatHistoryStore(),
+        desktopScope: (
+          id: 'role-a',
+          database: 'test.db',
+          emotionDatabase: 'test-emotion.db',
+          original: false,
+          sessions: () => <String>{},
+        ),
+      );
+      addTearDown(() {
+        foregroundChat.value = previousChat;
+        client.dispose();
+      });
+      foregroundChat.value = client;
+      expect(currentMemoryPersona, 'role-a');
+      expect(currentMemorySessionId, 'ondra-1');
+      memoryHistoryLoader = (id) async => const [];
+      await pumpPage(tester, _snapshotForWidget());
+      await tester.tap(find.text('记忆链路'));
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(MemoryChainDialog), findsOneWidget);
+
+      await client.newConversation();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(MemoryChainDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
     testWidgets('空数据时记忆页给出真实空态，不出现记忆链路入口', (tester) async {
       await pumpPage(
         tester,
@@ -455,4 +496,46 @@ void main() {
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
   });
+}
+
+
+class _SessionTransport implements DshTransport, ResumableDshTransport {
+  _SessionTransport(this._sessionId);
+
+  String? _sessionId;
+
+  @override
+  String? get sessionId => _sessionId;
+
+  @override
+  bool get isConnected => false;
+
+  @override
+  String? get modelConfigError => null;
+
+  @override
+  Stream<StepUsage> get usage => const Stream.empty();
+
+  @override
+  void resetSession() {
+    _sessionId = 'ondra-next';
+  }
+
+  @override
+  Future<void> connect() async {}
+
+  @override
+  Stream<String> send(
+    String text, {
+    List<ChatAttachment> attachments = const [],
+  }) => const Stream.empty();
+
+  @override
+  void stop() {}
+
+  @override
+  void dispose() {}
+
+  @override
+  Future<void> close() async {}
 }

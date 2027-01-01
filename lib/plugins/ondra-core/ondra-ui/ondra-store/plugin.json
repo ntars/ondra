@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "原子写 / 快照 / 迁移（文件式 KV）",
+  "summary": "原子写（tmp + rename）、坏文件回落默认值、快照与键名白名单",
   "provides": [
     "存储服务（内核侧，键 store）"
   ],

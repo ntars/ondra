@@ -1,0 +1,16 @@
+{
+  "id": "ondra-daily-life",
+  "name": "每日生活",
+  "version": "0.1.0",
+  "kind": "implementation",
+  "layer": "extensions",
+  "closable": true,
+  "owner": "ondra-extensions",
+  "summary": "管理角色的周课表、当天安排与自动补充；关闭后仍可主动联系",
+  "provides": [
+    "每日生活周课表与当天安排"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

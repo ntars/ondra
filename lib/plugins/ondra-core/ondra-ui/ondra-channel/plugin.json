@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "QQ / 飞书 / 邮件适配 + 投递策略",
+  "summary": "QQ / 飞书 / 邮件适配器 + 一套投递策略；一条通道一种适配，规则只有一套",
   "provides": [
     "通道接口服务（内核侧，键 channel）"
   ],

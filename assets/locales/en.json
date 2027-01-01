@@ -2,7 +2,6 @@
   " · 全部去重": " · all deduplicated",
   " · 命中 ": " · hits ",
   " · 缓存命中 ": " · cached hits ",
-  "10 个设置分类的容器与取值投影（人设 / 对话 / 记忆 / 语音 / 隐私…）。": "The container and value projection for ten settings categories (persona / chat / memory / voice / privacy…).",
   "30 天": "30 days",
   "386 条原文里沉成 12 条事实": "12 facts settled out of 386 raw lines",
   "41 分钟": "41 minutes",
@@ -27,7 +26,6 @@
   "一条一段。段首那行注释是给程序看的——有它，导回来就能和原记忆对上；": "One entry per paragraph. The comment line at the top is for the program: with it, an import lines up with the original memory;",
   "三分钟看完，知道空谷怎么用": "Three minutes to see how Ondra works",
   "三栏分别是什么": "What the three columns are",
-  "三栏外壳、左栏菜单、插件注册表与壳状态；界面只认注册表，不认具体页面。": "The three-column shell, left menu, plugin registry and shell state; the interface knows the registry, not individual pages.",
   "上下文装配：5 段，1860 tokens，预算 18%": "Context assembled: 5 parts, 1860 tokens, 18% of budget",
   "上下文超限，请缩短输入或开启新会话": "Context limit reached; shorten the input or start a new session",
   "上下文预算": "Context budget",
@@ -285,7 +283,6 @@
   "愉悦": "Valence",
   "打开备份目录": "Open the backup directory",
   "把反复出现的做法沉成偏好，不必每次重说": "Turn recurring habits into preferences so you need not repeat them",
-  "把合作方的模型接口作为一组预设交给模型基座；地址、密钥变量名与模型目录都在这一个插件里，换合作方只改这里。": "Hands a partner's model endpoint to the model base as a preset; the address, key variable name and model list all live in this one plugin, so switching partners means changing only this.",
   "把回答念出来，长回答只念前两段": "Speak the answer; long answers read the first two paragraphs only",
   "把状态面板的空态文案改得更准确一点": "Make the status page empty-state copy more accurate",
   "提炼返回：ok=true written=3 路径=propose+settle": "Extraction: ok=true written=3 path=propose+settle",
@@ -1084,5 +1081,10 @@
   "测试中…": "Testing…",
   "检查本机网关": "Check local gateway",
   "只请求你上面填写的地址，不会发到其他服务。保存前可先确认地址、密钥与模型是否可用。": "Only the address you entered is contacted; nothing is sent elsewhere. Verify the address, key and model before saving.",
-  "只请求你填写的地址，不会发到其他服务；保存前可先确认地址、密钥与模型是否可用。": "Only the address you entered is contacted; nothing is sent elsewhere. Verify the address, key and model before saving."
+  "只请求你填写的地址，不会发到其他服务；保存前可先确认地址、密钥与模型是否可用。": "Only the address you entered is contacted; nothing is sent elsewhere. Verify the address, key and model before saving.",
+  "三栏外壳、左栏菜单、插件注册表与壳状态。": "The three-column shell, left menu, plugin registry and shell state.",
+  "把合作方的模型接口作为一组预设交给模型基座，整包可替换；含北辰 API 注册入口；地址、密钥变量名与模型目录都在这一个插件里，换合作方只改这里。": "Hands a partner's model endpoint to the model base as a preset; the whole plugin is replaceable and includes the Beichen API registration entry; the address, key variable name and model list all live in this one plugin, so switching partners means changing only this.",
+  "设置面板：4 个设置分类的容器与取值投影（通用 / 模型连接 / 人设 / 关于）。": "Settings: the container and value projection for four settings categories (general / model connection / persona / about).",
+  "管理角色的周课表、当天安排与自动补充；关闭后仍可主动联系。": "Manage the character’s weekly schedule, today’s plans and automatic supplements; proactive contact still works when disabled.",
+  "通道接口": "Channel interface"
 }

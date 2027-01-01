@@ -6,12 +6,20 @@
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | 插件唯一标识，规则 `ondra-` 前缀 + 连字符 |
-| `layer` | string | 插件分层（随包默认 / 扩展 / 用户自装） |
-| `closable` | boolean | 是否允许用户关闭；`ondra-core` 恒为 false |
+| `id` | string | 插件唯一标识，必须等于目录名（`ondra-` 前缀 + 连字符，历史目录 `aliases` 例外） |
+| `name` | string | 界面展示名（与 `assets/plugins/manifest.json` 对齐） |
+| `version` | string | 插件版本（与 manifest 条目对齐） |
+| `kind` | string | `implementation`（有 `src/` 或 `ui/`）或 `declaration`（不许有 `src/`） |
+| `layer` | string | 插件分层，与目录一致：`core` / `extensions` / `custom` |
+| `closable` | boolean | 是否允许用户关闭；`ondra-core` 恒为 false，`ondra-extensions` 为 true |
 | `owner` | string | 维护归属（随包或用户目录） |
+| `summary` | string | 一句话职责；manifest 的 `desc` 以它开头 |
 | `provides` | string[] | 提供的服务名 |
 | `depends` | string[] | 依赖的服务名 |
+
+每个插件目录还必须有非空 `README.md`；四类目录（`ondra-core/`、`ondra-extensions/`、
+`ondra-custom/`、`dsh-base/`）与 `lib/plugins/LAYOUT.md`、`assets/plugins/manifest.json`
+的一致性由 `tool/check_layout.py` 检查（含正反自测）。
 
 ## 2. 插件注入与投影
 

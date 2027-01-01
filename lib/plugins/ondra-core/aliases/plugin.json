@@ -1,0 +1,14 @@
+{
+  "id": "aliases",
+  "name": "键名对齐垫片",
+  "version": "0.1.0",
+  "kind": "implementation",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "summary": "把合并版的新键别名成运行态旧键，让旧读者不改代码仍可取到服务",
+  "provides": [
+    "键名对齐垫片（store / emotion / modelBase → 旧键）"
+  ],
+  "depends": []
+}

@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-settings",
   "kind": "implementation",
-  "summary": "人设设定",
+  "summary": "人设包加载、热切换与提示词段渲染；当前包：哦鲸鲸",
   "provides": [
     "人设包加载 / 热切换 / 导入导出"
   ],

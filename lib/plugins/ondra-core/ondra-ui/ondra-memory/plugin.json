@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "记忆星图",
+  "summary": "合并版：去重、关联、衰减、淘汰共用一份记忆点，拆开会让写入顺序靠猜",
   "provides": [
     "记忆点与关联图"
   ],

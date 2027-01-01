@@ -1,0 +1,16 @@
+{
+  "id": "ondra-dream-scheduler",
+  "name": "梦境调度",
+  "version": "0.1.0",
+  "kind": "implementation",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "summary": "数空闲、到点叫醒三支做梦实例（闸式 / 轻量 / 荒诞）",
+  "provides": [
+    "ondra-dream-scheduler 服务（空闲定时器）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

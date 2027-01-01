@@ -201,27 +201,22 @@ Windows 在 `win32_window.cpp` 用 `AdjustWindowRectExForDpi` 扣除非客户区
 > 以下关于「对话流 / 输入盒 / 用量条 / 神经元网」的条目描述的是**聊天**那块组件，
 > 1.0.1 起它住在中栏，形态见 `chat_page.dart`（`focusAmount: 1` 的整页形态）。
 
-### 右栏原来是聊天
+### 中栏聊天（1.0.1 起从右栏迁入）
 
-280 宽，三段：表头 48（与左栏 `h-12` 同高）、对话流、输入盒 70 + 用量条 26。
+右栏锁死成状态面板后，聊天搬到中栏首项：`OndraChatPage` 就是
+`OndraAmbientRail(focusAmount: 1)` 的整页形态（`chat_page.dart`），
+不画左分界线与神经元底纹，正文与输入盒按 720 阅读宽度居中。
 
-- **表头只有一行名字**：没有副标题，没有「内容由 AI 生成」——免责声明不是信息，
-  不该常驻在每次对话顶端。
-- **一共两颗图标**：新建对话（24 圆）+ 收纳（36 浮在 `right:14 top:6`）。
-  这两颗按**墨迹**对齐而不是画布：气泡那条 SVG 描边几乎顶满 24 的 viewBox，
-  双竖线框在 19 的 viewBox 里有大片内边距。实测渲染后墨迹都是 14×14，
-  并排看不出高低——「两个画布一样大、看着却一大一小」就是差在这里。
-- **收纳不是开关，是入口**：点开是两行菜单（收纳右栏 / 展开对话）。
-  把「收起」和「沉浸」拆成两颗按钮时，表头有三颗图标，每颗都要靠 tooltip
-  才说得清；现在处置这一栏的两种方式收进菜单，图标回到「一个功能一枚图标」。
-- **背景是灰点神经元网**（`neuron_backdrop.dart`）：线 5.5%、点 10%，**全部同色**。
-  早先给两三个节点上蓝，结果那两个点在满屏灰里成了视觉焦点——背景的职责是退后。
-  **展开态不画它**：一整页铺满连线会变成壁纸，长对话读起来到处是噪点。
-- **展开态**（沉浸对话）内容限宽 720 居中：纸宽了字不该跟着变宽，
-  一行 700 以上正文回行时容易串行。
-- **输入盒 70 高、横排一行**：`TextField` + 加号 + 发送键同在一条基线上。
-  140 的竖排版本把「写一句话」压成了三行公文，70 才是一个输入框该有的呼吸。
-- **输入盒下面挂一条用量 dock（26 高）**：`454 token/s` · `79.8万 token · 缓存命中 63%` · `◯ 16%`。
+- **表头只有一行名字 + 新建对话**：当前角色名（`ChatRoleTitle`）与 24 圆「新建对话」键；
+  没有副标题、没有「内容由 AI 生成」——免责声明不是信息，不该常驻在每次对话顶端。
+  关系条（`_RelationshipStrip`）紧贴表头下。
+- **新建对话换的是会话不是进程**：`ChatClient.newConversation()` 清空本轮气泡与用量，
+  向内核 `resetSession()` 换一个新的 `sessionId`；记忆弹窗监听会话变化后刷新或关闭。
+- **背景是灰点神经元网**（`neuron_backdrop.dart`）：线 5.5%、点 10%，**全部同色**；
+  整页形态（`focusAmount: 1`）不画它——一整页铺满连线会变成壁纸，长对话读起来到处是噪点。
+- **输入盒横排一行**：桌面最小高 70（`TextField` + 附件 + 发送键同一条基线），
+  窄屏压缩到 54；140 的竖排版本把「写一句话」压成了三行公文，70 才是一个输入框该有的呼吸。
+- **输入盒下面挂一条用量 dock**：`454 token/s` · `79.8万 token · 缓存命中 63%` · `◯ 16%`。
   三段全部来自内核 `assistant/message` 上的 `usage`（`outputTokens ÷ 步耗时`、
   累计计费 token、`cacheRead ÷ 计费输入`、`输入 ÷ contextWindow`）。
   **没有数据时画 `—` 而不是 0**：没连内核是「不知道」，写 0 会被读成「这轮免费」。
@@ -229,6 +224,8 @@ Windows 在 `win32_window.cpp` 用 `AdjustWindowRectExForDpi` 扣除非客户区
   译了反而对不上任何一份 API 文档。
   280 宽放不下整串：先省掉 `token` 这个词，再不够就把「缓存命中」缩成「命中」，
   两档都只是**同一句事实的缩写**，不换单位、不丢位数。
+- **离线与失败如实提示**：内核未起/连接失败在输入盒上方显示 `_OfflineBanner`，不假装能发。
+- **聊天常驻中栏底层**：切到其它功能页只是页面盖上来，草稿与滚动位置不丢。
 
 ## 目录结构
 
@@ -288,7 +285,7 @@ lib/
 - 插件 id 与目录名：`ondra-` 前缀 + **连字符**（`ondra-persona`，不是 `ondra_persona`；
   Dart 文件名仍是 snake_case）。
 - 第三方内核用官方名（`cordis`、`dsh-base`），不改名，便于跟上游一比一同步。
-- 每个插件目录含 `plugin.json`（id / layer / closable / owner / provides / depends）与 README。
+- 每个插件目录含 `plugin.json`（id / name / version / kind / layer / closable / owner / summary / provides / depends）与 README。
 - 依赖单向：`ui/` → 投影 → 插件服务；插件之间不 import 彼此的 `ui/`。
 - 插件扩展页按上面五个位置归档（应用核心 / 核心插件 / 对话内核 / 扩展 / 自定义），
   图标统一用空谷应用图标；dsh 内核用官方图标。
@@ -314,7 +311,7 @@ lib/
 
 ### 模型路由：本机网关 magpie
 
-右栏默认不联外网，走本机网关 **magpie**（`/Applications/magpie.app`，监听
+聊天默认不联外网，走本机网关 **magpie**（`/Applications/magpie.app`，监听
 `127.0.0.1:3425`，OpenAI 兼容：`/v1/chat/completions`、`/v1/messages` 都有）。
 装配层里有两条与之相关的配置：
 
@@ -504,15 +501,14 @@ Stack 顶层），换成一片星场：前方那扇白窗是选中的那一刻�
 界面上一点痕迹都没有。状态面板因此多了一块「内核装配」：从 `ondra-code.log`
 尾部取最近一次启动的日志窗口，把降级项摆出来（同因合并、错误在前）。
 
-**本机当前的读数就是问题本身**：`memory-pool` / `snapshot` / `memory-graph`
+**本机当时读到的现象**：`memory-pool` / `snapshot` / `memory-graph`
 等十几个插件都报「存储端口缺席」，而 `store-sqlite` 自己显示「存储就绪」——
 两边说的是同一件事的两个时刻：loader 对所有 entry **并发 apply**，而
 store-sqlite 在 `apply` 里要先打开数据库再 `provide`，几十毫秒的窗口足够让
 几十个同步的 `ctx.get()` 落空。装配层 YAML 里的 `inject` 只对「服务已存在」的
 声明起作用（cordis 的 `Inject.resolve` 只做归一化，等待机制挂在服务注册的
 `notify` 上），对「尚未 provide 的服务」不阻塞——这是 dsh 这版 loader 的时序
-限制，修法是让消费方用 `ctx.inject(['ondra-store-sqlite'], …)` 延迟取用，
-属于内核侧的重构，已列为下一轮工作。
+限制；后续由下节的 `ondra-boot-settle` 补丁在依赖就绪后重启抢跑插件解决。
 
 **比例条不能用 `FractionallySizedBox`。** `Stack` 里的非定位子组件拿不到紧约束，
 `ColoredBox` 没有子节点时尺寸收缩为 0——表现是「整条轨道不见了」，而且不报错。
@@ -782,7 +778,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 1054 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1056 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）

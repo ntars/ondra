@@ -57,6 +57,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
   final List<String> _trail = <String>[];
   final Map<String, Future<List<MemoryVersion>>> _histories = {};
   late final Future<MemoryEventSnapshot> _events;
+  String? _sessionId;
 
   Future<List<MemoryVersion>> _historyFor(String id) => _histories.putIfAbsent(
     id,
@@ -70,18 +71,22 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
       visibleIds: [for (final fact in widget.snapshot.facts) fact.id],
       personaId: widget.persona,
     );
-    memoryScopeChanges.addListener(_checkPersona);
+    _sessionId = currentMemorySessionId;
+    memoryScopeChanges.addListener(_checkScope);
   }
 
-  void _checkPersona() {
-    if (widget.persona == currentMemoryPersona) return;
-    memoryScopeChanges.removeListener(_checkPersona);
+  void _checkScope() {
+    if (widget.persona == currentMemoryPersona &&
+        _sessionId == currentMemorySessionId) {
+      return;
+    }
+    memoryScopeChanges.removeListener(_checkScope);
     OndraDialog.close(context);
   }
 
   @override
   void dispose() {
-    memoryScopeChanges.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkScope);
     super.dispose();
   }
 

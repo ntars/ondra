@@ -248,7 +248,6 @@ class _MemoryPageState extends State<MemoryPage>
         MemoryInjectionDialog(
           snapshot: snapshot,
           persona: _persona,
-          sessionId: currentMemorySessionId,
         ),
       ),
     );

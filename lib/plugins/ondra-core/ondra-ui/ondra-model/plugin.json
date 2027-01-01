@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "运行时侧：解析 / 校验 / 默认模型",
+  "summary": "运行时侧：provider / model 解析与校验，字段与 DSH settings.yaml 同形",
   "provides": [
     "模型网关服务（内核侧，键 model）"
   ],

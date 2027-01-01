@@ -1028,11 +1028,12 @@ class ChatClient extends ChangeNotifier {
     inspection.arm(false);
     inspection.note('新建对话');
     _resetConversation();
-    notifyListeners();
     // 换掉内核会话：内核按 sessionId 建会话，「新建」就是换一个 id，
     // 上下文从这一句起真正归零。之前只调 connect——已连接时它直接返回，
     // 界面像新会话，内核还在原来的上下文里续写。
+    // 先换会话再通知：记忆弹窗等监听者收到通知时要能读到新的 sessionId。
     _transport.resetSession();
+    notifyListeners();
     await _history.append([
       ChatHistoryRecord(role: 'session', text: '', at: DateTime.now().millisecondsSinceEpoch),
     ]);

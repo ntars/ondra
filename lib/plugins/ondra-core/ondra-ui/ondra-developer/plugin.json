@@ -1,0 +1,17 @@
+{
+  "id": "ondra-developer",
+  "name": "开发者模式",
+  "version": "0.1.0",
+  "kind": "implementation",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "summary": "开发者模式：本轮诊断、高级日志与运行细节的只读检查视图",
+  "provides": [
+    "DeveloperJournal 临时诊断",
+    "本轮详情与高级日志视图"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

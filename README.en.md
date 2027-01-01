@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1054%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1056%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -160,6 +160,46 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 
 ---
 
+### 3.8 Plugin inventory (two sides, each real)
+
+#### 4.0.1 UI side (Flutter, `lib/plugins/`)
+
+| Plugin | Responsibility | Status |
+|---|---|---|
+| ondra-ui | Three-column shell, registry, onboarding mount point | ✓ |
+| ondra-onboarding | Five-step first-run setup (name, persona, channel, API, permissions); custom API can test the connection; automatic source states it needs the local Magpie gateway | ✓ |
+| ondra-status | Status panel: reads ondra.db / logs / port probe | ✓ |
+| ondra-memory | Memory graph: read-only views of memory_fact / memory_link / memory_event_member, including memory chain, event stage chain and per-turn recall timeline | ✓ |
+| ondra-history | History plus a read-only detail overlay per session | ✓ |
+| ondra-plugins | Plugin manager: 18 bundled entries + assembly layer; toggles really edit YAML | ✓ |
+| ondra-backup | Backup and restore: real files + timeline + platform guard | ✓ |
+| ondra-transfer | Import/export: real files + sqlite, with export read-back verification | ✓ |
+| ondra-guide | In-app guide (five questions) | ✓ |
+| ondra-logs | Three log views: transport / ondra-code / window.log | ✓ |
+| ondra-chat | Middle-column chat: attachments reach the kernel, new conversation resets the session, offline banner + reconnect | ✓ |
+| ondra-settings | Four settings categories (general / model connection / persona / about): model API writes `magpie-user-api.patch.yml` and `.credentials.yaml`; persona selection stays in preferences | ✓ |
+| ondra-desktop-pet | Desktop pet window: native separate window + six-layer figure / offline poses / system TTS | ✓ |
+| ondra-developer | Developer mode: per-turn diagnostics, advanced log and runtime details (off by default) | ✓ |
+| ondra-diary / dream-scheduler / aliases | Kernel-side TS: daily raw diary / idle dream scheduler / key-name alias shim | ✓ |
+| ondra-daily-life | Extension plugin: daily-life weekly schedule / today's plans / automatic supplements (closable) | ✓ |
+| ondra-model | Model gateway (TS runtime side): provider / model resolution, validation and default model; no Dart page | ✓ |
+| ondra-store / runtime | TS kernel implementations (`src/`), no Dart UI | ✓ |
+| ondra-beichen-api / browser / voice / channel / emotion / relationship / font / locale | Kernel-side TS implementations (`src/`); browser allow-list is persisted | ✓ |
+
+**Where settings land**: the effective place is the `config` block of each plugin entry in
+`~/.ondra/dsh/profiles/ondra/cordis.patch.yml` (passed to `apply(ctx, config)` at kernel assembly).
+Settings changes are written there and apply on the next kernel launch; `settings.json` is a legacy
+shape and is not read by the kernel.
+
+#### 4.0.2 Kernel side (TS, running in `plugin-profile/` `@ondra/*` packages)
+
+Plugin packages are grouped by whether they share one state (memory / emotion / persona /
+relationship / channel / voice / model / store / runtime …); the layout lives in
+`lib/plugins/LAYOUT.md`. The chat chain declares `deepseek-official` and `magpie` routes in the
+assembly layer; providers without a route are blocked with an explanation when set as default.
+
+---
+
 ## 4. Core Characteristics
 
 ### 4.1 Everything is a plugin
@@ -214,7 +254,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read through the resolved `sqlite3` CLI with `-json`: `ONDRA_SQLITE3` → bundled runtime → common platform locations → PATH) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1054 pass / 47 skip |
+| Tests | `flutter test` | 1056 pass / 47 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -238,6 +278,44 @@ git clone https://github.com/ntars/ondra.git
 cd Ondra && flutter pub get
 flutter run -d macos
 ```
+
+### 7.2.1 Android and desktop share the mainline
+
+This section describes the current source. Released installers follow their release notes.
+
+Windows, macOS and Android all use the Flutter app, `plugin-profile/` and the `DSH_VERSION`
+selected by [Release build](.github/workflows/release.yml). In Actions choose
+**Release build → Run workflow → main**, leaving `target_tag` and `notes_tag` blank.
+Desktop, Android and plugin jobs check out the same triggering commit. Download the APK from the
+`android` artifact after a successful run; that manual run only produces build artifacts.
+
+Ordinary branch pushes run the existing checks. Pushing a numeric version tag triggers the full
+release flow; `target_tag` rebuilds and publishes an existing tag, while `notes_tag` only updates
+release notes.
+
+Phones open on chat. Configure an OpenAI Chat Completions-compatible service under Model connection.
+History is stored per persona and session. Importing personas, migrating data and restoring backup
+ZIPs use the system file picker. Restoring a backup pauses chat and saves the current data first.
+Desktop launch-at-login and local llama models are not offered on phones. Plugins that need native
+dependencies such as node-pty, koffi or sharp still require a matching Android build.
+
+**Android packaging order** (Linux build host; exact commands in the `android` job of the workflow):
+
+1. Install the same dsh version and run `node tool/assemble_runtime.mjs --closure-only`.
+2. Run `bash tool/build_android_addons.sh build/android-addons` with the NDK.
+3. Install the workflow's pyelftools version and run `node tool/pack_android_kernel.mjs`
+   to rebuild `jniLibs`. The packer adapts locks and session writes only in the temporary Android
+   copy; if a kernel upgrade fails the compatibility check, verify the new write semantics.
+4. Run `python3 tool/build_android_sqlite.py "$ANDROID_NDK_HOME"` with the same NDK, then build
+   the APK. Verify with `apksigner verify` and `tool/verify_android_apk.py`. The APK unpacks the
+   kernel into app-private storage and decides whether to re-extract on upgrade by the resource
+   SHA-256.
+
+The release package name is `cn.ntars.ai`. Signing secrets come from Actions and an in-place
+upgrade requires the same package name, signature and an allowed version. For local acceptance,
+assemble the Android runtime and set `ORG_GRADLE_PROJECT_ondraPreview=true` before building; the
+package becomes `cn.ntars.ai.mobilepreview`, so both can coexist with separate data. Release builds
+do not set this variable.
 
 ### 7.3 Direct download
 
@@ -275,6 +353,12 @@ Actions → Release build → Run workflow, then grab `ondra-windows` from Artif
 
 Four hard constraints: App Sandbox off (needed to spawn a local subprocess), no native plugins, the GUI locates `dsh` itself, and a separate data directory (`DSH_HOME=~/.ondra/dsh`).
 
+### 7.4.1 dsh-ondra and Ondra-web
+
+- **dsh plugin**: `dsh-plugin/` is the `dsh-ondra` core chat plugin for DeepSeek Harness 0.2.2-rc.5. It injects the Ondra persona voice and minimal local memory and depends only on official cordis. Install with `sh dsh-plugin/install.sh`, or download `dsh-ondra-1.1.0.tgz` from this release and run `dsh plugin --profile <name> add dsh-ondra-1.1.0.tgz`. Market index: <https://raw.githubusercontent.com/ntars/ondra/main/dsh-plugin/market/index.json>.
+- **Browser extension**: `web-extension/` provides `Ondra-web` in sidebar and new-tab forms, with a user-supplied OpenAI-compatible API and no local kernel dependency. `node web-extension/scripts/build.mjs --flutter --package` produces Chromium `.zip` / `.crx`, Firefox `.xpi` and a Safari project / zip, shipped as sideload packages with this release. Store listings, screenshots and privacy policy live in `web-extension/store/`.
+- Both artifacts share `shared/persona/ondra-persona.json` and use the same version and release as Ondra; they do not create plugin- or extension-specific tags. Store submission, AMO signing, Apple notarisation and real-device acceptance are account or manual steps.
+
 ### 7.5 Upgrade and uninstall
 
 Upgrade: replace the `.app`, leave the data directory alone. Uninstall: delete the app and `~/.ondra/` (sessions, memory, backups, logs) — irreversible, so export a backup first.
@@ -288,8 +372,8 @@ A desktop app is not containerised; the web build is static output that can be h
 ## 8. Quick Start
 
 ```sh
-flutter run -d macos            # desktop: can spawn dsh, the right pane really talks
-flutter run -d chrome           # browser preview: no subprocess, the right pane reports it honestly
+flutter run -d macos            # desktop: can spawn dsh, the middle-column chat really talks
+flutter run -d chrome           # browser preview: no subprocess, the middle-column chat reports it honestly
 tool/dev.sh                     # dev preview on 9060 with hot reload (r / R / q)
 ```
 
@@ -300,7 +384,7 @@ npm i -g @deepseek-ai/dsh       # kernel
 export DEEPSEEK_API_KEY=sk-...  # model key
 ```
 
-Expected result: the boot screen shows "空谷 · 记得住，也帮得上", then the three-column shell; ten sidebar items switch pages; the right pane returns text and usage after sending a message.
+Expected result: the boot screen shows "空谷 · 记得住，也帮得上", then the three-column shell; ten sidebar items switch pages; the middle-column chat returns text and usage after sending a message.
 
 The first launch opens a five-step guide. In step 4 ("Connect API"), a custom API has a **Test connection** button: it sends one minimal OpenAI-compatible completion request only to the address you entered (redirects are not followed, so the key cannot be forwarded elsewhere) and reports actionable reasons for bad keys, bad address/model, rate limits or timeouts. Choosing the automatic source now states explicitly that it uses the local Magpie gateway (`127.0.0.1:3425`, with Magpie installed and running) and offers a **Check local gateway** probe; if Magpie is not running, pick the custom API instead.
 
@@ -352,7 +436,7 @@ Hot update: plugin toggles take effect on the next kernel connection; a running 
 
 | Interface | Form | Note |
 |---|---|---|
-| `plugin.json` | manifest | Fields: `id` / `layer` / `closable` / `owner` / `provides` / `depends` |
+| `plugin.json` | manifest | Fields: `id` / `name` / `version` / `kind` / `layer` / `closable` / `owner` / `summary` / `provides` / `depends` |
 | Plugin id rule | naming | `ondra-` prefix with hyphens; Dart files stay snake_case |
 | Injection | `ctx.inject([...], cb)` | Callback injection runs when all services are ready; plain `inject` does not block on unprovided services |
 | Projection | `*_client.dart` | The only layer between UI and plugins |
@@ -375,6 +459,10 @@ Ondra/
 │       ├── ondra-core/           bundled, not closable (UI under ondra-ui/)
 │       ├── ondra-extensions/     bundled, closable
 │       └── ondra-custom/         user-installed
+├── plugin-profile/               bundled plugin-package snapshot (build input, see 7.4)
+├── dsh-plugin/                   DeepSeek Harness plugin dsh-ondra (persona + minimal memory)
+├── web-extension/                Ondra-web sidebar + new-tab extension
+├── shared/persona/               single source for persona and memory contracts
 ├── shared/window_geometry.h      shared native window geometry constants and pure math
 ├── macos/                        native window entry (no title bar, 960×600)
 ├── windows/                      native window entry (960×600 content, min same, centered)
@@ -383,7 +471,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1054 pass / 47 skip (`flutter test`)
+└── test/                         1056 pass / 47 skip (`flutter test`)
 ```
 
 ---
@@ -417,7 +505,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 | Gates and regression | 155 passed / 1 skipped / 156 gates (131 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1054 pass / 47 skip | `flutter test --reporter expanded` |
+| Tests | 1056 pass / 47 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
@@ -494,7 +582,7 @@ All non-commitments.
 - Three checks: `flutter analyze`, `flutter test`, `tool/typecheck_plugins.sh`.
 - Branches: `main` stays buildable; work on `feat/` or `fix/`.
 - Commit messages: `<type>(<scope>): <subject>`, scope from `ui` / `plugin` / `core` / `design` / `docs`.
-- New plugins need `plugin.json`, a README and a dependency entry in the assembly layer.
+- New plugins need `plugin.json` (fields in `docs/api.md`), a README and a dependency entry in the assembly layer; four-category layout, LAYOUT and manifest consistency are checked by `tool/check_layout.py`.
 - Full process in [CONTRIBUTING.md](CONTRIBUTING.md); community expectations in [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 - Contributors and their scopes of responsibility: [CONTRIBUTORS.md](CONTRIBUTORS.md) (Chinese).
 

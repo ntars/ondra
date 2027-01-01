@@ -6,7 +6,7 @@
   "closable": false,
   "owner": "ondra-core",
   "kind": "implementation",
-  "summary": "四维关系 / 五阶段 / 主动额度",
+  "summary": "按角色记录四维关系与五个阶段。主动联系受熟悉度、冷却时间和每日额度限制",
   "provides": [
     "关系与主动服务（内核侧，键 relationship）"
   ],

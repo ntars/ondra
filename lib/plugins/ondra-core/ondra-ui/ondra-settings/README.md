@@ -6,7 +6,7 @@
 | 顺序 | 分类 | 子插件 | 内容 |
 |---|---|---|---|
 | 1 | 通用设置 | `ondra-general/` | 外观（主题 / 语言 / 字号）、权限、启动、通知、浏览（网页白名单入口） |
-| 2 | 通道接口 | `ondra-channels/` | QQ 机器人这类外部通道：开关、凭据、投递策略 |
+| 2 | 模型连接 | `ui/console_sheet.dart`（`ondra-channels/` 保留通道接口声明） | 自动来源走本机 Magpie 网关；自定义 OpenAI 兼容 API 写 `magpie-user-api.patch.yml` 与 `.credentials.yaml`，可测试连接；外部通道凭据由通道插件提供 |
 | 3 | 人设设定 | `ondra-persona/` | 人设包、称呼、**对话**、**记忆与数据**、**语音与音色** |
 | 4 | 关于空谷 | `ondra-about/` | 版本、更新通道、清除缓存、系统权限、**隐私与安全**、**问题反馈**、开源许可 |
 

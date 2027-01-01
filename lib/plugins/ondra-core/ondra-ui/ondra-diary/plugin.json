@@ -1,0 +1,16 @@
+{
+  "id": "ondra-diary",
+  "name": "日记",
+  "version": "0.1.0",
+  "kind": "implementation",
+  "layer": "core",
+  "closable": false,
+  "owner": "ondra-core",
+  "summary": "把对话原文按天落成 raw-days/YYYY-MM-DD.jsonl，不摘要、不截断",
+  "provides": [
+    "ondra-diary 服务（按天原文日记）"
+  ],
+  "depends": [
+    "ondra-ui"
+  ]
+}

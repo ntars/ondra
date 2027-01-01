@@ -52,27 +52,35 @@ class _MemoryArchiveDialogState extends State<MemoryArchiveDialog> {
   bool _busy = false;
   String? _error;
   String? _notice;
+  String? _sessionId;
 
   @override
   void initState() {
     super.initState();
-    memoryScopeChanges.addListener(_checkPersona);
+    _sessionId = currentMemorySessionId;
+    memoryScopeChanges.addListener(_checkScope);
     _request();
   }
 
-  void _checkPersona() {
-    if (widget.persona == currentMemoryPersona) return;
-    memoryScopeChanges.removeListener(_checkPersona);
+  void _checkScope() {
+    if (widget.persona == currentMemoryPersona &&
+        _sessionId == currentMemorySessionId) {
+      return;
+    }
+    memoryScopeChanges.removeListener(_checkScope);
     OndraDialog.close(context);
   }
 
   @override
   void dispose() {
-    memoryScopeChanges.removeListener(_checkPersona);
+    memoryScopeChanges.removeListener(_checkScope);
     super.dispose();
   }
 
-  bool get _current => mounted && widget.persona == currentMemoryPersona;
+  bool get _current =>
+      mounted &&
+      widget.persona == currentMemoryPersona &&
+      _sessionId == currentMemorySessionId;
 
   Future<void> _request({bool restore = false}) async {
     if (_busy || !_current) return;

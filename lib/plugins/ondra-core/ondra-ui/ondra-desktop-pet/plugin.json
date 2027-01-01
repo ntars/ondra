@@ -1,11 +1,15 @@
 {
   "id": "ondra-desktop-pet",
   "name": "桌宠窗",
-  "owner": "ondra",
+  "version": "0.1.0",
   "kind": "implementation",
-  "summary": "把一只宠物放到桌面图标层之下（macOS 独立 NSWindow）",
   "layer": "core",
   "closable": false,
+  "owner": "ondra-core",
+  "summary": "把一只宠物放到桌面图标层之下（macOS 独立 NSWindow）",
+  "provides": [
+    "桌宠窗（原生独立窗口 + 分层立绘）"
+  ],
   "depends": [
     "ondra-ui"
   ],

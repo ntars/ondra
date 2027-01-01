@@ -11,7 +11,7 @@
       "builtIn": false,
       "enabled": true,
       "glyph": "assets/icons/nav_plugin.svg",
-      "desc": "管理角色的周课表、当天安排和日记。",
+      "desc": "管理角色的周课表、当天安排与自动补充；关闭后仍可主动联系。",
       "group": "extensions"
     },
     {
@@ -47,7 +47,7 @@
       "builtIn": true,
       "enabled": true,
       "glyph": "assets/icons/nav_status.svg",
-      "desc": "三栏外壳、左栏菜单、插件注册表与壳状态；界面只认注册表，不认具体页面。",
+      "desc": "三栏外壳、左栏菜单、插件注册表与壳状态。",
       "group": "core"
     },
     {
@@ -76,7 +76,7 @@
     },
     {
       "id": "ondra-persona",
-      "name": "人设",
+      "name": "人设设定",
       "version": "0.1.0",
       "kind": "core",
       "layer": "核心插件",
@@ -88,7 +88,7 @@
     },
     {
       "id": "ondra-memory",
-      "name": "记忆",
+      "name": "记忆星图",
       "version": "0.1.0",
       "kind": "core",
       "layer": "核心插件",
@@ -124,7 +124,7 @@
     },
     {
       "id": "ondra-channel",
-      "name": "通道",
+      "name": "通道接口",
       "version": "0.1.0",
       "kind": "core",
       "layer": "核心插件",
@@ -156,7 +156,7 @@
       "builtIn": true,
       "enabled": true,
       "glyph": "assets/icons/plugin.svg",
-      "desc": "把合作方的模型接口作为一组预设交给模型基座；地址、密钥变量名与模型目录都在这一个插件里，换合作方只改这里。"
+      "desc": "把合作方的模型接口作为一组预设交给模型基座，整包可替换；含北辰 API 注册入口；地址、密钥变量名与模型目录都在这一个插件里，换合作方只改这里。"
     },
     {
       "id": "ondra-model",
@@ -215,7 +215,7 @@
       "builtIn": true,
       "enabled": true,
       "glyph": "assets/icons/more.svg",
-      "desc": "10 个设置分类的容器与取值投影（人设 / 对话 / 记忆 / 语音 / 隐私…）。",
+      "desc": "设置面板：4 个设置分类的容器与取值投影（通用 / 模型连接 / 人设 / 关于）。",
       "group": "core"
     }
   ]

@@ -6,9 +6,9 @@
   "closable": false,
   "owner": "ondra-ui",
   "kind": "implementation",
-  "summary": "设置面板",
+  "summary": "设置面板：4 个设置分类的容器与取值投影（通用 / 模型连接 / 人设 / 关于）",
   "provides": [
-    "设置分类的容器（通用 / 通道 / 人设 / 关于）"
+    "设置分类的容器（通用 / 模型连接 / 人设 / 关于）"
   ],
   "depends": [
     "ondra-ui"

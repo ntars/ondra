@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1054%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1056%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -178,6 +178,10 @@
 | ondra-guide | 使用教程（5 条问答） | ✓ |
 | ondra-logs | 三类日志：真读 transport/ondra-code/window.log，档位接线 | ✓ |
 | ondra-chat | 中栏聊天：附件真发内核、新建真换会话、离线常驻提示 + 重连 | ✓ |
+| ondra-desktop-pet | 桌宠窗：原生独立窗口 + 六层立绘 / 离线姿态 / 系统 TTS | ✓ |
+| ondra-developer | 开发者模式：本轮诊断、高级日志与运行细节（默认关闭） | ✓ |
+| ondra-diary / dream-scheduler / aliases | 内核侧 TS：按天原文日记 / 梦境定时 / 键名对齐垫片 | ✓ |
+| ondra-daily-life | 扩展插件：每日生活周课表 / 当天安排 / 自动补充（可关闭） | ✓ |
 | ondra-settings | 4 类设置（通用 / 模型连接 / 人设设定 / 关于空谷）：模型 API 落 `magpie-user-api.patch.yml` 与 `.credentials.yaml`；人设选择落偏好 | ✓ |
 | ondra-model | 模型网关（TS 运行时侧）：provider / model 解析、校验与默认模型；无 Dart 页面 | ✓ |
 | ondra-store / runtime | TS 内核实现（src/），无 Dart UI | ✓ |
@@ -248,7 +252,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经解析到的 `sqlite3` 命令行 `-json` 读取：`ONDRA_SQLITE3` → 随包运行时 → 平台常见位置 → PATH） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1054 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1056 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -425,19 +429,19 @@ Windows 的运行时装配已接进 `release.yml`：发布 job 先跑
 ## 八、快速开始
 
 ```sh
-flutter run -d macos            # 桌面：能起 dsh 子进程，右栏可真的说话
-flutter run -d chrome           # 浏览器预览：无法起子进程，右栏如实报错
+flutter run -d macos            # 桌面：能起 dsh 子进程，中栏聊天可以真的说话
+flutter run -d chrome           # 浏览器预览：无法起子进程，中栏聊天如实报错
 tool/dev.sh                     # 开发预览：9060 起，带热重载（终端 r / R / q）
 ```
 
-桌面上让右栏真的生成回复，需要两件事：
+桌面上让中栏真的生成回复，需要两件事：
 
 ```sh
 npm i -g @deepseek-ai/dsh       # 内核
 export DEEPSEEK_API_KEY=sk-...  # 模型密钥
 ```
 
-预期结果：启动屏显示「空谷 · 记得住，也帮得上」，进入三栏外壳；左栏十项可切换；右栏发送消息后返回正文与用量。
+预期结果：启动屏显示「空谷 · 记得住，也帮得上」，进入三栏外壳；左栏十项可切换；中栏发送消息后返回正文与用量。
 
 第一次打开会进入五步引导。第 4 步「连接 API」里，选「自定义 API」可点「测试连接」：它只向你填写的地址发一次最小 OpenAI 兼容补全请求（不跟随重定向，避免密钥被带到别处），并按 API Key、地址/模型、限流、超时给出原因。选「自动来源」时界面会明确写明它使用的是本机 Magpie 网关（`127.0.0.1:3425`，需要本机已安装并运行 Magpie），可点「检查本机网关」确认连通性；未运行 Magpie 时请改选自定义 API。
 
@@ -473,7 +477,7 @@ Skill 决定角色的个性和表达。空谷会根据当前对话、关系进�
 
 | 键名 | 类型 | 默认值 | 必填 | 作用 |
 |---|---|---|---|---|
-| `DEEPSEEK_API_KEY` | 环境变量 | 无 | 右栏对话时需要 | 模型密钥 |
+| `DEEPSEEK_API_KEY` | 环境变量 | 无 | 聊天时需要 | 模型密钥 |
 | `MAGPIE_API_KEY` | 环境变量 | 应用注入占位值 `local-loopback` | 否 | 本机网关凭据；空值会让手工路由直接失败 |
 | `DSH_HOME` | 环境变量（子进程注入） | `~/.ondra/dsh` | 否 | 内核数据目录 |
 | `ONDRA_DSH_HOME` | 环境变量 | 无 | 否 | 覆盖 `DSH_HOME` |
@@ -489,7 +493,7 @@ Skill 决定角色的个性和表达。空谷会根据当前对话、关系进�
 
 | 接口 | 形态 | 说明 |
 |---|---|---|
-| `plugin.json` | 清单 | 字段：`id` / `layer` / `closable` / `owner` / `provides` / `depends` |
+| `plugin.json` | 清单 | 字段：`id` / `name` / `version` / `kind` / `layer` / `closable` / `owner` / `summary` / `provides` / `depends` |
 | 插件 id 规则 | 命名 | `ondra-` 前缀 + 连字符；Dart 文件名仍用 snake_case |
 | 注入 | `ctx.inject([...], cb)` | 回调式注入，服务全部就绪后执行；普通 `inject` 对未 provide 的服务不阻塞 |
 | 投影 | `*_client.dart` | 界面与插件之间唯一一层，页面不直接 import 插件内部 |
@@ -514,6 +518,7 @@ Ondra/
 │       ├── ondra-core/           随包默认、不可关闭（UI 全在 ondra-ui/ 下）
 │       ├── ondra-extensions/     随包默认、可关闭
 │       └── ondra-custom/         用户自装
+├── plugin-profile/               随包插件包快照（构建输入，见 8.4）
 ├── dsh-plugin/                   DeepSeek Harness 插件 dsh-ondra（人格 + 最小记忆）
 ├── web-extension/                Ondra-web 侧边栏 + 新标签页扩展
 ├── shared/persona/               人格与记忆契约单源
@@ -525,7 +530,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1054 pass / 47 skip（`flutter test`）
+└── test/                         1056 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -558,7 +563,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 155 通过 / 1 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1054 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1056 通过 / 47 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -567,7 +572,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 
 ## 十三、安全与隐私
 
-- **默认不联外网**：右栏默认走本机网关 `127.0.0.1:3425`。
+- **默认不联外网**：聊天默认走本机网关 `127.0.0.1:3425`。
 - **密钥不进快照**：`.credentials.yaml` 明确排除在备份范围外；`logs/`、`cache/`、`tmp/`、`node_modules/` 同样不收。
 - **沙箱关闭的代价**：为拉起本机子进程与读写用户目录，macOS 沙箱关闭，因此不上架 App Store、直接分发。
 - **网页浏览有白名单**：`ondra-browser` 仅打开白名单内地址，且被动触发、左栏无入口。
@@ -596,7 +601,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 
 | 问题 | 影响范围 | 临时规避 | 跟踪 |
 |---|---|---|---|
-| Web 端无法连内核 | 右栏在浏览器里不可用 | 使用桌面端 | 设计边界 |
+| Web 端无法连内核 | 中栏聊天在浏览器里不可用 | 使用桌面端 | 设计边界 |
 | Android 仅保持一条连接 | 切换角色时需要重连 | 需要多个角色并行回复时使用桌面端 | [角色切换说明](docs/desktop-personas.md) |
 
 ### 15.2 未实现功能
@@ -637,7 +642,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 - 自检三件套：`flutter analyze`、`flutter test`、`tool/typecheck_plugins.sh`。
 - 分支模型：`main` 保持可构建；改动走 `feat/`、`fix/` 分支。
 - 提交信息：`<type>(<scope>): <subject>`，scope 取 `ui` / `plugin` / `core` / `design` / `docs`。
-- 新增插件须提供 `plugin.json` 与 README，并在装配层登记依赖。
+- 新增插件须提供 `plugin.json`（字段见 `docs/api.md`）与 README，并在装配层登记依赖；四类目录、LAYOUT 与 manifest 的一致性由 `tool/check_layout.py` 检查。
 - 详细流程见 [CONTRIBUTING.md](CONTRIBUTING.md)，行为准则见 [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)。
 - 贡献者及其职责范围见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 
