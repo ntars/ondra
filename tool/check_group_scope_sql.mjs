@@ -52,17 +52,20 @@ const repo = new MemoryRepository(store, completeConfig({}), log, () => NOW, {})
 repo.ensure();
 
 /** 写一条事实；`chatId` 是作用域的唯一来源。 */
-function write(text, chatId, category = 'person') {
-    return repo.writeFact({ text, category, salience: 60, chatId }, undefined, NOW);
+function write(text, chatId, category = 'person', at = NOW) {
+    return repo.writeFact({ text, category, salience: 60, chatId }, undefined, at);
 }
+
+const DAY_MS = 86_400_000;
 
 try {
     const a = write('甲群约定周六爬山', 'group:A', 'plan');
     const b = write('乙群约定周日看展', 'group:B', 'plan');
     const priv = write('用户在私聊里说怕高', 'private:u1');
     const pub = write('她写给空间的一段话', 'qzone');
-    const written = [a, b, priv, pub].filter(record => record?.id !== undefined);
-    check(written.length === 4, '四种作用域都写进去了', `只写进去 ${written.length} 条`);
+    const legacy = write('旧群记忆缺群号', 'group:', 'plan');
+    const written = [a, b, priv, pub, legacy].filter(record => record?.id !== undefined);
+    check(written.length === 5, '五种作用域（含缺群号旧群）都写进去了', `只写进去 ${written.length} 条`);
 
     const idsOf = rows => new Set(rows.map(row => row.id));
     const inA = idsOf(repo.listFacts({ scopes: ['private', 'owner', 'public', 'group:A'] }));
@@ -77,6 +80,7 @@ try {
     check(inA.has(priv.id) && inA.has(pub.id), '群窗口仍看得到 private / owner / public（她记得的是「你」）', '群窗口把默认三档也隔离掉了');
     check(!defaults.has(a.id) && !defaults.has(b.id), '默认注入面不含任何群记忆（§6.7.3 C4/C6）', '群记忆漏进了默认私聊注入面');
     check(defaults.has(priv.id) && defaults.has(pub.id), '默认注入面仍含私聊与公开记忆', '默认注入面丢了私聊或公开记忆');
+    check(!inA.has(legacy.id) && !inB.has(legacy.id) && !defaults.has(legacy.id), '缺群号的老群记录对任何窗口都不可见（不猜归属）', '缺群号的老群记录漏进了某个窗口');
 
     /*
      * 「scope 进 SQL 条件」而不是「拉全量再后置过滤」：
@@ -96,6 +100,21 @@ try {
     // 群窗口传空 id 时退回默认三档：空 id 不能成为万能 key。
     const empty = idsOf(repo.listFacts({ scopes: ['private', 'owner', 'public', 'group:'] }));
     check(!empty.has(a.id) && !empty.has(b.id), '空的 group id 不捞出任何群记忆', '空 group id 成了万能 key');
+    check(!empty.has(legacy.id), '空 group id 也不捞出缺群号的老群记忆', '空 group id 捞出了缺群号老记录');
+
+    // ⑧ 今天想起来的（dueForResurfacing）也必须按 scope 查询，不能拿别的群最低曝光的条目占名额。
+    const oldA = write('甲群很久以前的事', 'group:A', 'event', NOW - 40 * DAY_MS);
+    const oldB = write('乙群很久以前的事', 'group:B', 'event', NOW - 45 * DAY_MS);
+    const oldPriv = write('私聊很久以前的事', 'private:u1', 'event', NOW - 50 * DAY_MS);
+    const resurfaceA = repo.dueForResurfacing(30, 5, { scopes: ['private', 'owner', 'public', 'group:A'] });
+    const resurfaceIdsA = idsOf(resurfaceA);
+    check(resurfaceIdsA.has(oldA.id), '群 A 窗口的「今天想起来的」能选到本群低曝光记忆', `实际 ${[...resurfaceIdsA].join(',')}`);
+    check(!resurfaceIdsA.has(oldB.id), '群 A 窗口的「今天想起来的」选不到乙群记忆', '乙群低曝光记忆漏进甲群');
+    check(resurfaceIdsA.has(oldPriv.id), '群 A 窗口的「今天想起来的」仍含 private 低曝光记忆', '群 A 窗口丢了 private 低曝光记忆');
+    const resurfaceDefault = idsOf(repo.dueForResurfacing(30, 5, { scopes: ['private', 'owner', 'public'] }));
+    check(!resurfaceDefault.has(oldA.id) && !resurfaceDefault.has(oldB.id), '默认窗口的「今天想起来的」不含任何群记忆', '默认窗口「今天想起来的」漏出群记忆');
+    check(resurfaceDefault.has(oldPriv.id), '默认窗口的「今天想起来的」含 private 记忆', '默认窗口丢了 private 低曝光记忆');
+    check(Array.isArray(repo.dueForResurfacing(30, 5)) && repo.dueForResurfacing(30, 5).length >= 3, '不传 scopes 时 dueForResurfacing 保持旧行为（向后兼容）', 'dueForResurfacing 旧调用签名失效');
 }
 catch (error) {
     fail.push(`真库操作抛错：${error instanceof Error ? error.message : String(error)}`);

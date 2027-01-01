@@ -502,7 +502,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 
 | Item | Result | Condition |
 |---|---|---|
-| Gates and regression | 154 passed / 2 skipped / 156 gates (131 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
+| Gates and regression | 155 passed / 2 skipped / 157 gates (132 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
 | Tests | 1049 pass / 64 skip | `flutter test --reporter expanded` |
@@ -550,7 +550,7 @@ Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 24.9+. Mi
 
 | Feature | Reason | Status |
 |---|---|---|
-| Group-chat lookback and member permissions | Group scope is excluded from default injection; group lookback and visibility permissions are not implemented | Unscheduled |
+| Group-chat lookback and member permissions | Read side enabled: session metadata (bot-core `threadKey` / `chatType`+`chatId` / `groupId` / explicit `scope`) resolves to a window scope (group chat → `group:<group id>`; private/desktop → default three scopes) and is passed through `prompt-inject` to `memory-recall` as `request.scope`; `loadCorpus` puts the whitelist into the `listFacts` query condition and the index cache key carries the scope. Group windows see their own group plus `private`/`owner`/`public`; non-group/unknown windows see no group memory; empty/bad group ids and conflicting metadata fall back to the default three scopes; hidden entries are counted in `hidden` and a `scope-hidden` degradation note. Remaining: `memory_fact` has no member/sender column, so member-level permissions are not implemented (safe default is group-level scope; sender is only used for thread isolation); vector / recognition / humanlike fixed recall still exclude group; intake/extraction write side does not yet tag group-session facts as `group:<id>` | Done (read side and group-level permissions; member-level and write side to extend) |
 | Multi-event ownership | Enabled: event member table primary key is now `(fact_id, event_id)` with an `is_primary` marker; legacy single-PK SQLite databases migrate in a transaction during kernel ensure and the read-only views are rebuilt; the memory chain shows the primary event and additional events in separate sections; remaining: recall grouping still picks the primary event deterministically, event ids have no titles, the JSONL backend is not wired into the graph, and real-device legacy upgrades should be backed up first | Done (remaining items to extend) |
 | Multi-user and cloud sync | Conflicts with the local-data positioning | Not planned |
 
@@ -569,6 +569,7 @@ Follows Keep a Changelog and semantic versioning.
 | Windows package bundling the runtime and exe installer | `1.0.0` | Delivered |
 | Native window sizing on Windows / Linux | Next stable release | Implemented |
 | End-to-end memory pipeline visualisation | Next stable release | Chain view, per-turn recall timeline, strict persona/session attribution for tagged logs, per-item scoring plus per-channel path/factor persistence, event stage chain and multi-event ownership (composite key / migration / views / UI sections) done (remaining: primary-event recall grouping, event titles, real-device legacy upgrade check) |
+| Group-chat lookback and member permissions | Next stable release | Group-window read path (prompt-inject session scope → memory-recall `loadCorpus` / scope-bearing index cache key) and group-level scope permissions done (remaining: member-level permissions, write-side group scope tagging, group support in vector/recognition channels) |
 | Frame-rate and cold-start benchmarks | Next stable release | Baseline done (real-device FPS pending) |
 | Real-user onboarding | Next stable release | Model connection test and gateway guidance done (first real-user walkthrough / installer check pending) |
 

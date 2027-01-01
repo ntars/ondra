@@ -11,7 +11,7 @@
 
 ## 2. 发布前检查
 
-1. 门禁与回归全绿（`tool/` 下脚本：131 JS + 23 Python + 1 shell + 1 Dart；当前实测 154 通过 / 2 跳过 / 156 道门禁，0 失败；本机未装配 runtime 时两道运行时门禁按 SKIP 计）。
+1. 门禁与回归全绿（`tool/` 下脚本：132 JS + 23 Python + 1 shell + 1 Dart；当前实测 155 通过 / 2 跳过 / 157 道门禁，0 失败；本机未装配 runtime 时两道运行时门禁按 SKIP 计）。
 2. `flutter test` 通过（1049 pass / 64 skip 为基线；本机未装配 runtime 时 17 个运行时集成测试跳过）。
 3. `CHANGELOG.md` 写入本版小节，`pubspec.yaml` 版本号递增并带构建号。
 4. 平台相关功能核对 `docs/features.md` 与 `docs/platforms.md` 的降级列。

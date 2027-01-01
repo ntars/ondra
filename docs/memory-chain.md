@@ -116,6 +116,33 @@
   只落盘了 `weight` / `via` / `score`），界面明确标注「旧日志没有逐条打分/路径明细」；
   **旧日志或未升级内核的记录**没有 `session/persona` 字段，只能按旧格式降级。
 
+## 群聊回看与窗口 scope
+
+- 窗口 scope 由会话元数据解析：`ondra-bot-core` 的 `threadKey` 形状为
+  `<platform>:<botId>:<chatType>:<chatId>[#<senderId>]`，群聊取 `chatId` 作为群 id，
+  `#senderId` 只用于线程隔离、不参与可见范围；宿主 session 元数据还支持
+  `chatType`+`chatId`、`groupId`、显式 `scope`（可位于 `metadata` / `meta` / `header` /
+  `options` / `chat` / `group` 下）。私聊与桌面会话退回默认三档。
+- `prompt-inject` 的 `lib/scope.js` 是 `memory-recall/lib/scope-model.js` 的结构对位镜像
+  （§18.5 不跨插件 import，由 `tool/check_group_scope_wiring.mjs` 对拍）：群窗口可见
+  「本群 `group:<id>` + `private`/`owner`/`public`」，非群/未知窗口看不到任何群记忆；
+  空/坏群 id、缺失群号的老群记录与互相冲突的元数据一律退回默认三档（空 id 不是万能 key，
+  sender 不顶包）。
+- 接线：`prompt-inject` 把 `scope` 放进请求并透传给 `inject-dedupe.begin()`（去重服务透传
+  `request.scope`）与 `Injection.render()`；`blocks.js` 把 `scope` 传给 `recall.search()`，
+  并把 `visibleScopes(windowScope)` 交给 `listFacts()` / `dueForResurfacing()`（scope 进
+  查询条件，不硬编码三档、不拉全量再过滤）；`service.js` 用 `recordVisible()` 取代旧的
+  `row.scope === 'group'` 一刀切，隐藏条目写进 `plan.hidden` 与 `scope-hidden` 降级说明并
+  计数（不写记忆正文）。`memory-recall` 的 `loadCorpus(windowScope)` 与
+  `ensureIndex(corpus, at, windowScope)`（缓存键带 scope）按窗口走，`lookupIndex` 复用同一份
+  窗口语料。
+- 成员权限边界：`memory_fact` 没有成员/发送者列，成员级权限未实现，安全默认是群级 scope
+  （同群共享本群记忆，跨群/跨会话不进来）；`private`/`owner`/`public` 在群窗口仍可见是
+  D-11 的刻意取舍。
+- 仍未做：采集/提炼写入侧尚未把群会话事实标成 `group:<id>`；向量 / recognition 索引与
+  humanlike 固定回忆仍排除 `group`（群窗口召回目前走字面/图谱通道）；`private` 档内部仍不能
+  按不同私聊会话区分。
+
 ## 事件成员与阶段链
 
 数据来源与现状（以代码与真实视图为准）：
@@ -185,6 +212,11 @@
   行尾的逐条 `weight` / `via` / `score` / `paths` / `fac` / `inject` / `ifac`（旧字段顺序
   不变、召回条目带真实通道/路径/因子、非召回写 `-`、三种未装入原因都带元数据、坏值/非数字
   写 `-`、路径通道去重与最多 8 条/限长 24 字符、五/六因子固定 5/6 项、正文/查询/密钥不入账）。
+- 群聊回看与窗口 scope：`test/group_scope_injection_test.mjs` 用真实 `Injection.render()` +
+  真实 `MemoryRepository` / `RecallRepository`（内存 SQLite）覆盖群窗口只看本群 + 默认三档、
+  私聊/桌面窗口排除群记忆、空/坏群 id 与缺群号旧记录降级、缓存键带 scope、去重透传与
+  `plan.hidden` 计数；`tool/check_group_scope_wiring.mjs` 对拍两侧 scope 镜像、解析 bot-core
+  `threadKey` 与宿主 session 元数据、验证白名单过滤计数与源码接线反证。
 - 只读约束：Dart 侧仍全部走 `v_*` 视图（`tool/check_dart_table_access.py`），日志只读；
   新增逻辑不触碰 `memory_fact` / `memory_link` 基表，不写日志或数据库。
 

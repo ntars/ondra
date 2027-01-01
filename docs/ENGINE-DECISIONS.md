@@ -440,8 +440,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 ## D-11 群聊隔离：权限模型与回看路径一起做（手册 §17）
 
-**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `部分`
-（负面保证已成立：默认注入面排除 `group`；**未做**：群内回看的重建路径与「谁能看」的权限模型）。
+**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读取侧与群级权限；成员级与写入侧未做）`
+（默认注入面继续排除 `group`；本轮已接上群窗口回看重建与「谁能看」的权限模型，剩余边界见下）。
 
 ### 两半必须一起做
 
@@ -475,12 +475,63 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 `private` / `owner` 记忆在**群窗口里仍然可见**：她记得「你」这个人，这是陪伴体的前提；
 隔离的是**群的记忆**，不是「对你的记忆」。如果反过来，用户会在群里遇到一个完全不认识自己的她。
 
+### 第十七轮落地：真实链路与接线
+
+**会话如何标识窗口**（以代码为准）：
+
+- `ondra-bot-core` 的 `threadKeyOf()` 把入站事件归一成
+  `<platform>:<botId>:<chatType>:<chatId>[#<senderId>]`；群聊的群 id 是 `chatId`，
+  `#senderId` 只用于同群不同人的线程隔离，**不是**群 id，也不参与可见范围。
+- 宿主会话把窗口元数据放在 `context.agent?.session`（或 `context.session`）及其
+  `metadata` / `meta` / `header` / `options` / `chat` / `group` 里；可识别
+  `threadKey`、`chatType`+`chatId`、`groupId`、显式 `scope`。
+- `ondra-prompt-inject` 新增 `lib/scope.js`（`memory-recall/lib/scope-model.js` 的
+  结构对位镜像，§18.5 不跨插件 import）：`windowScopeOf(context)` 解析出窗口 scope
+  （群聊 `group:<群id>`；私聊 `private`；桌面/未知 `undefined` 即默认三档）。
+  空/坏群 id、冲突元数据（例如私聊却声明 `group:A`）一律退回默认三档，绝不拿 sender 顶包。
+- `prompt-inject/lib/index.js` 的 `textForPrompt()` 把 `scope` 放进请求，经
+  `inject-dedupe.begin()`（透传 `request.scope`）或直接 `Injection.render()` 进入装箱；
+  `blocks.js` 把 `scope` 传给 `recall.search()`，并把 `visibleScopes(windowScope)` 交给
+  `core.listFacts()` / `dueForResurfacing()`，不硬编码三档、不拉全量再过滤。
+- `prompt-inject/lib/service.js` 用 `recordVisible(row, windowScope)` 取代旧的
+  `row.scope === 'group'` 一刀切；`memory_fact` 的核心行形状是 `scope='group'` +
+  `scopeGroup='<id>'`，由 `recordScopeOf()` 折算；缺群号的老群记录返回 `'group'`
+  （不可见，不按 public 漏出）。隐藏条目写进 `plan.hidden` 与 `scope-hidden` 降级说明并计数。
+- `memory-recall/lib/service.js` 的 `evaluate()` 读取 `request.scope`，`loadCorpus(windowScope)`
+  直接把 `[...visibleScopes(windowScope)]` 放进 `listFacts({ scopes })`；`ensureIndex()` 的
+  缓存键来自 `corpusKeyOf(windowScope)`（甲群/乙群不互相复用）；`lookupIndex()` 复用同一份
+  按窗口读出的语料，不另建跨群索引。`memory-core` 的 `dueForResurfacing()` 也支持
+  `options.scopes` 走同一套 SQL scope 条件（含 `scope_group`）。
+
+**成员权限边界（如实记录）**：`memory_fact` 没有成员/发送者列，所以没有实现
+「同群内按成员可见」的成员级权限，也不假装实现了。安全默认是**群级 scope**：
+同群成员共享本群 `group:<id>` 记忆，其他群/其他会话内容不进来；`private`/`owner`/`public`
+在群窗口仍可见（刻意取舍）。`sender` 只保留在 bot-core 线程键里做线程隔离。
+
+**仍未做（不藏）**：
+
+- 写入侧：`memory-intake` / `memory-extract` 尚未把群会话提炼出的事实标成
+  `chatId: 'group:<id>'`（当前默认仍落 `private`）；本轮只完成回看读取与可见性权限。
+- 向量 / recognition 索引与 humanlike 固定回忆仍按默认三档排除 `group`（它们的服务接口
+  不带窗口 scope）；群窗口召回目前走字面/图谱通道。
+- `private` 档内部仍无法按私聊会话区分（见 D-15 的既有警告）。
+
 ### 验证
 
-`node tool/check_group_scope_isolation.mjs`（24 项）：默认面/群面白名单、空 id 退化、
-跨群不可见、私聊记忆在群窗口可见、老数据按 public、缓存键三组互不相同、
-`loadCorpus('group:A')` 的查询条件真的带 `group:A` 且不带 `group:B`、
-源码层不许退回硬编码三档。
+- `node tool/check_group_scope_isolation.mjs`（40 项）：默认面/群面白名单、空 id 退化、
+  跨群不可见、私聊记忆在群窗口可见、老数据按 public、核心行 `scope+scopeGroup` 折算与
+  缺群号不可见、缓存键三组互不相同、`loadCorpus('group:A')` 的查询条件真的带 `group:A`
+  且不带 `group:B`、源码层不许退回硬编码三档，并核对 `lookupIndex` 复用窗口语料。
+- `node tool/check_group_scope_sql.mjs`（20 项，真 SQLite）：真库写 `group:A`/`group:B`/
+  `private`/`qzone`/缺群号旧群，验证跨群隔离、默认面排除群、`scope_group` 真落行、
+  空 `group:` 不万能、缺群号旧记录任何窗口不可见，以及 `dueForResurfacing` 按 scope 查询。
+- `node tool/check_group_scope_wiring.mjs`（50 项）：prompt-inject 的 scope 镜像与
+  memory-recall `scope-model` 逐项对拍；bot-core `threadKey` / 宿主 session 元数据解析；
+  同群不同 sender 同窗口、sender 不顶包、空/坏 id 与冲突降级；`Injection.render()` 按
+  scope 白名单过滤、隐藏计数与降级说明、日志不泄露正文；源码接线与旧写法反证。
+- `node --test test/group_scope_injection_test.mjs`（4 个测试）：用真实 `Injection.render()`
+  + 真实 `MemoryRepository` / `RecallRepository`（内存 SQLite）跑端到端群窗口回看、
+  跨群/默认窗口隔离、空/坏 id 降级、缓存键、去重透传与 `plan.hidden` 计数。
 
 ---
 
@@ -608,7 +659,7 @@ limit 夹紧、**查询无副作用**（表行数前后一致、被撤回条目�
 
 ## D-15 「门禁绿」不等于「真机通」：群隔离的假 core 陷阱
 
-`check_group_scope_isolation.mjs` 24 项全绿。它用假 core **记录** `query.scopes`，
+`check_group_scope_isolation.mjs` 24 项全绿（现 40 项）。它用假 core **记录** `query.scopes`，
 断言群窗口把 `group:A` 传到了查询里。但真内核走的是另一条路：
 
 - `memory-core/lib/repository.js` 的 `FACT_SCOPES` 只有四个粗档，
@@ -631,9 +682,10 @@ limit 夹紧、**查询无副作用**（表行数前后一致、被撤回条目�
 `in`（两者互斥会得到空集）。`group:` 后为空直接忽略，空 id 不能是万能 key。
 旧库里群 id 为空的历史记忆不进群窗口——无法证明属于本群就不给，不猜归属。
 
-**验证**：`tool/check_group_scope_sql.mjs` 12 项全绿（甲乙群互不可见、群窗口仍见
+**验证**：`tool/check_group_scope_sql.mjs` 当前 20 项全绿（甲乙群互不可见、群窗口仍见
 private/public、默认面不含群记忆、`scope_group` 真落行上、按群 id 单条件命中唯一行、
-空 `group:` 不万能）；旧库补列路径另测过：用旧 spec 建表后 `ensure()` 补回列、
+空 `group:` 不万能、缺群号旧记录任何窗口不可见、`dueForResurfacing` 按 scope 查询）；
+旧库补列路径另测过：用旧 spec 建表后 `ensure()` 补回列、
 无 duplicate/ensure-failed issue、补列后可正常写 `group:OLD`。
 
 ---
