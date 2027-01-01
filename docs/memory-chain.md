@@ -90,7 +90,7 @@
 - 读取视图（本轮新增，归 `ondra-memory-core` 的 `EXTRA_DDL`，内核每次 `ensure()` 会 `CREATE VIEW IF NOT EXISTS`，旧库重启内核后补齐）：
   - `v_event_members`：稳定列 `fact_id, version_id, event_id, owner_key, session_id, stage, at, ordinal`。
   - `v_event_member_annotations`：`fact_id, annotations`。单独成视图是因为旧库没开过标注时表没有 `annotations` 列，若把它并进主视图会让整条查询因缺列失败。
-- 读取与可见性边界：`loadMemoryEventSnapshot(visibleIds, personaId)` 只查上述视图。先按 `owner_key = 当前角色` 且 `fact_id in 当前星图可见快照 ids` 取当前事实的主事件，再按同 `owner_key`、`event_id` 和该事件的 `session_id` 取同事件成员；只有仍在当前可见快照内的事实会展示正文和参与排序，其他角色、其他会话、已归档/删除/超出星图 64 条的成员只计数、不返回 id 或正文。
+- 读取与可见性边界：`loadMemoryEventSnapshot(visibleIds, personaId)` 只查上述视图。先按 `owner_key = 当前角色` 且 `fact_id in 当前星图可见快照 ids` 取当前事实的主事件，再按同 `owner_key`、`event_id` 和该事件的 `session_id` 取同事件成员；只有仍在当前可见快照内的事实会展示正文和参与排序，同角色同会话但不在快照里的成员只计数、不返回 id 或正文；其他角色、其他会话的成员不读取也不展示。
 - 可选标注：仅当开关开启时查询 `v_event_member_annotations`，只展示摘要（报告/感受/猜测、聚焦、涉及人物、有变化、期间发生 N 件），不展开原文坐标或匿名人物编号；坏 JSON 行忽略并说明数量；开关关闭或缺少标注列/视图时明确提示，主事件成员仍可显示。
 - 降级语义：缺库、缺 `v_event_members` 视图（旧库未重启内核）、缺 `memory_event_member` 表（尚未发生事件整理）、旧表缺阶段链列、坏行/跨会话冲突行分别给出说明并跳过，不伪造阶段或成员；没有登记事件成员时显示「这条记忆没有登记事件成员/阶段」。
 
@@ -120,7 +120,7 @@
   旧格式标注、隐藏其他角色/会话、会话未知降级、选入/未装入原因、折叠展开、点击跳
   「记忆链路」、无日志空态、只有其他角色记录、读取失败。
 - 事件阶段链：`test/memory_event_test.dart` 用临时 SQLite 建 `memory_event_member` 与只读视图，
-  覆盖可见成员/阶段顺序、其他角色/会话/不可见成员过滤与计数、开关关闭不读标注、开启读摘要
+  覆盖可见成员/阶段顺序、其他角色/会话过滤与同会话不可见成员计数、开关关闭不读标注、开启读摘要
   与坏标注忽略、配置字段自动识别、缺库/缺视图/缺表/旧表缺列/缺标注列降级；widget 覆盖
   事件/阶段/成员顺序/标注展示、点击同事件成员切换与返回、无事件与开关关闭空态、旧库与
   读取失败降级。

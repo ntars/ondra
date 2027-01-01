@@ -199,6 +199,47 @@ void main() {
       expect(bad.note, contains('没有对应的预算行'));
     });
 
+    test('坏预算行先收口上一轮，后续明细不会并进旧轮', () {
+      final parsed = parseInjectionLogLines('''
+2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=50 dropped=0 over=no
+2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=user chars=40
+2026-12-11 10:00:05 INFO [ondra.prompt-inject] inject.budget=bad entries=1 chars=50 dropped=0 over=no
+2026-12-11 10:00:05 INFO [ondra.prompt-inject] inject.src id=mem:f2 block=recall lib=memory_fact by=user chars=40
+2026-12-11 10:00:10 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=50 dropped=0 over=no
+2026-12-11 10:00:10 INFO [ondra.prompt-inject] inject.src id=mem:f3 block=recall lib=memory_fact by=user chars=40
+'''.split('\n'));
+      expect(parsed.turns, hasLength(2));
+      expect(parsed.turns.first.sources.single.factId, 'f3');
+      expect(
+        parsed.turns.last.sources.map((e) => e.factId),
+        ['f1'],
+        reason: '坏预算行之后的 mem:f2 不能并进上一轮',
+      );
+      expect(parsed.note, contains('无法解析'));
+      expect(parsed.note, contains('没有对应的预算行'));
+    });
+
+    test('日志超过读取上限时标出 truncated（即使轮数不足 50）', () async {
+      final path = '${tmp.path}/large.log';
+      final pad = '2026-12-11 09:00:00 INFO [ondra.other] '
+          '${'x' * 1000}\n';
+      final buffer = StringBuffer();
+      for (var i = 0; i < 600; i++) {
+        buffer.write(pad);
+      }
+      buffer.write(
+        '2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.budget=800 entries=1 chars=50 dropped=0 over=no\n',
+      );
+      buffer.write(
+        '2026-12-11 10:00:00 INFO [ondra.prompt-inject] inject.src id=mem:f1 block=recall lib=memory_fact by=user chars=40\n',
+      );
+      await File(path).writeAsString(buffer.toString());
+      final timeline = await loadMemoryInjectionLog(logPath: path);
+      expect(timeline.turns, hasLength(1));
+      expect(timeline.turns.single.sources.single.factId, 'f1');
+      expect(timeline.truncated, isTrue, reason: '超过 512KB 只读尾部必须标注');
+    });
+
     test('按当前星图过滤：只展开可见事实，其他角色/缺失事实只计数', () {
       final raw = parseInjectionLogLines(_log.split('\n'));
       const snapshot = MemorySnapshot(
@@ -408,6 +449,29 @@ void main() {
       expect(inDialog(find.textContaining('已隐藏 1 轮属于其他角色')), findsOneWidget);
       expect(inDialog(find.textContaining('已隐藏 1 轮属于同角色其他会话')), findsOneWidget);
       expect(inDialog(find.textContaining('有 1 轮写了 session/persona 但值缺失')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
+    testWidgets('旧格式隐藏轮次只提示一次，说明文案不再声称日志没有角色编号', (tester) async {
+      await pumpDialog(
+        tester,
+        snapshot: _attributionSnapshot,
+        timeline: parseInjectionLogLines(
+          '''
+2026-12-12 09:00:00 INFO [ondra.prompt-inject] inject.budget=300 entries=1 chars=20 dropped=0 over=no
+2026-12-12 09:00:00 INFO [ondra.prompt-inject] inject.src id=mem:not-visible block=recall lib=memory_fact by=user chars=20
+$_attributedLog'''
+              .split('\n'),
+        ),
+        persona: 'p1',
+        sessionId: 'ondra-1',
+      );
+      expect(inDialog(find.textContaining('已隐藏 1 轮')), findsOneWidget);
+      expect(inDialog(find.textContaining('日志不含角色编号')), findsNothing);
+      expect(
+        inDialog(find.textContaining('新格式日志按当前角色与会话严格归属')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 

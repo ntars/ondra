@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1051%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1054%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -45,11 +45,11 @@ That value is immediate for left-behind children, empty-nest elders and others w
 
 Every image below is a real render of the web build in **light mode** at a 1440×900 viewport: headless Chrome straight out of the page, no compositing, no retouching. The conversation, memories, sessions and backups in them are a **fixed demo fixture used only for screenshots** (`?demo=1`, off by default) — nobody's real data. The same code inside the desktop app shows real readings from `~/.ondra`.
 
-Three columns are the shape of the interface: navigation (200) · current page (480+) · the conversation with them (280, collapsible). Collapse the right column and the middle one widens; collapse the left one and a rounded button in the top-left corner brings it back.
+Three columns are the shape of the interface: navigation (200) · current page (480+, the first is **chat**) · the **status panel** (280, fixed) — no matter which sidebar item is selected, the right column always answers "how is Ondra right now". The right column can be collapsed at any time; when collapsed the middle column widens, and when the left column is collapsed a rounded button in the top-left corner brings it back.
 
 ![Status: memory and session counts, vitals, three monitoring sources](docs/images/en/ui-status.png)
 
-**Status** — the landing page. The middle column is their "now": memory points, sessions, backups, enabled plugins, plus vitals (memory settled rate, emotion intensity, context budget, backup freshness) and three monitoring sources (conversation, plugin events, host events). With no data source the four counters show `0` and one line of explanation rather than invented numbers. "Kernel assembly: clean" counts degraded items in this boot — whether the kernel is up is a different question from which model provider you picked.
+**Chat and status panel** — the default landing page. The middle column is where you talk to them (input box at the bottom with a usage bar); the right column is always the status panel, no matter which sidebar item is selected: memory points, sessions, backups, enabled plugins, plus vitals (memory settled rate, emotion intensity, context budget, backup freshness) and three monitoring sources (conversation, plugin events, host events). With no data source these counters show `0` and one line of explanation rather than invented numbers. "Kernel assembly: clean" counts degraded items in this boot — whether the kernel is up is a different question from which model provider you picked.
 
 ![Memory graph: memory points rendered as neurons](docs/images/en/ui-memory.png)
 
@@ -128,7 +128,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 | Limitation | Scope | Mitigation |
 |---|---|---|
 | Sandbox disabled on macOS | Cannot ship on the Mac App Store | Distribute a `.dmg` directly; documented in README and build script |
-| No subprocess on web | The right pane cannot reach the local kernel and says so | Use the desktop build |
+| No subprocess on web | The middle-column chat cannot reach the local kernel and reports it honestly | Use the desktop build |
 | Android kernel | The bundled Node runtime and native modules require ARM64 | Use the ARM64 APK on a compatible device |
 
 ---
@@ -137,7 +137,7 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 
 | Feature | Trigger | Result |
 |---|---|---|
-| Three-column shell | Launch | 200 sidebar + 480 content + 280 chat, 960×600 content area |
+| Three-column shell | Launch | 200 sidebar + 480 content (chat first) + 280 status panel, 960×600 content area |
 | [Desktop persona switching](docs/desktop-personas.md) | Select a name above the chat | Each reply returns to its original chat. Drafts, unread counts and background activity settings stay with each persona. Up to 10 personas can be active. |
 | Android chat | Switch personas from the chat screen | The phone connects to the last persona selected and resumes that conversation. |
 | Chat rhythm | Choose immediate delivery or wait 2 seconds (default) or 5 seconds | Messages sent in quick succession share one request. Drafts stay local. If you stop a reply, the bundled kernel keeps only the bubbles already shown. |
@@ -149,8 +149,14 @@ The UI is a runtime client, not a plugin framework. There is exactly one plugin 
 | Backups and timeline | Open "Backups" | Content-addressed snapshots; the timeline takes the window, wheel / arrow keys to travel, `⏎` restore, `esc` exit |
 | Memory import/export | Open "Transfer" | Exports Markdown / JSON, imports really write to the database with id + text dedup |
 | Status panel | Open "Status" | Three vitals, two emotion axes, three logs, gateway probe, kernel assembly check |
-| Local deployment | Settings → "Model base" | Finds `llama-server`, downloads GGUF, starts/stops it, polls `/v1/models` |
+| Local deployment | Plugins → "Local model" config | Validates the `llama-server` runtime manifest, imports a local GGUF, starts/stops the process and polls `/v1/models` |
 | Web browsing | Allow-listed open request | System WKWebView platform view, no sidebar entry |
+| Settings write to kernel | Toggle any setting | Writes the changed field into the plugin's `config` block in `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` (kebab-case); applies on next kernel launch. `settings.json` is a legacy shape and is not read by the kernel |
+| System-side switches | Launch at login / prevent sleep / notifications | Drive the launchd login item, the `caffeinate` process and `osascript display notification` respectively |
+| Continuous sending | Choose immediate, 2 s (default) or 5 s in "Chat rhythm" | Messages appear one by one; typing again extends the wait. Only sent messages are submitted together, never drafts |
+| Continue while replying | Send another message directly | Supplements are answered together after the current reply. Manually stopping keeps what was already shown and pending supplements wait for the next send |
+| Split replies | Choose one message or at most 2–4 messages in "Chat rhythm" | Default is at most 3. Overflow joins the last message; message interval and night-time speed are configurable |
+| Enter to send | Press Enter in the input | Send on Enter when enabled; newline on Enter when disabled. Ctrl or ⌘ + Enter always sends |
 
 ---
 
@@ -204,11 +210,11 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 |---|---|---|
 | UI | Flutter (desktop + web) | Dart SDK ^3.14.0 |
 | Plugin framework | Cordis (`@deepseek-ai/cordis`) | 4.1.0, vendored, MIT |
-| Kernel | dsh (`@deepseek-ai/dsh`) | Global install, subprocess JSON-RPC over stdio |
+| Kernel | dsh (`@deepseek-ai/dsh`) | Bundled runtime (Node 24.x + dsh + plugin profile); global install also works for development, subprocess JSON-RPC over stdio |
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
-| Local storage | SQLite (read via `/usr/bin/sqlite3 -json`) | No native package |
+| Local storage | SQLite (read through the resolved `sqlite3` CLI with `-json`: `ONDRA_SQLITE3` → bundled runtime → common platform locations → PATH) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1051 pass / 47 skip |
+| Tests | `flutter test` | 1054 pass / 47 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -377,7 +383,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1051 pass / 47 skip (`flutter test`)
+└── test/                         1054 pass / 47 skip (`flutter test`)
 ```
 
 ---
@@ -411,7 +417,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 | Gates and regression | 155 passed / 1 skipped / 156 gates (131 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1051 pass / 47 skip | `flutter test --reporter expanded` |
+| Tests | 1054 pass / 47 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).
@@ -456,7 +462,8 @@ Runtime: Flutter 3.50.0 stable / Dart 3.14.0; the kernel needs Node.js 24.9+. Mi
 
 | Feature | Reason | Status |
 |---|---|---|
-| `asr` / `vision` plugins | Privacy and manifest dependencies missing | Unscheduled |
+| Group-chat lookback and member permissions | Group scope is excluded from default injection; group lookback and visibility permissions are not implemented | Unscheduled |
+| Multi-event ownership / per-item scoring path | Event member table supports one primary event per fact; per-item scoring exists only in in-memory diagnostics | To extend |
 | Multi-user and cloud sync | Conflicts with the local-data positioning | Not planned |
 
 ---

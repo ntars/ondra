@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1051%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1054%20pass%20%2F%2047%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -147,9 +147,9 @@
 | 备份与时间线 | 打开「备份」 | 内容寻址快照；时间线整窗接管，滚轮/↑↓ 穿梭、`⏎` 恢复、`esc` 退出 |
 | 记忆导入导出 | 打开「导入导出」 | 导出 Markdown / JSON，导入真写库，id + 文本双重去重 |
 | 状态面板 | 打开「状态」 | 三条体征、情绪两轴、三份日志、网关探活、内核装配体检 |
-| 本地部署 | 设置「模型基座」 | 找 `llama-server`、下 GGUF、起停进程、轮询 `/v1/models` 判定就绪 |
+| 本地部署 | 插件页「本地模型」配置 | 校验 `llama-server` 运行时清单、导入本机 GGUF、起停进程、轮询 `/v1/models` 判定就绪 |
 | 网页浏览 | 白名单内打开请求 | 系统 WKWebView 平台视图，左栏无入口 |
-| 设置真写内核 | 拨任一设置开关 | 变化项写进 `~/.ondra/dsh/settings.json`（`{user:{段:{kebab 字段}}}`），启动时全量对齐一次 |
+| 设置真写内核 | 拨任一设置开关 | 变化项写进 `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` 对应插件的 `config` 块（kebab 字段），下次内核启动生效；`settings.json` 是历史形状，内核不读它 |
 | 系统侧开关 | 开机自启 / 阻止睡眠 / 通知 | 分别动 launchd 登录项、`caffeinate` 进程、`osascript display notification` |
 | [桌面角色切换](docs/desktop-personas.md) | 点聊天栏顶部的角色名 | 正在生成的回复会回到原会话。每个角色分别保留草稿、未读数和后台活动设置，最多启用 10 个角色 |
 | Android 续聊 | 在聊天页切换角色 | 手机只连接最后选定的角色，切回时恢复该角色的会话 |
@@ -178,8 +178,8 @@
 | ondra-guide | 使用教程（5 条问答） | ✓ |
 | ondra-logs | 三类日志：真读 transport/ondra-code/window.log，档位接线 | ✓ |
 | ondra-chat | 中栏聊天：附件真发内核、新建真换会话、离线常驻提示 + 重连 | ✓ |
-| ondra-settings | 5 类设置：模型基座落盘 models.json、密钥真写钥匙串、人设记住选择 | ✓ |
-| ondra-model | 模型基座投影：UI id → 内核路由翻译（kernelRouteOf） | ✓ |
+| ondra-settings | 4 类设置（通用 / 模型连接 / 人设设定 / 关于空谷）：模型 API 落 `magpie-user-api.patch.yml` 与 `.credentials.yaml`；人设选择落偏好 | ✓ |
+| ondra-model | 模型网关（TS 运行时侧）：provider / model 解析、校验与默认模型；无 Dart 页面 | ✓ |
 | ondra-store / runtime | TS 内核实现（src/），无 Dart UI | ✓ |
 | ondra-beichen-api / browser / voice / channel / emotion / relationship / font / locale | 内核侧 TS 实现（src/），浏览器白名单已落盘 | ✓ |
 
@@ -244,11 +244,11 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 |---|---|---|
 | 界面 | Flutter（桌面 + Web） | Dart SDK ^3.14.0 |
 | 插件框架 | Cordis（`@deepseek-ai/cordis`） | 4.1.0，原样引入，MIT |
-| 内核 | dsh（`@deepseek-ai/dsh`） | 全局安装，子进程 JSON-RPC over stdio |
+| 内核 | dsh（`@deepseek-ai/dsh`） | 随包运行时（Node 24.x + dsh + 插件 profile）；开发可全局安装，子进程 JSON-RPC over stdio |
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
-| 本地存储 | SQLite（经 `/usr/bin/sqlite3 -json` 读取） | 不引入原生包 |
+| 本地存储 | SQLite（经解析到的 `sqlite3` 命令行 `-json` 读取：`ONDRA_SQLITE3` → 随包运行时 → 平台常见位置 → PATH） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1051 通过 / 47 跳过 |
+| 测试 | `flutter test` | 1054 通过 / 47 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -525,7 +525,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1051 pass / 47 skip（`flutter test`）
+└── test/                         1054 pass / 47 skip（`flutter test`）
 ```
 
 ---
@@ -558,7 +558,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 155 通过 / 1 跳过 / 156 道门禁（131 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1051 通过 / 47 跳过 | `flutter test` |
+| 测试 | 1054 通过 / 47 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。
@@ -603,7 +603,8 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 
 | 功能 | 原因 | 计划状态 |
 |---|---|---|
-| `asr` / `vision` 插件 | 依赖（隐私、清单）未就绪 | 未排期 |
+| 群聊回看与成员权限模型 | 默认注入面已排除群聊；群内回看重建与可见范围权限未做 | 待排期 |
+| 一条记忆多事件归属 / 逐条打分路径 | 事件成员表主键只支持单一主事件；逐条打分只在内存诊断，未落盘 | 待扩展 |
 | 多用户与云同步 | 与「数据留本机」定位冲突 | 不做 |
 
 ---

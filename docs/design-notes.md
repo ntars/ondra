@@ -259,13 +259,14 @@ lib/
    │  │  ├─ ondra-status/ ondra-memory/ ondra-history/ ondra-backup/
    │  │  ├─ ondra-transfer/ ondra-guide/ ondra-plugins/ ondra-chat/
    │  │  ├─ ondra-emotion/ ondra-relationship/ ondra-channel/ ondra-voice/
-   │  │  ├─ ondra-beichen-api/ ondra-llama/ ondra-browser/
+   │  │  ├─ ondra-beichen-api/ ondra-browser/ ondra-desktop-pet/
    │  │  ├─ ondra-model/ ondra-store/ ondra-runtime/
+   │  │  ├─ ondra-developer/ ondra-diary/ ondra-dream-scheduler/
    │  │  ├─ ondra-logs/          ← 下辖 ondra-log-dialog/-plugin/-system
    │  │  ├─ ondra-settings/      ← 下辖 4 个设置分类
    │  │  └─ ondra-onboarding/ ondra-font/ ondra-locale/
-   │  └─ ondra-flutter/          占位：平台能力（窗口 / 托盘 / 文件 / 进程）
-   ├─ ondra-extensions/          随包默认、可关闭（当前为空）
+   │  └─ aliases/               键名对齐垫片（TS）
+   ├─ ondra-extensions/          随包默认、可关闭（ondra-daily-life）
    └─ ondra-custom/              用户自装插件（如 dsh-xxx）
 ```
 
@@ -298,7 +299,7 @@ lib/
 
 | 来源 | 是什么 | 条数 |
 |---|---|---|
-| `assets/plugins/manifest.json` | 随包发的 18 项（框架 / 内核 / 核心插件），有作者写的中文名与简介 | 18 |
+| `assets/plugins/manifest.json` | 随包发的 18 项（框架 / 内核 / 核心与扩展插件），有作者写的中文名与简介 | 18 |
 | `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` | **内核真正会加载**的插件，逐条回 `node_modules/<包>/package.json` 取版本与简介 | 当前装配层条目 |
 
 两路合并时同名以清单为准，条数以运行时插件页为准。
@@ -607,7 +608,7 @@ OndraModule(
 
 | 落点 | 判据 | 谁执行 |
 |---|---|---|
-| 内核配置 | 在 `settings_targets.dart` 的 `ondraSettingTargets` 里 | `DshSettings.writeField` → `~/.ondra/dsh/settings.json` |
+| 内核配置 | 在 `settings_targets.dart` 的 `ondraSettingTargets` 里 | `writeProfileConfigFieldResult` → `~/.ondra/dsh/profiles/ondra/cordis.patch.yml` 条目 `config` 块 |
 | 系统行为 | 在 `_platformWiredKeys` 里 | `PlatformActions` / `Notifier`（launchd、`caffeinate`、`osascript`） |
 | 只影响界面 | 两处都没有 | 界面自身（字号、更新通道…） |
 
@@ -617,17 +618,22 @@ OndraModule(
 
 ### 内核配置的形状（唯一正确写法）
 
-`~/.ondra/dsh/settings.json`：
+`~/.ondra/dsh/profiles/ondra/cordis.patch.yml` 对应条目的 `config`（YAML，块或 JSON 对象）：
 
-```json
-{ "user": { "tts": { "rate": 0.25 }, "privacy": { "approval-mode": "strict" } } }
+```yaml
+- id: ondra-tts
+  config:
+    enable: true
+    rate: 0.25
 ```
 
 - **段 id** 来自各插件 `settings.ts` 的 `CONFIG_SECTION_ID`（`tts` / `asr` / `privacy`…），
-  一共 63 个段。
+  映射到装配层条目 id `ondra-<section>`。
 - **字段名是 kebab**（`archive-normal-days`、`score-on-write`）。写成 camel
   **不报错**，内核按默认值跑——`ondra-tts` 的 `KEY_PAIRS` 就是这个转换表。
-- 少一层 `user` 也**不报错**，整份配置被当成空的。
+- `~/.ondra/dsh/settings.json`（`{ "user": { … } }`）是历史形状，内核不读它；
+  `DshSettings` 只为旧数据保留，设置页的真落点是装配层 `config` 块。
+- 写入先留 `.bak`、再写临时文件并改名；条目被注释禁用或文件只读时明确失败，不静默吞掉。
 
 ### 两个踩过的坑（都是静默失效）
 
@@ -671,7 +677,8 @@ QQ 通道那几项需要通道插件；未安装时界面写「本项需要通�
 
 ```dart
 setPrefHome(tempDir);                    // prefs.json
-DshSettings.setHome(tempDir);            // settings.json
+DshSettings.setHome(tempDir);            // settings.json（历史形状，内核不读）
+debugProfileConfigFileOverride = tempPatch; // cordis.patch.yml 测试副本
 PlatformActions.probe = const PlatformActionsProbe();  // launchd / caffeinate
 Notifier.probe = NotifierProbe();        // 系统通知
 ```
@@ -753,10 +760,10 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 深色模式（跟随系统，原生玻璃同步） | 完成；设置面板导航条与主题行已适配 |
 | 右栏四态（收纳 / 展开 / 进沉浸 / 退沉浸） | 完成；共用一条宽度轨道，可中途折返；左栏开合不受影响，沉浸内容限宽 720 |
 | 设置面板 4 类（通用 / 模型连接 / 人设 / 关于） | 结构与取值完成；对话、记忆、语音并在人设里，隐私、反馈并在关于里 |
-| 模型基座 | 按 DSH 的 provider / model 字段实现；六类来源（官方 / 合作 / 免费 / 自定义 / 本地部署 / 本地网关）+ 预设 + 端点检测。写钥匙串待平台层 |
+| 模型连接 | 设置「模型连接」：自动来源走本机 Magpie 网关（`127.0.0.1:3425`）；自定义 OpenAI 兼容 API 写 `magpie-user-api.patch.yml` 与 `.credentials.yaml`，可发一次最小补全请求测试连接。密钥存 `DSH_HOME/.credentials.yaml`（0600）；旧 macOS 钥匙串在首次读取时迁移 |
 | 中栏对话 | **能说话**：`dsh --profile ondra` 子进程（JSON-RPC over stdio），默认路由到本机网关 magpie（`127.0.0.1:3425`），不填密钥、不联外网；`dsh_sidecar_test` 实测取回正文与用量 |
 | 人设 | 内置哦鲸鲸；加载 / 热切换 / 重载走 `ondra-persona` 投影；自定义包与偏好走导入导出页，落 `~/.ondra/user/personas/` |
-| 本地部署 | 真实能力：`ondra-llama` 找 `llama-server`、下 GGUF（带进度）、起停进程、轮询 `/v1/models` 判定就绪，并把地址回填给 provider。需要本机 `brew install llama.cpp` |
+| 本地部署 | 插件页「本地模型」（`magpie-llamacpp`）：校验 llama-server 运行时清单、导入本机 GGUF、起停进程、轮询 `/v1/models` 判定就绪。需要本机可用的 `llama-server` |
 | 网页浏览 | `ondra-browser`：白名单 + 系统 WKWebView 平台视图。**被动出现**（左栏无入口），从设置的白名单或其它功能的打开请求进来 |
 | 历史对话 | 完成；读内核会话库 `~/.ondra/dsh/sessions/**/session.v4.jsonl`，标题取第一句用户消息，按最后活动倒序（本机实测 35 条） |
 | 插件扩展 | 完成；随包清单 18 条 + 当前装配层条目，扩展插件可开关（改装配层注释，下次连内核生效） |
@@ -775,7 +782,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 1051 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1054 通过 / 47 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）

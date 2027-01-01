@@ -434,6 +434,9 @@ MemoryInjectionTimeline parseInjectionLogLines(
           entries == null ||
           chars == null ||
           dropped == null) {
+        // 坏预算行本身是新一轮的开头：先把上一轮收口，否则后面属于这一轮的
+        // 明细会被并进上一轮（脏数据），而这一轮的明细应计为缺预算行的孤儿。
+        flush();
         malformed += 1;
         continue;
       }

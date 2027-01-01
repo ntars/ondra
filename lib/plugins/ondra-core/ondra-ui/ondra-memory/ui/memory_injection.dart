@@ -19,8 +19,8 @@ MemoryInjectionLoader memoryInjectionLoader = loadMemoryInjectionLog;
 /// 召回时间线：按本机插件日志的注入记账，只读列出每一轮实际选入/未装入的记忆，
 /// 并允许从条目跳回对应事实的「记忆链路」。
 ///
-/// 日志没有角色或会话编号，界面只展开能对应当前星图可见事实的条目；
-/// 其他角色、已归档/删除、超出星图 64 条的条目只计数不展开。
+/// 新格式日志带 `session` / `persona` 标识，按当前角色与会话严格归属；
+/// 旧格式没有这两个字段，只能按当前星图可见事实过滤并明确标注。
 class MemoryInjectionDialog extends StatefulWidget {
   const MemoryInjectionDialog({
     super.key,
@@ -124,7 +124,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
       width: 560,
       body:
           '来源：~/.ondra/logs/ondra-code.log 的 inject.* 记账（只读，最多最近 50 轮）。'
-          '日志不含角色编号，只展开能对应当前星图可见记忆的条目。',
+          '新格式日志按当前角色与会话严格归属；旧格式只展开能对应当前星图可见记忆的条目。',
       content: _loading
           ? Text('正在读取本机日志…', style: meta)
           : _error != null
@@ -185,13 +185,6 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
       children: [
         if (notes.isNotEmpty) ...[
           Text(notes.join(' '), style: meta),
-          const SizedBox(height: 8),
-        ],
-        if (view.hiddenTurns > 0) ...[
-          Text(
-            '已隐藏 ${view.hiddenTurns} 轮无法对应当前角色可见记忆的注入记录。',
-            style: meta,
-          ),
           const SizedBox(height: 8),
         ],
         for (var i = 0; i < view.turns.length; i++) ...[

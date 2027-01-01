@@ -253,6 +253,39 @@ check(
   problems.join('；'),
 );
 
+// ── 文档与实现的关键口径（2026-12-31 第十二轮审计补） ────────────────
+// 这些句子写错时不会报错，只会让读者按错误路径排查：断点、设置落点、兼容性引用。
+const chassis = read('lib/plugins/ondra-core/ondra-ui/ui/chassis.dart');
+const profileConfig = read(
+  'lib/plugins/ondra-core/ondra-ui/ondra-settings/ui/profile_config_io.dart',
+);
+const featuresDoc = read('docs/features.md');
+const breakpoint = /constraints\.maxWidth\s*<\s*(\d+)/.exec(chassis)?.[1];
+check(
+  '平台文档的紧凑断点与 chassis.dart 一致',
+  breakpoint != null &&
+    docs['docs/platforms.md'].includes(`≥ ${breakpoint}`) &&
+    docs['docs/platforms.md'].includes(`< ${breakpoint}`) &&
+    docs['docs/platforms.md'].includes('lib/plugins/ondra-core/ondra-ui/ui/chassis.dart'),
+  breakpoint == null
+    ? 'chassis.dart 找不到紧凑断点'
+    : `chassis.dart 断点 ${breakpoint}，platforms.md 未对齐`,
+);
+check(
+  '设置落点文档写的是 cordis.patch.yml config 块而不是 settings.json',
+  profileConfig.includes('profiles/ondra/cordis.patch.yml') &&
+    docs['README.md'].includes('cordis.patch.yml') &&
+    !docs['README.md'].includes('变化项写进 `~/.ondra/dsh/settings.json`') &&
+    docs['docs/design-notes.md'].includes('writeProfileConfigFieldResult') &&
+    !docs['docs/design-notes.md'].includes('`DshSettings.writeField` → `~/.ondra/dsh/settings.json`'),
+);
+check(
+  'features.md 不引用不存在的 README.md:582 / §15.5 表',
+  !featuresDoc.includes('README.md:582') &&
+    !featuresDoc.includes('§15.5') &&
+    featuresDoc.includes('docs/platforms.md'),
+);
+
 // 反证：改坏测试数、门禁总数或版本号，校验必须能报红。
 const badTests = { ...docs };
 badTests['README.en.md'] = badTests['README.en.md'].replace(

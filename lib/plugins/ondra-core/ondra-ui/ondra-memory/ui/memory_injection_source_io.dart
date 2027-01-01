@@ -11,7 +11,8 @@ const int _maxTurns = 50;
 ///
 /// 内核的 `ondra-prompt-inject` 每轮装箱后会写四类结构化行：
 /// `inject.budget` / `inject.seg` / `inject.drop` / `inject.src`。
-/// 这份日志不含角色或会话编号；界面拿到原始时间线后再按当前星图可见事实过滤。
+/// 新格式预算行带 `session` / `persona` 标识；旧日志没有这两个字段，
+/// 界面拿到原始时间线后按新/旧格式分别归属（旧格式退回可见事实过滤）。
 Future<MemoryInjectionTimeline> loadMemoryInjectionLog({
   String? logPath,
   int maxTurns = _maxTurns,
@@ -46,6 +47,8 @@ Future<MemoryInjectionTimeline> loadMemoryInjectionLog({
     // 截断处的一行可能断在中间；丢掉它，避免把半条 id 当真的。
     if (start > 0 && lines.isNotEmpty) lines.removeAt(0);
     final parsed = parseInjectionLogLines(lines, maxTurns: maxTurns);
+    // 文件超过读取上限时只读了尾部；即使轮数没超过 50，也要在界面说明「只读了尾部」。
+    final truncated = parsed.truncated || start > 0;
     if (parsed.turns.isEmpty) {
       final note = parsed.note;
       return MemoryInjectionTimeline(
@@ -54,7 +57,14 @@ Future<MemoryInjectionTimeline> loadMemoryInjectionLog({
             ? '$note 本机插件日志里没有可显示的记忆注入记录。'
             : '本机插件日志里还没有记忆注入记录（inject.*）；'
                   '内核在每轮对话装配上下文时才会写。',
-        truncated: parsed.truncated,
+        truncated: truncated,
+      );
+    }
+    if (truncated && !parsed.truncated) {
+      return MemoryInjectionTimeline(
+        turns: parsed.turns,
+        note: parsed.note,
+        truncated: true,
       );
     }
     return parsed;
