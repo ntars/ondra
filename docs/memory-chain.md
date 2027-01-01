@@ -136,12 +136,27 @@
   计数（不写记忆正文）。`memory-recall` 的 `loadCorpus(windowScope)` 与
   `ensureIndex(corpus, at, windowScope)`（缓存键带 scope）按窗口走，`lookupIndex` 复用同一份
   窗口语料。
+- 写入侧（`memory-intake` / `memory-extract` / `memory-core`）：`memory-intake` 用
+  `lib/scope.js`（`prompt-inject/lib/scope.js` 的结构对位镜像）解析会话元数据，队列条目持久化
+  scope 并按 scope 分区批次；提炼请求带 `scope`（群聊 `group:<群id>`、私聊/桌面 `private`）
+  与 `groupId`。`memory-extract` 在 `allowGroup=false`（默认）仍按 `group-chatter` 拒绝群聊
+  提炼（准入红线）；`allowGroup=true` 时写 `scope='group'` + `scopeGroup=<群id>`，群 id
+  缺失/非法/冲突按 `group-scope-invalid` 拒绝写入（不落 `private`、不落空群 `group`），
+  非群会话仍落 `private`。`memory-core.addFact` 显式接受 `scopeGroup`/`scope_group`（也可由
+  `chatId`/`meta.chatId` 的 `group:<id>` 或 `scope='group:<id>'` 派生；空白/冲突落空串，
+  非群记录恒为空串），`scope_group` 只在 `scope='group'` 时落库。判重落库透传
+  `scope`/`scopeGroup` 且跨群同文不合并；承诺事实继承群 scope（群聊默认不采集承诺/待办）；
+  失败补写与 `recheck()` 保留原 scope。
+- 写入链路边界（如实记录）：`ondra-bot-core` 的群聊目前走 `ondra-dialogue` 服务，既不发射
+  `session/event` 也不调用 `memory-intake`，因此 bot-core 真实群聊尚未进入记忆写入；写入侧
+  接线覆盖带会话元数据的宿主 `session/event` 与手动 `ingest(turn)`。
 - 成员权限边界：`memory_fact` 没有成员/发送者列，成员级权限未实现，安全默认是群级 scope
   （同群共享本群记忆，跨群/跨会话不进来）；`private`/`owner`/`public` 在群窗口仍可见是
   D-11 的刻意取舍。
-- 仍未做：采集/提炼写入侧尚未把群会话事实标成 `group:<id>`；向量 / recognition 索引与
+- 仍未做：`ondra-bot-core` 群聊 → `memory-intake` 桥接；向量 / recognition 索引与
   humanlike 固定回忆仍排除 `group`（群窗口召回目前走字面/图谱通道）；`private` 档内部仍不能
-  按不同私聊会话区分。
+  按不同私聊会话区分；群聊允许提炼时待办仍写无 scope 列的本机待办表（不进 `memory_fact`），
+  承诺事实虽继承群 scope，但 `memory_promise` 提醒表无 scope 列，主动提醒不按窗口隔离。
 
 ## 事件成员与阶段链
 
@@ -217,6 +232,12 @@
   私聊/桌面窗口排除群记忆、空/坏群 id 与缺群号旧记录降级、缓存键带 scope、去重透传与
   `plan.hidden` 计数；`tool/check_group_scope_wiring.mjs` 对拍两侧 scope 镜像、解析 bot-core
   `threadKey` 与宿主 session 元数据、验证白名单过滤计数与源码接线反证。
+- 群聊写入侧 scope：`test/group_scope_write_test.mjs`（6 个测试）用真实 `MemoryRepository` /
+  `MemoryExtractor` / `MemoryDedupe` / `memory-intake` 覆盖群会话落 `group:<id>`、非群落
+  private、`allowGroup=false` 拒绝且不落 private、群 id 缺失/非法/冲突降级、判重透传与
+  跨群不合并、承诺默认不采集/允许时继承群 scope、`session/event` 元数据路径与群窗口回看
+  端到端；`tool/check_group_scope_write.mjs`（61 项）对拍 intake/extract/prompt-inject 的
+  scope 解析、真 SQLite 写入契约、extract 运行时拒绝/落库与源码接线反证。
 - 只读约束：Dart 侧仍全部走 `v_*` 视图（`tool/check_dart_table_access.py`），日志只读；
   新增逻辑不触碰 `memory_fact` / `memory_link` 基表，不写日志或数据库。
 

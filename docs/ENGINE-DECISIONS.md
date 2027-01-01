@@ -440,8 +440,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 ## D-11 群聊隔离：权限模型与回看路径一起做（手册 §17）
 
-**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读取侧与群级权限；成员级与写入侧未做）`
-（默认注入面继续排除 `group`；本轮已接上群窗口回看重建与「谁能看」的权限模型，剩余边界见下）。
+**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读写两侧与群级权限；成员级与 bot-core 群聊桥接未做）`
+（默认注入面继续排除 `group`；读取侧群窗口回看重建与「谁能看」的权限模型、写入侧群会话事实的 `group:<id>` 落库均已接上，剩余边界见下）。
 
 ### 两半必须一起做
 
@@ -463,7 +463,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 ### 三条容易被写漏的地方
 
 1. **`group:` 后面空着不能当万能 key。** 声明了群窗口却没给 id 时退回默认三档，
-   否则一个空 id 能匹配所有群。
+   否则一个空 id 能匹配所有群；写入侧遇到同样情况必须拒绝，而不是把群内容落成
+   `private`（`private` 在所有群窗口可见）或落成空群 `group`。
 2. **scope 必须进查询条件，不能「拉全量再过滤」。** 后者任何一处过滤写漏都会漏内容，
    而且漏的时候没有任何报错。所以 `loadCorpus(windowScope)` 直接把白名单传给 `listFacts`。
 3. **索引缓存的键必须带 scope。** 甲群与乙群的语料条数可能一样多，只按条数做键会让
@@ -475,7 +476,7 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 `private` / `owner` 记忆在**群窗口里仍然可见**：她记得「你」这个人，这是陪伴体的前提；
 隔离的是**群的记忆**，不是「对你的记忆」。如果反过来，用户会在群里遇到一个完全不认识自己的她。
 
-### 第十七轮落地：真实链路与接线
+### 第十七轮落地：读取侧真实链路与接线
 
 **会话如何标识窗口**（以代码为准）：
 
@@ -503,6 +504,51 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
   按窗口读出的语料，不另建跨群索引。`memory-core` 的 `dueForResurfacing()` 也支持
   `options.scopes` 走同一套 SQL scope 条件（含 `scope_group`）。
 
+### 第十八轮落地：写入侧 scope 落库
+
+**写入链路结论（以代码为准）**：
+
+- `memory-intake` 的自动入口只有宿主 `session/event`（`user/message` / `assistant/message` /
+  `turn/end`），另有手动 `ingest(turn)`；`session` 对象上的会话元数据（`threadKey` /
+  `chatType`+`chatId` / `groupId` / 显式 `scope`，含 `metadata` / `meta` / `header` /
+  `options` / `chat` / `group` 容器）就是窗口 scope 的来源。
+- `ondra-bot-core` 的群聊目前在 `#turn()` 里调用 `ondra-dialogue` 服务并取回复投递；
+  bot-core 与 dialogue 都不发射 `session/event`，也没有调用 `memory-intake`，因此
+  **bot-core 群聊现在不会进入记忆写入**（这是本轮查清后如实保留的缺口，不是本轮改动引入）。
+  本轮接通的是「已经进入 intake 的会话」的写入侧：任何带上述元数据的 `session/event`
+  或 `ingest(turn)` 都会按窗口 scope 落库。
+- `memory-extract/lib/service.js` 的 `core.addFact({...})` 原先不传 scope/scopeGroup，
+  落库默认 `private`；`memory-intake` 组请求时也不带 scope/groupId，群会话事实无法归属本群。
+
+**`addFact` 入参口径（`memory-core/lib/repository.js`）**：
+
+- `scope`：显式四档 `group / private / public / owner` 生效；`group:<id>` 归一成粗档
+  `group`；其余走 `derivedScope`（`chatId`/`meta.chatId` 的 `group:` → group、`private:` →
+  private、`qzone` → public、空 `chatId` 按 `source` 派生），最终默认 `private`。
+- `scopeGroup` / `scope_group`：显式群 id（去空白）；也可由 `chatId`/`meta.chatId` 的
+  `group:<id>` 或 `scope='group:<id>'` 派生。多处同时给出且不一致时落 `''`（不猜归属）；
+  空白/缺失也落 `''`。`scope_group` 只在最终 `scope='group'` 时落库，非群记录恒为 `''`。
+- 数据库默认值仍是 `scope='private'`、`scope_group=''`；旧库缺列由内核 `ensure()` 补列。
+
+**接线**：
+
+- `memory-intake` 新增 `lib/scope.js`（`prompt-inject/lib/scope.js` 的结构对位镜像，§18.5 不跨插件
+  import）：`windowScopeOf()` 与读取侧逐项同口径，`scopeDecisionOf()` 额外区分「群意图但 id
+  缺失/非法/冲突」。解析结果写入队列条目（重启后保留）、按 scope 分区批次（甲群/乙群/私聊
+  不混批），提炼请求带 `scope`（`group:<群id>` 或 `private`）与 `groupId`；判重落库与失败
+  补写都保留同一组 scope 字段。
+- `memory-extract` 在 `allowGroup=false`（默认）时仍按 `group-chatter` 拒绝群聊提炼（准入
+  红线，不收群友闲聊）；`allowGroup=true` 时对合法群 id 写 `scope='group'` +
+  `scopeGroup=<群id>`，对缺失/非法/冲突群 id 按 `group-scope-invalid` 拒绝写入（不落
+  `private`、不落空群 `group`）；非群会话仍落 `private`。`propose()` 返回的事实带
+  `scope`/`scopeGroup` 供判重落库透传，`recheck()` 保留队列里的事实 scope。
+- `memory-dedupe` 的 `write()` 把 `scope`/`scopeGroup` 透传给 `addFact()`，`sameKind()` 按
+  `scope + scopeGroup` 精确区分群（甲群与乙群同文不合并）；`memory-prospective.remember()`
+  接收并透传 scope，判重按 scope 区分；`memory-intake` 在群聊默认不采集承诺/待办，允许提炼
+  时承诺事实继承 `group:<群id>`。事件成员归属只关联事实 id，随事实 scope 生效。
+- 读取侧白名单与写入侧口径对齐：群 A 窗口看得到本群落库的 `group:A` 事实、看不到 `group:B`；
+  非群/桌面窗口看不到任何群事实；缺群号写入对任何窗口不可见。
+
 **成员权限边界（如实记录）**：`memory_fact` 没有成员/发送者列，所以没有实现
 「同群内按成员可见」的成员级权限，也不假装实现了。安全默认是**群级 scope**：
 同群成员共享本群 `group:<id>` 记忆，其他群/其他会话内容不进来；`private`/`owner`/`public`
@@ -510,11 +556,16 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 **仍未做（不藏）**：
 
-- 写入侧：`memory-intake` / `memory-extract` 尚未把群会话提炼出的事实标成
-  `chatId: 'group:<id>'`（当前默认仍落 `private`）；本轮只完成回看读取与可见性权限。
+- `ondra-bot-core` 群聊 → `memory-intake` 的桥接：bot-core 走 `ondra-dialogue` 服务，不发
+  `session/event` 也不调用 intake；本轮只把 intake/extract/repository 的写入侧接通，
+  bot-core 真实群聊还不会写入群记忆。
+- 成员级权限（`memory_fact` 无成员/发送者列）；同群内按成员可见未实现。
 - 向量 / recognition 索引与 humanlike 固定回忆仍按默认三档排除 `group`（它们的服务接口
   不带窗口 scope）；群窗口召回目前走字面/图谱通道。
 - `private` 档内部仍无法按私聊会话区分（见 D-15 的既有警告）。
+- 群聊允许提炼时，待办仍写本机待办表（无 scope 列，不进 `memory_fact`）；承诺记忆事实继承群
+  scope，但 `memory_promise` 提醒表本身无 scope 列，主动提醒不按窗口隔离；群窗口内的语境因子
+  仍按粗档 `scope` 比较（不造成跨群泄漏，只影响同窗加权）。
 
 ### 验证
 
@@ -529,9 +580,20 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
   memory-recall `scope-model` 逐项对拍；bot-core `threadKey` / 宿主 session 元数据解析；
   同群不同 sender 同窗口、sender 不顶包、空/坏 id 与冲突降级；`Injection.render()` 按
   scope 白名单过滤、隐藏计数与降级说明、日志不泄露正文；源码接线与旧写法反证。
+- `node tool/check_group_scope_write.mjs`（61 项）：intake / extract / prompt-inject 三处
+  scope 解析逐项对拍与群意图非法识别；真 SQLite 写入契约（显式 `scopeGroup`、`chatId`、
+  `group:<id>`、空白/冲突/非群落空串、跨群查询隔离）；`memory-extract` 运行时（`allowGroup=true`
+  写 `group:<id>`、默认 `group-chatter` 拒绝、非法群 id `group-scope-invalid` 不落库、
+  非群 private、`propose()` 带 scope、`dedupe.settle` 保留 scope）；承诺路径继承群 scope
+  且跨群同文不合并；源码接线与负向反证（删掉 addFact 的 `...scopeFields` 判红、旧
+  `scope==="group"` 准入写法已消失）。
 - `node --test test/group_scope_injection_test.mjs`（4 个测试）：用真实 `Injection.render()`
   + 真实 `MemoryRepository` / `RecallRepository`（内存 SQLite）跑端到端群窗口回看、
   跨群/默认窗口隔离、空/坏 id 降级、缓存键、去重透传与 `plan.hidden` 计数。
+- `node --test test/group_scope_write_test.mjs`（6 个测试）：群会话事实落 `group:<id>`、
+  非群落 private、群窗口回看端到端；`allowGroup=false` 拒绝且不落 private；群 id 缺失/
+  非法/冲突保守降级；判重路径透传群 scope 且跨群不合并；群聊默认不采集承诺/待办、
+  允许时承诺继承群 scope；`session/event` 路径从 session 元数据解析群窗口。
 
 ---
 
@@ -676,7 +738,7 @@ limit 夹紧、**查询无副作用**（表行数前后一致、被撤回条目�
 
 ### 定下的修法
 
-`memory_fact` 加 `scope_group` 列；写入时从 `chatId` 派生群 id；
+`memory_fact` 加 `scope_group` 列；写入时从 `chatId` 或显式 `scopeGroup` 派生群 id；
 `listFacts()` 把粗档与 `group:X` 拆成**两次 SQL 查询再按 id 合并去重**。
 不能拉全量再后置过滤（违反「scope 进查询条件」），也不能把粗档和群 id 塞进同一个
 `in`（两者互斥会得到空集）。`group:` 后为空直接忽略，空 id 不能是万能 key。
