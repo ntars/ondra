@@ -440,8 +440,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 ## D-11 群聊隔离：权限模型与回看路径一起做（手册 §17）
 
-**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读写两侧、群级权限与 bot-core 通道桥接；成员级未做）`
-（默认注入面继续排除 `group`；读取侧群窗口回看重建与「谁能看」的权限模型、写入侧群会话事实的 `group:<id>` 落库，以及 bot-core/ondra-dialogue 通道对话的读写桥接均已接上，剩余边界见下）。
+**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读写两侧、群级权限、bot-core 通道桥接、群窗口向量/再认/固定回忆与承诺/待办隔离；成员级未做）`
+（默认注入面继续排除 `group`；读取侧群窗口回看重建与「谁能看」的权限模型、写入侧群会话事实的 `group:<id>` 落库、bot-core/ondra-dialogue 通道对话的读写桥接，以及群窗口下向量/recognition/humanlike 与承诺/待办提醒隔离均已接上，剩余边界见下）。
 
 ### 两半必须一起做
 
@@ -617,8 +617,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 - 召回时间线按当前桌面会话严格过滤，通道会话 id（`bot-…`）与桌面会话 id 不同，桌面界面
   目前不展示通道轮次；需要在通道会话视角查看，暂未做。
-- 成员级权限、向量/recognition/humanlike 群窗口支持、`private` 档内按私聊会话区分仍保持
-  原缺口；群聊允许提炼时待办/承诺提醒表仍无 scope 列。
+- 成员级权限与 `private` 档内按私聊会话区分仍保持原缺口（向量/recognition/humanlike
+  群窗口支持与承诺/待办 scope 隔离已在第二十轮补齐，见下）。
 
 **成员权限边界（如实记录）**：`memory_fact` 没有成员/发送者列，所以没有实现
 「同群内按成员可见」的成员级权限，也不假装实现了。安全默认是**群级 scope**：
@@ -628,14 +628,74 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 **仍未做（不藏）**：
 
 - 成员级权限（`memory_fact` 无成员/发送者列）；同群内按成员可见未实现。
-- 向量 / recognition 索引与 humanlike 固定回忆仍按默认三档排除 `group`（它们的服务接口
-  不带窗口 scope）；群窗口召回目前走字面/图谱通道。
 - `private` 档内部仍无法按私聊会话区分（见 D-15 的既有警告）。
 - 通道会话的召回时间线视角：通道轮次的 `session` 标识是 `bot-<sha256(threadKey)[:60]>`，
   桌面召回时间线按当前桌面会话过滤时不会显示它们（不混入、也不误归属，但暂无通道视角）。
-- 群聊允许提炼时，待办仍写本机待办表（无 scope 列，不进 `memory_fact`）；承诺记忆事实继承群
-  scope，但 `memory_promise` 提醒表本身无 scope 列，主动提醒不按窗口隔离；群窗口内的语境因子
-  仍按粗档 `scope` 比较（不造成跨群泄漏，只影响同窗加权）。
+- 群窗口内的语境因子仍按粗档 `scope` 比较（不造成跨群泄漏，只影响同窗加权）。
+- humanlike 固定回忆 `dice()` 服务接口已支持 `options.scope`，但仓内目前没有生产调用方
+  （由宿主定时触发），接宿主定时器时须把窗口 scope 传进来。
+
+### 第二十轮落地：群窗口通道一致性与承诺/待办隔离
+
+**现状结论（先读代码）**：
+
+- 向量入口是 `memory-recall/lib/external.js` 的 `probeVector()` → `memory-vector.search(text, options)`；
+  recognition 入口是 `probeRecognition()` → `memory-recognition.search(text, options)`；
+  固定回忆入口是 `memory-humanlike.dice(options)`，prompt-inject 块⑦调用 `ripple(seed, options)`。
+  上一版 `probe*` 只传 `{limit}`，三个服务各自一刀切 `record.scope === 'group'` /
+  `!== 'group'` 排除群记录，`vector_doc` 也没有 scope 列，群窗口在向量/再认/固定回忆通道
+  永远看不到本群事实。
+- 承诺/待办：`memory_promise` 与 `working_todo` 没有 scope 列；`memory-prospective.remember()`
+  只把 scope 传给 `addFact`，`addTodo()` 忽略 scope；`dueForReminder`/`listOpen`/`listTodos`/
+  `dueDeadlines`/`overdue`/`promiseOf`/`todoOf`/`statusForFact`/`completeByText` 不按窗口过滤；
+  prompt-inject 块①与 `proactive-reason.collect()` 直接读全量，桌面默认窗口可能提醒群承诺/
+  群待办；`v_promise_deadlines` 也会把群承诺暴露给桌面调度唤醒。群聊默认 `allowGroup=false`
+  时 intake 的 `groupBlocked` 仍阻止采集承诺/待办（红线保持）。
+
+**实现**：
+
+- 四个新 scope 镜像（`memory-vector` / `memory-recognition` / `memory-humanlike` /
+  `memory-prospective` 的 `lib/scope.js`）与 `memory-recall/lib/scope-model.js` 逐项一致，
+  由 `tool/check_group_scope_channels.mjs` 对拍，不复制第二套规则。
+- 向量：`DOC_TABLE_SPEC` 增加 `scope` / `scope_group`（旧库补列默认空串）；`sync()` 不再跳过
+  群记录，缺群号旧群不进索引；`search()`/`hybridSearch()` 的 `options.scope` 按
+  `recordVisible` 过滤（字面/混合/向量/IVF 路径；窗口过滤生效时 IVF 退化为按可见集暴力，
+  保证 `limit` 在过滤后生效）；旧持久化行缺 scope 按既有口径降级为 public 并在日志与
+  `stats().legacyScoped` 说明（旧索引同步时本就不含群记录，不会因此漏出群内容）。
+- recognition：`collect(windowScope)` 把 `visibleScopes()` 放进 `listFacts({ scopes })` 并用
+  `recordVisible` 复核；索引状态按 `corpusKeyOf(windowScope)` 分开缓存（甲群/乙群/默认不
+  互相复用）；`search`/`recognize`/`indexBlock`/`explain` 都接受 `scope`，索引块与命中只来自
+  当前窗口；`memory-core.countFacts()` 增加群白名单 SQL 计数支持；缺 scope 旧数据按 public
+  降级，缺群号旧群任何窗口不可见，`explain` 说明「其他窗口不可见」。
+- humanlike：`dice()` 建池、`cue()` 候选评估、`ripple()` 种子与扩散节点都按
+  `recordVisible(record, windowScope)` 过滤；`scanRecords` 传 `{ scope }` 时同时把
+  `visibleScopes()` 放进 `listFacts` 查询条件；prompt-inject 块⑦把 `windowScope` 传给
+  `ripple()`。固定回忆 `dice()` 接口支持 `options.scope`（仓内暂无生产调用方，由宿主定时触发）。
+- recall / prompt-inject：`evaluate()` 把 `windowScope` 放进 `probeVector`/`probeRecognition`
+  的 `options.scope`，`external.js` 透传给 `source.search(text, { limit, scope })`；
+  prompt-inject 块①的 `dueForReminder(at, windowScope)` 与承诺事实
+  `statusForFact(record.id, at, windowScope)` 按窗口取。
+- 承诺/待办：`memory_promise` 与 `working_todo` 增加 `scope`/`scope_group`（旧库
+  `ensureTable` 补列默认空串 → 按既有口径降级为 public；旧行本属默认三档），
+  `remember()`/`addTodo()` 归一写入 scope，群承诺/待办缺群 id 抛 `bad-argument` 显式拒绝
+  （不落 private 也不落万能 group）；`review.js` 的 `sourceOf()` 按同 scope 核验承诺事实，
+  `reviewContext`/`reviewPromises`/`respectReminderChoice` 透传窗口 scope，intake 的 batch
+  `linked` 行带写入 scope；`listOpen`/`listTodos`/`dueForReminder`/`dueDeadlines`/`overdue`/
+  `promiseOf`/`todoOf`/`statusForFact`/`completeByText`/`remindThen` 按窗口 scope 过滤
+  （缺省 = 默认三档，不含群）；`v_promise_deadlines` 重建并排除 `scope='group'`；
+  `proactive-reason.collect()` 透传 `input.windowScope`（桌面默认 undefined 即排除群）；
+  intake 的查重/完成/提醒偏好路径带窗口 scope。群聊默认仍不采集承诺/待办
+  （`allowGroup=false` 红线保持）。
+
+**旧数据与降级口径**：`scope` 为空串的老记录按既有 `scope-model` 口径视为 public
+（`memory_fact` 旧行由内核默认/迁移为 private，向量旧索引行同步时本就不含 group；承诺/待办
+旧行本属默认三档），因此不会突然消失也不会跨群漏出；`scope='group'` 但缺群号的老记录折算为
+不可见的 `group`，任何窗口都不返回，向量索引不收录；recognition 在旧内核忽略 `scopes` 条件时
+仍用 `recordVisible` 兜底。
+
+**剩余边界**：成员级权限（`memory_fact` 无成员/发送者列）；`private` 档内按私聊会话区分；
+通道会话的召回时间线视角；群窗口语境因子仍按粗档 `scope` 比较（不影响隔离，只影响同窗加权）；
+humanlike 固定回忆 `dice()` 接口支持 scope 但仓内暂无生产调用方。
 
 ### 验证
 
@@ -657,6 +717,17 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
   非群 private、`propose()` 带 scope、`dedupe.settle` 保留 scope）；承诺路径继承群 scope
   且跨群同文不合并；源码接线与负向反证（删掉 addFact 的 `...scopeFields` 判红、旧
   `scope==="group"` 准入写法已消失）。
+- `node tool/check_group_scope_channels.mjs`（66 项，第二十轮）：vector / recognition /
+  humanlike / prospective 四个 scope 镜像与 recall `scope-model` 逐项对拍；真 SQLite 验证向量
+  索引含群记录但默认/群 A/群 B 查询隔离、持久化行带 `scope`/`scope_group`、重启后仍隔离；
+  recognition 查询条件带 `scopes`、按窗口分键建索引、旧数据缺 scope 降级与缺群号不可见；
+  humanlike 固定回忆/勾起/联想三路窗口过滤；承诺/待办表落 `scope`/`scope_group`、默认窗口与
+  跨群不提醒/不显示、`v_promise_deadlines` 排除群约定；源码接线与负向反证（恢复旧的一刀切或
+  漏传 scope 判红）。
+- `node --test test/group_scope_channels_test.mjs`（5 个测试，第二十轮）：向量/再认/humanlike
+  群窗口可见本群 + 默认三档、非群与跨群不可见、缓存/索引键带 scope、旧索引与旧表缺列降级；
+  群承诺/待办默认窗口不提醒不显示、跨群不可见、缺群 id 拒绝、prompt-inject 块①与
+  proactive-reason 收集隔离；recall 把窗口 scope 透传给向量/再认探测。
 - `node --test test/group_scope_injection_test.mjs`（4 个测试）：用真实 `Injection.render()`
   + 真实 `MemoryRepository` / `RecallRepository`（内存 SQLite）跑端到端群窗口回看、
   跨群/默认窗口隔离、空/坏 id 降级、缓存键、去重透传与 `plan.hidden` 计数。

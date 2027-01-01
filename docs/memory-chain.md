@@ -176,12 +176,31 @@
 - 成员权限边界：`memory_fact` 没有成员/发送者列，成员级权限未实现，安全默认是群级 scope
   （同群共享本群记忆，跨群/跨会话不进来）；`private`/`owner`/`public` 在群窗口仍可见是
   D-11 的刻意取舍。
-- 仍未做：向量 / recognition 索引与 humanlike 固定回忆仍排除 `group`（群窗口召回目前走
-  字面/图谱通道）；`private` 档内部仍不能按不同私聊会话区分；通道会话的召回时间线视角
+- 群窗口通道一致性（第二十轮）：`memory-vector` / `memory-recognition` /
+  `memory-humanlike` / `memory-prospective` 各带一份与 `memory-recall/lib/scope-model.js`
+  结构对位的 `lib/scope.js` 镜像（`tool/check_group_scope_channels.mjs` 逐项对拍）。向量
+  `vector_doc` 增加 `scope`/`scope_group` 列，`sync()` 不再排除群记录（缺群号旧群不进索引），
+  `search()`/`hybridSearch()` 按窗口 scope 过滤字面/混合/向量（含 IVF）路径且 `limit` 在过滤后
+  生效；旧持久化行缺 scope 按既有口径降级为 public 并在日志/`stats().legacyScoped` 说明。
+  recognition 按 `corpusKeyOf(windowScope)` 分开缓存索引，`collect()` 把 `visibleScopes()`
+  放进 `listFacts` 查询条件并用 `recordVisible` 复核，`indexBlock`/`search`/`recognize`/
+  `explain` 都接受窗口 scope；`memory-core.countFacts()` 支持群白名单 SQL 计数。humanlike
+  固定回忆建池、勾起候选与联想扩散都按窗口 scope 过滤（prompt-inject 块⑦把 windowScope
+  传给 `ripple()`）；`memory-recall` 把窗口 scope 透传给向量/再认探测。旧数据缺 scope 按
+  public 降级，缺群号旧群任何窗口不可见。
+- 承诺/待办 scope 隔离（第二十轮）：`memory_promise` 与 `working_todo` 增加
+  `scope`/`scope_group` 列（旧库补列默认空串 → 按既有口径降级为 public；旧行本属默认三档）；
+  群聊默认仍不采集承诺/待办（`allowGroup=false` 红线不放松），`allowGroup=true` 产生的群承诺/
+  待办落 `scope='group'` + `scopeGroup=<群id>`，缺群 id 显式拒绝（不落 private、不落万能
+  group）。`listOpen`/`listTodos`/`dueForReminder`/`dueDeadlines`/`overdue`/`promiseOf`/
+  `todoOf`/`statusForFact`/`completeByText`/`remindThen` 按窗口 scope 隔离（缺省 = 默认三档，
+  不含群）；`v_promise_deadlines` 重建并排除 `scope='group'`；prompt-inject 块①与
+  `proactive-reason.collect()` 按窗口 scope 取用；intake 的承诺查重/完成/提醒偏好与
+  prospective 的复核路径都透传窗口 scope。
+- 仍未做：`private` 档内部仍不能按不同私聊会话区分；通道会话的召回时间线视角
   （`session=bot-…` 与桌面会话 id 形式不同，桌面时间线严格按当前桌面会话过滤，不会展示
-  通道轮次，也不误归属）；群聊允许提炼时待办仍写无 scope 列的本机待办表（不进
-  `memory_fact`），承诺事实虽继承群 scope，但 `memory_promise` 提醒表无 scope 列，主动提醒
-  不按窗口隔离。
+  通道轮次，也不误归属）；群窗口语境因子仍按粗档 `scope` 比较（不影响隔离，只影响同窗加权）；
+  humanlike 固定回忆 `dice()` 接口支持 scope 但仓内暂无生产调用方（由宿主定时触发）。
 
 ## 事件成员与阶段链
 
@@ -263,6 +282,15 @@
   跨群不合并、承诺默认不采集/允许时继承群 scope、`session/event` 元数据路径与群窗口回看
   端到端；`tool/check_group_scope_write.mjs`（61 项）对拍 intake/extract/prompt-inject 的
   scope 解析、真 SQLite 写入契约、extract 运行时拒绝/落库与源码接线反证。
+- 群窗口通道与承诺/待办隔离（第二十轮）：`test/group_scope_channels_test.mjs`（5 个测试）
+  用真实 `MemoryRepository` / `VectorRepository` / `RecognitionRepository` /
+  `HumanlikeRepository` / `ProspectiveRepository` / `RecallRepository`（内存 SQLite）覆盖
+  向量/再认/humanlike 群窗口可见本群 + 默认三档、非群与跨群不可见、缓存/索引键带 scope、
+  旧索引缺 scope 列与旧承诺/待办表补列降级、群承诺/待办默认窗口不提醒不显示、跨群不可见、
+  缺群 id 拒绝、prompt-inject 块①与 proactive-reason 收集隔离、recall 透传窗口 scope；
+  `tool/check_group_scope_channels.mjs`（66 项）对拍四个新 scope 镜像、真 SQLite 向量/承诺
+  持久化隔离、recognition 查询条件与分键索引、humanlike 三路过滤、桌面唤醒视图排除群约定，
+  并带源码接线与负向反证。
 - 通道对话读写桥接：`test/channel_memory_bridge_test.mjs`（7 个测试）用真实 `BotCore` /
   `Dialogue` / `Injection` / `memory-intake` / `MemoryExtractor` / `MemoryRepository`
   （内存 SQLite）覆盖通道群聊读本群不读别群、私聊不读群、稳定前缀不变、注入账新格式
