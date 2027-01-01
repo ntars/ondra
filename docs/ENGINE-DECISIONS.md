@@ -440,8 +440,8 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 ## D-11 群聊隔离：权限模型与回看路径一起做（手册 §17）
 
-**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读写两侧与群级权限；成员级与 bot-core 群聊桥接未做）`
-（默认注入面继续排除 `group`；读取侧群窗口回看重建与「谁能看」的权限模型、写入侧群会话事实的 `group:<id>` 落库均已接上，剩余边界见下）。
+**手册原文**：docx 22 条第 17 条「群聊隔离：甲群日记不进乙群」，状态 `已完成（读写两侧、群级权限与 bot-core 通道桥接；成员级未做）`
+（默认注入面继续排除 `group`；读取侧群窗口回看重建与「谁能看」的权限模型、写入侧群会话事实的 `group:<id>` 落库，以及 bot-core/ondra-dialogue 通道对话的读写桥接均已接上，剩余边界见下）。
 
 ### 两半必须一起做
 
@@ -512,10 +512,10 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
   `turn/end`），另有手动 `ingest(turn)`；`session` 对象上的会话元数据（`threadKey` /
   `chatType`+`chatId` / `groupId` / 显式 `scope`，含 `metadata` / `meta` / `header` /
   `options` / `chat` / `group` 容器）就是窗口 scope 的来源。
-- `ondra-bot-core` 的群聊目前在 `#turn()` 里调用 `ondra-dialogue` 服务并取回复投递；
-  bot-core 与 dialogue 都不发射 `session/event`，也没有调用 `memory-intake`，因此
-  **bot-core 群聊现在不会进入记忆写入**（这是本轮查清后如实保留的缺口，不是本轮改动引入）。
-  本轮接通的是「已经进入 intake 的会话」的写入侧：任何带上述元数据的 `session/event`
+- `ondra-bot-core` 的群聊在 `#turn()` 里调用 `ondra-dialogue` 服务并取回复投递；
+  bot-core 与 dialogue 都不发射 `session/event`。第十八轮当时还没有调用 `memory-intake`，
+  因此当时 bot-core 群聊不会进入记忆写入（该缺口已在第十九轮补上，见下）。
+  第十八轮接通的是「已经进入 intake 的会话」的写入侧：任何带上述元数据的 `session/event`
   或 `ingest(turn)` 都会按窗口 scope 落库。
 - `memory-extract/lib/service.js` 的 `core.addFact({...})` 原先不传 scope/scopeGroup，
   落库默认 `private`；`memory-intake` 组请求时也不带 scope/groupId，群会话事实无法归属本群。
@@ -549,6 +549,77 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 - 读取侧白名单与写入侧口径对齐：群 A 窗口看得到本群落库的 `group:A` 事实、看不到 `group:B`；
   非群/桌面窗口看不到任何群事实；缺群号写入对任何窗口不可见。
 
+### 第十九轮落地：bot-core / dialogue 通道对话接入记忆读写
+
+**链路结论（以代码为准）**：
+
+- 外部通道入站经 `ondra-bot-core` 的 `#turn()` 归一为 BotEvent（`threadKey` 形如
+  `<platform>:<botId>:<chatType>:<chatId>[#<senderId>]`），再调 `ondra-dialogue` 的
+  `turn({ conversationId, threadKey, platform, messageId, sender, kind, at, raw, ... })`；
+  bot-core 用 `sha256(threadKey)` 生成稳定会话编号 `bot-<60位hex>` 并先 `begin()`。
+  dialogue 每轮经 `buildMessages()` 拼「冻结前缀 + 历史 + 易变段 tail + 本轮输入」，
+  成功收尾（`stop === 'stop' || stop === 'length'`）才把 user/assistant 成对提交历史；
+  失败、中止、空流走作废分支。
+- 宿主桌面会话走 SDK 回合（`watchDesktopTurns`），**不经过 `Dialogue.turn()`**；
+  prompt-inject 与 memory-intake 原本只接在宿主 `session/event` 与 `systemPrompt` 上，
+  因此通道对话既没有注入也没有写入。这就是本轮补的桥接。
+- `prompt-inject` 的服务 `Injection.render(request)` / `plan(request)` 只读、`plan()` 永不抛；
+  `lib/scope.js` 的 `windowScopeOf(context)` 能解析 bot-core `threadKey` 为
+  `group:<chatId>`（群聊，sender 不参与）或 `private`（私聊/频道/默认三档），
+  空/坏群 id 与冲突元数据退回默认三档。
+- `memory-intake` 的 `ingest(turn, sinceLastTurn)` 是既有补录入入口：`scopeDecisionOf(turn)`
+  从 turn 上的会话元数据解析窗口 scope（`threadKey` 可判群/私聊/非法群意图），
+  写入原文/队列/提炼请求/判重与承诺时透传 scope；`memory-extract` 按 `allowGroup` 决定
+  群聊是否提炼（默认 false 按 `group-chatter` 拒绝，非法群 id 按 `group-scope-invalid` 拒绝）。
+
+**读取侧（通道对话注入记忆）**：
+
+- `prompt-inject/lib/service.js` 的 `planInner()` 优先用显式 `request.scope` /
+  `request.windowScope`；两者都未给时用本插件自己的 `windowScopeOf(request.context)` 解析。
+  调用方不复制 scope 规则，也不硬编码三档。
+- `ondra-dialogue` 的 `channelMemoryText(input, conversation)` 只在输入带非空 `threadKey`
+  时工作（桌面/无通道元数据的回合完全不接入）：调用 `inject.render({ query: input.text,
+  context: { threadKey, platform, messageId }, sessionId: conversation.id, personaId })`，
+  `personaId` 与 prompt-inject 同口径取 `ondra-persona-core.resolveId()` 再退
+  `ondra-persona-loader.active()?.id`（取不到传空串，注入账写 `-`）。
+- 返回正文（非空时）作为易变段 `{ id: 'memory', text, order: 100 }` 与调用方原有
+  `input.tail` 合并后走 `orderTails()` / `joinTails()` 进入 `buildMessages()`，
+  位于历史之后、本轮输入之前；`conversation.system` 冻结前缀一个字节都不动。
+  注入失败只记 warn 并跳过该段，不改变成功/失败/中止语义。
+- 注入账：`inject.budget` 仍按新格式写 `session=<id> persona=<id>`。通道回合的 session
+  标识是 dialogue 会话编号 `bot-<sha256(threadKey)[:60]>`（同一 threadKey 稳定、只含安全
+  token，可被召回时间线解析器解析）；persona 是当前人设标识，取不到写 `-`。它与宿主
+  桌面会话 id 形式不同：召回时间线按当前角色 + 当前会话严格归属，因此通道轮次归属到该
+  通道会话，不会混进桌面会话（桌面界面当前没有通道会话视角，这是如实保留的边界）。
+
+**写入侧（通道对话写入记忆）**：
+
+- `ondra-dialogue` 在整轮提交分支内、历史提交与压缩之后调用
+  `recordChannelTurn(input, conversation, collected)`；失败/中止/空流不进入该分支，不写入。
+- 仅在 `input.threadKey` 非空且 `ondra-memory-intake` 提供 `ingest()` 时触发；
+  `ingest(turn, sinceLastTurn)` 以 fire-and-forget 调用（不 await，同步/异步异常都只记
+  warn），不阻塞回复帧。
+- 交给 intake 的 turn 带：`turnId = <conversationId>#<messageId>`（无 messageId 时退
+  `#turn-<turnSeq>`）、`at`、`lines`（用户原文 + 已提交助手正文，空行过滤）、
+  `historyOwner: { personaId, sessionId: conversationId }`、`exchange: { personaId, sessionId,
+  messageId }`（有 messageId 时）以及真实 `threadKey` / `platform` / `messageId` 元数据。
+  scope 不在 dialogue 解析，交给 intake 的 `scopeDecisionOf` 按 `threadKey` 判成
+  `group:<群id>` / `private` / 非法群意图。
+- 同一轮不重复写入：dialogue 用 `recordedTurns`（上限 2048，按插入序淘汰）以
+  `threadKey + messageId` 为键拦截重复提交；bot-core 入站幂等（`threadKey + messageId`）
+  与 memory-core 原文 `messageId` 去重仍是前两道闸。
+- 落库结果：群聊 `allowGroup=false`（默认）时 intake 交提炼后 extract 按 `group-chatter`
+  拒绝（不落 `private`、不落空群 `group`，事实数为 0）；`allowGroup=true` 且群 id 合法时
+  事实落 `scope='group'` + `scopeGroup=<群id>`；私聊落 `scope='private'` 且 `scopeGroup=''`。
+  群窗口只读回本群 + 默认三档，跨群与私聊窗口看不到群事实（与读取侧白名单一致）。
+
+**通道桥接的剩余边界（如实记录）**：
+
+- 召回时间线按当前桌面会话严格过滤，通道会话 id（`bot-…`）与桌面会话 id 不同，桌面界面
+  目前不展示通道轮次；需要在通道会话视角查看，暂未做。
+- 成员级权限、向量/recognition/humanlike 群窗口支持、`private` 档内按私聊会话区分仍保持
+  原缺口；群聊允许提炼时待办/承诺提醒表仍无 scope 列。
+
 **成员权限边界（如实记录）**：`memory_fact` 没有成员/发送者列，所以没有实现
 「同群内按成员可见」的成员级权限，也不假装实现了。安全默认是**群级 scope**：
 同群成员共享本群 `group:<id>` 记忆，其他群/其他会话内容不进来；`private`/`owner`/`public`
@@ -556,13 +627,12 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
 
 **仍未做（不藏）**：
 
-- `ondra-bot-core` 群聊 → `memory-intake` 的桥接：bot-core 走 `ondra-dialogue` 服务，不发
-  `session/event` 也不调用 intake；本轮只把 intake/extract/repository 的写入侧接通，
-  bot-core 真实群聊还不会写入群记忆。
 - 成员级权限（`memory_fact` 无成员/发送者列）；同群内按成员可见未实现。
 - 向量 / recognition 索引与 humanlike 固定回忆仍按默认三档排除 `group`（它们的服务接口
   不带窗口 scope）；群窗口召回目前走字面/图谱通道。
 - `private` 档内部仍无法按私聊会话区分（见 D-15 的既有警告）。
+- 通道会话的召回时间线视角：通道轮次的 `session` 标识是 `bot-<sha256(threadKey)[:60]>`，
+  桌面召回时间线按当前桌面会话过滤时不会显示它们（不混入、也不误归属，但暂无通道视角）。
 - 群聊允许提炼时，待办仍写本机待办表（无 scope 列，不进 `memory_fact`）；承诺记忆事实继承群
   scope，但 `memory_promise` 提醒表本身无 scope 列，主动提醒不按窗口隔离；群窗口内的语境因子
   仍按粗档 `scope` 比较（不造成跨群泄漏，只影响同窗加权）。
@@ -594,6 +664,18 @@ openRepo() → 写 2 条事实 + 2 轮对话 → db.close() + 清引用（等价
   非群落 private、群窗口回看端到端；`allowGroup=false` 拒绝且不落 private；群 id 缺失/
   非法/冲突保守降级；判重路径透传群 scope 且跨群不合并；群聊默认不采集承诺/待办、
   允许时承诺继承群 scope；`session/event` 路径从 session 元数据解析群窗口。
+- `node --test test/channel_memory_bridge_test.mjs`（7 个测试，第十九轮）：用真实
+  `BotCore` / `Dialogue` / `Injection` / `memory-intake` / `MemoryExtractor` /
+  `MemoryRepository`（内存 SQLite）跑端到端：通道群聊读取本群记忆（不读别群、私聊窗口
+  不读群、稳定前缀不变、注入账带 session/persona）；`allowGroup=true` 群聊落
+  `group+scopeGroup`、私聊落 `private` 且群窗口/跨群/私聊读回一致；`allowGroup=false`
+  拒绝提炼且不落 `private`；失败/中止轮次不写；同一轮不重复写入；无 threadKey 的桌面
+  回合不接入通道记忆；bot-core 真实入站到 dialogue 闭环。
+- `node tool/check_channel_memory_bridge.mjs`（33 项，第十九轮）：prompt-inject 从
+  `request.context` 解析窗口 scope（显式 scope 优先、不泄露正文）；dialogue 通道注入
+  并入 tail、写入在提交分支内、fire-and-forget、同轮去重与桌面隔离；端到端读写与
+  `allowGroup` 红线；源码接线与反证（删掉 context 透传 / tail 并入 / 提交分支写入 /
+  去重判断都会判红）。
 
 ---
 
