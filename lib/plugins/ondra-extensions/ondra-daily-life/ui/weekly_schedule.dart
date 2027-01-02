@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart' hide Text;
+import 'package:ondra/design/form_factor.dart';
 import 'package:ondra/design/primitives.dart';
 import 'package:ondra/design/skin.dart';
 import 'package:ondra/design/text_i18n.dart';
@@ -41,7 +42,7 @@ class WeeklySchedule extends StatelessWidget {
   final void Function(String date, int minute)? onEmptySlot;
   final void Function(String date, LifeRecord item) onItem;
 
-  static const _railWidth = 36.0;
+  static const _minRailWidth = 36.0;
   static const _headerHeight = 40.0;
   static const _minBlockHeight = 18.0;
 
@@ -59,14 +60,32 @@ class WeeklySchedule extends StatelessWidget {
     );
     final hours = end - start;
     final firstMinute = start * 60;
+    final tickStyle = ondraText(OndraType.caption, color: skin.ink60);
+    var railWidth = _minRailWidth;
+    if (ondraIsAndroid) {
+      // 一次排版量出本周最宽的刻度。表头与时段共用同一列宽，留出 4 像素间隙。
+      final ticks = TextPainter(
+        text: TextSpan(
+          text: [for (var h = start; h < end; h++) lifeTime(h * 60)].join('\n'),
+          style: DefaultTextStyle.of(context).style.merge(tickStyle),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      railWidth = math.max(railWidth, ticks.width.ceilToDouble() + 4);
+      ticks.dispose();
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = math.max(420.0, constraints.maxWidth);
+        final width = math.max(
+          420.0 + railWidth - _minRailWidth,
+          constraints.maxWidth,
+        );
         final height = constraints.maxHeight - _headerHeight - 1;
         final hourHeight = (height / hours).clamp(25.0, 42.0);
         final bodyHeight = hours * hourHeight;
         final gutter = bodyHeight > height + 0.5 ? 10.0 : 0.0;
-        final dayWidth = (width - _railWidth - gutter) / 7;
+        final dayWidth = (width - railWidth - gutter) / 7;
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: SizedBox(
@@ -76,7 +95,7 @@ class WeeklySchedule extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const SizedBox(width: _railWidth),
+                    SizedBox(width: railWidth),
                     for (final (index, day) in days.indexed)
                       SizedBox(
                         width: dayWidth,
@@ -108,13 +127,10 @@ class WeeklySchedule extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   SizedBox(
-                                    width: _railWidth - 4,
+                                    width: railWidth - 4,
                                     child: Text(
                                       lifeTime(hour * 60),
-                                      style: ondraText(
-                                        OndraType.caption,
-                                        color: skin.ink60,
-                                      ),
+                                      style: tickStyle,
                                     ),
                                   ),
                                   Expanded(
@@ -124,7 +140,7 @@ class WeeklySchedule extends StatelessWidget {
                               ),
                             ),
                           Positioned.fill(
-                            left: _railWidth,
+                            left: railWidth,
                             child: Row(
                               children: [
                                 for (final day in days)
@@ -142,7 +158,7 @@ class WeeklySchedule extends StatelessWidget {
                           if (items.isEmpty)
                             Positioned(
                               top: 76,
-                              left: _railWidth,
+                              left: railWidth,
                               right: 0,
                               child: IgnorePointer(
                                 child: Center(
@@ -303,10 +319,20 @@ class _WeekdayHeader extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Text(label, style: ondraText(11, color: skin.ink60)),
-          Text(
-            '${value.month}/${value.day}',
-            style: ondraText(13, weight: today ? 700 : 500, color: skin.ink),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, style: ondraText(11, color: skin.ink60)),
+            ),
+          ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '${value.month}/${value.day}',
+                style: ondraText(13, weight: today ? 700 : 500, color: skin.ink),
+              ),
+            ),
           ),
         ],
       ),
@@ -354,26 +380,27 @@ class _ScheduleBlock extends StatelessWidget {
                     ? MainAxisAlignment.center
                     : MainAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    maxLines: bounds.maxHeight >= 27 ? 2 : 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: ondraText(
-                      11,
-                      weight: 500,
-                      height: 1.12,
-                      color: inactive ? skin.ink60 : skin.ink,
+                  Flexible(
+                    child: Text(
+                      title,
+                      maxLines: bounds.maxHeight >= 27 ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ondraText(
+                        11,
+                        weight: 500,
+                        height: 1.12,
+                        color: inactive ? skin.ink60 : skin.ink,
+                      ),
                     ),
                   ),
                   if (bounds.maxHeight >= 39 && bounds.maxWidth >= 26)
-                    Text(
-                      start,
-                      maxLines: 1,
-                      overflow: TextOverflow.clip,
-                      style: ondraText(
-                                        OndraType.caption,
-                                        color: skin.ink60,
-                                      ),
+                    Flexible(
+                      child: Text(
+                        start,
+                        maxLines: 1,
+                        overflow: TextOverflow.clip,
+                        style: ondraText(OndraType.caption, color: skin.ink60),
+                      ),
                     ),
                 ],
               ),

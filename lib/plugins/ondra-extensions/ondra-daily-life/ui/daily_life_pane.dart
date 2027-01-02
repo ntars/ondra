@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 import 'package:ondra/app/i18n.dart' show t;
 import 'package:ondra/design/dialog.dart';
+import 'package:ondra/design/form_factor.dart';
 import 'package:ondra/design/glyph.dart';
 import 'package:ondra/design/primitives.dart';
 import 'package:ondra/design/skin.dart';
@@ -55,6 +56,7 @@ class _RoleLife extends StatefulWidget {
 
 class _DailyLifePaneState extends State<_RoleLife> {
   late final _client = widget.client;
+  final _optionsFocus = FocusNode(debugLabel: '生活选项');
   LifeRecord? _week;
   LifeRecord? _draft;
   String? _error;
@@ -70,6 +72,12 @@ class _DailyLifePaneState extends State<_RoleLife> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _optionsFocus.dispose();
+    super.dispose();
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -308,17 +316,34 @@ class _DailyLifePaneState extends State<_RoleLife> {
 
   Future<void> _openExtras(bool canRecord) async {
     final week = _week!;
+    final binding = foregroundHistory.value;
+    final options = _lifeOptions(
+      week,
+      canRecord: canRecord,
+      showToggle: !widget.desktopSettings,
+    );
     final action = await OndraDialog.show<String>(
       context,
-      _lifeOptions(
-        week,
-        canRecord: canRecord,
-        showToggle: !widget.desktopSettings,
-      ),
+      ondraIsAndroid ? FocusScope(autofocus: true, child: options) : options,
     );
-    if (!mounted || action == null) return;
-    if (action == 'diary') {
-      await _showLifeDiary(context, _client, week: week);
+    if (!mounted) return;
+    if (action == null || action == 'diary') {
+      if (action == 'diary') {
+        await _showLifeDiary(context, _client, week: week);
+      }
+      // 生活选项已出栈，日记退出后要回到原周表，触摸打开时也一样。
+      if (!ondraIsAndroid ||
+          !mounted ||
+          !identical(_week, week) ||
+          foregroundHistory.value != binding ||
+          ModalRoute.of(context)?.isCurrent != true ||
+          !_optionsFocus.canRequestFocus) {
+        return;
+      }
+      final target = _optionsFocus.context;
+      if (target == null || !target.mounted) return;
+      _optionsFocus.requestFocus();
+      await Scrollable.ensureVisible(target);
     } else if (action == 'record') {
       await _recordChange();
     } else {
@@ -353,6 +378,9 @@ class _DailyLifePaneState extends State<_RoleLife> {
         (week['weekEnd'] as String).compareTo(week['today'] as String) >= 0;
     final conflicts = lifeRecords(_draft?['conflicts']);
     final currentWeek = _dates.contains(week['today']);
+    final openOptions = _busy || editing
+        ? null
+        : () => _openExtras(currentWeek && week['mode'] == 'enabled');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -370,15 +398,20 @@ class _DailyLifePaneState extends State<_RoleLife> {
                   Glyphs.chevronLeft,
                   _busy || editing ? null : () => _changeWeek(-1),
                 ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  child: Text(
-                    _dateLabel(week),
-                    style: ondraText(
-                      OndraType.title,
-                      weight: OndraWeight.strong,
-                      color: skin.ink,
-                      height: 22 / 16,
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 7),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _dateLabel(week),
+                        style: ondraText(
+                          OndraType.title,
+                          weight: OndraWeight.strong,
+                          color: skin.ink,
+                          height: 22 / 16,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -399,24 +432,43 @@ class _DailyLifePaneState extends State<_RoleLife> {
                   ),
               ],
             ),
-            if (widget.desktopSettings)
+            if (widget.desktopSettings && ondraIsAndroid)
+              OutlinedButton(
+                focusNode: _optionsFocus,
+                onPressed: openOptions,
+                style:
+                    OutlinedButton.styleFrom(
+                      foregroundColor: skin.ink80,
+                      minimumSize: const Size(48, 48),
+                      textStyle: ondraText(13, weight: 500),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(OndraRadius.md),
+                      ),
+                    ).copyWith(
+                      side: WidgetStateProperty.resolveWith(
+                        (states) => states.contains(WidgetState.focused)
+                            ? const BorderSide(
+                                color: OndraColor.sendBlue,
+                                width: 2,
+                              )
+                            : BorderSide(color: skin.line),
+                      ),
+                    ),
+                child: const Text('生活选项'),
+              )
+            else if (widget.desktopSettings)
               OndraSmallButton(
                 label: '生活选项',
                 height: 28,
                 filled: false,
-                onTap: _busy || editing
-                    ? null
-                    : () =>
-                          _openExtras(currentWeek && week['mode'] == 'enabled'),
+                onTap: openOptions,
               )
             else
               GlyphButton(
                 glyph: Glyphs.more,
                 tooltip: '更多操作',
-                onTap: _busy || editing
-                    ? null
-                    : () =>
-                          _openExtras(currentWeek && week['mode'] == 'enabled'),
+                onTap: openOptions,
               ),
           ],
         ),
