@@ -331,16 +331,17 @@ class ChatClient extends ChangeNotifier {
     ]);
   }
 
-  void _commitBubble(ChatMessage bubble, String batchId) {
-    if (bubble.text.isEmpty || !bubble.streaming) return;
+  String? _commitBubble(ChatMessage bubble, String batchId) {
+    if (bubble.text.isEmpty || !bubble.streaming) return null;
     bubble.streaming = false;
     _delivered = true;
-    lastPersist = _history.append([
-      ChatHistoryRecord(
-        role: 'assistant', text: bubble.text, batchId: batchId,
-        at: DateTime.now().millisecondsSinceEpoch,
-      ),
-    ]);
+    final record = ChatHistoryRecord(
+      role: 'assistant', text: bubble.text, batchId: batchId,
+      at: DateTime.now().millisecondsSinceEpoch,
+      localId: newChatRecordId(),
+    );
+    lastPersist = _history.append([record]);
+    return record.localId;
   }
 
   /// 一条回答只念一次。分条回复、刷新、翻历史都在这里被挡住。
@@ -411,6 +412,12 @@ class ChatClient extends ChangeNotifier {
   String? _pendingId;
   String? _activeId;
   bool _delivered = false;
+
+  /// 批次编号 → 这一批里各条用户本地记录的编号，按展示顺序。
+  ///
+  /// 连发时多条本地记录会被合并成**一次** `session/prompt`，所以一个内核
+  /// 用户编号要对上多条本地记录（一对多）。编号在收到回执后才落盘关联。
+  final _batchUserLocalIds = <String, List<String>>{};
 
   List<String> get queued =>
       List.unmodifiable(_queued.map((item) => item.text));
@@ -573,7 +580,8 @@ class ChatClient extends ChangeNotifier {
     );
     _attachments.clear();
     _queued.add(draft);
-    _pendingId ??= '${now.microsecondsSinceEpoch}-${++_batchSequence}';
+    final batchId = _pendingId ??=
+        '${now.microsecondsSinceEpoch}-${++_batchSequence}';
     if (_window == null) {
       _window = ReplyWindow(wait);
     } else {
@@ -583,9 +591,12 @@ class ChatClient extends ChangeNotifier {
       role: 'user',
       text: trimmed,
       at: draft.sentAt!,
-      batchId: _pendingId,
+      batchId: batchId,
+      localId: newChatRecordId(),
+      sessionId: sessionId,
       attachmentNames: draft.attachments.map((a) => a.name).toList(),
     );
+    (_batchUserLocalIds[batchId] ??= <String>[]).add(record.localId!);
     // Keep the empty typing indicator at the end. Once text is visible its
     // position is final, even between two bubbles of the same answer.
     final last = _messages.lastOrNull;
@@ -612,6 +623,8 @@ class ChatClient extends ChangeNotifier {
         if (gen != _generation) return SendOutcome.stopped;
         _cancelWindow();
         if (updatingPersona || dataMaintenance.locked) {
+          // 这一批不再发送：连同它的用户编号暂存一起摘掉，否则批次索引会常驻。
+          _batchUserLocalIds.remove(batchId);
           _recoverPending();
           return SendOutcome.rejected;
         }
@@ -668,6 +681,9 @@ class ChatClient extends ChangeNotifier {
     // 失败时只撤掉尚未确认的增量。
     var answered = false;
     final bubbles = <int, ChatMessage>{0: reply};
+    // 本轮已提交的助手气泡本地编号，按提交顺序。收尾时按这个顺序把内核
+    // 助手编号落到气泡上；两边对不上就整轮不写关联。
+    final committedAssistantLocalIds = <String>[];
     try {
       // 段号 → 气泡。第 0 段就是 `reply` 本身，所以「内核不分条」时
       // 走的是完全一样的路径（`bubbles` 里只有一项）。
@@ -728,7 +744,10 @@ class ChatClient extends ChangeNotifier {
         totalChars += text.length;
         // A listener may synchronously stop the turn as soon as this is visible.
         chunk.onDisplayed?.call();
-        if (chunk.committed) _commitBubble(bubble, batchId);
+        if (chunk.committed) {
+          final localId = _commitBubble(bubble, batchId);
+          if (localId != null) committedAssistantLocalIds.add(localId);
+        }
         notifyListeners();
       }
       if (stale()) return SendOutcome.stopped;
@@ -760,7 +779,8 @@ class ChatClient extends ChangeNotifier {
         return SendOutcome.failed;
       }
       for (final bubble in bubbles.values) {
-        _commitBubble(bubble, batchId);
+        final localId = _commitBubble(bubble, batchId);
+        if (localId != null) committedAssistantLocalIds.add(localId);
       }
       if (!stale()) {
         _withdrawalSourceUnavailable = false;
@@ -836,9 +856,81 @@ class ChatClient extends ChangeNotifier {
             _saveStatus(batchId, '上次未收到回复，未自动重发。');
           }
         }
+        // 编号只在「这一轮仍然是当前轮」时落盘：被顶掉的旧轮如果这时候去读
+        // 传输层的编号，拿到的已经是新轮的了。
+        await _persistKernelLinks(batchId, committedAssistantLocalIds);
         notifyListeners();
+      } else {
+        // 被顶掉的旧轮也要把这一批的用户编号从暂存里摘掉，否则连发/打断积累
+        // 会留下永不释放的批次索引。
+        _batchUserLocalIds.remove(batchId);
       }
     }
+  }
+
+  /// 把本轮拿到的内核编号落到关联文件。**缺证不写**：
+  ///
+  /// - 传输层不报告编号、或用户回执还没到 → 用户编号为空，不写；
+  /// - 助手编号的块数与本轮实际提交的气泡数对不上 → 整轮不写助手关联。
+  ///
+  /// 绝不用正文、也绝不按到达顺序去「猜」一条编号属于哪条本地记录。
+  Future<void> _persistKernelLinks(
+    String batchId,
+    List<String> assistantLocalIds,
+  ) async {
+    // 先摘掉这一批的用户编号暂存：无论后面缺不缺证据，都不能把批次索引留在
+    // 内存里越积越多。
+    final userLocalIds = _batchUserLocalIds.remove(batchId) ?? const <String>[];
+    final transport = _transport;
+    if (transport is! KernelNumberedTransport) return;
+    final numbered = transport as KernelNumberedTransport;
+    // 会话编号是关联的定位键之一：拿不到就不写，避免把编号落成孤儿。
+    final session = sessionId;
+    if (session == null || session.isEmpty) return;
+    final at = DateTime.now().millisecondsSinceEpoch;
+    final links = <ChatKernelLink>[];
+    final promptId = numbered.promptKernelId;
+    if (promptId != null && promptId.isNotEmpty) {
+      for (final localId in userLocalIds) {
+        links.add(ChatKernelLink(
+          sessionId: session,
+          role: 'user',
+          kind: 'prompt',
+          part: 0,
+          kernelId: promptId,
+          localId: localId,
+          batchId: batchId,
+          at: at,
+        ));
+      }
+    }
+    final messages = numbered.assistantKernelMessages;
+    final blocks = messages.fold<int>(0, (sum, message) => sum + message.blocks);
+    if (messages.isNotEmpty && blocks == assistantLocalIds.length) {
+      var index = 0;
+      // 逐条内核消息按**自己的边界**落段：每条消息消耗它自己块数的本地编号，
+      // 缺编号的消息也照样消耗（写 0 条关联）。这样缺号位置不会被挤给邻条，
+      // 也不做整轮等数配对。
+      for (final message in messages) {
+        final kernelId = message.kernelId;
+        for (var part = 0; part < message.blocks; part++) {
+          final localId = assistantLocalIds[index++];
+          if (kernelId == null) continue;
+          links.add(ChatKernelLink(
+            sessionId: session,
+            role: 'assistant',
+            kind: 'message',
+            part: part,
+            kernelId: kernelId,
+            localId: localId,
+            batchId: batchId,
+            at: at,
+          ));
+        }
+      }
+    }
+    if (links.isEmpty) return;
+    lastPersist = _history.appendKernelLinks(links);
   }
 
   /// 通知横幅里的正文摘要。
@@ -1208,6 +1300,23 @@ abstract interface class ObservableTransport {
     List<ChatAttachment> attachments,
     InspectedTurn inspection,
   );
+}
+
+/// 传输层能报告本轮内核消息编号（原生 ID）。
+///
+/// 未实现该接口、或内核没有给出编号时，界面层**不写关联**——缺证不猜。
+/// 只读、不改发送与过滤行为：编号只是被带回界面层，不参与消息正文。
+abstract interface class KernelNumberedTransport {
+  /// 本轮 `session/prompt` 回执里的用户消息编号；未确认时为 null。
+  String? get promptKernelId;
+
+  /// 本轮按事件顺序出现的助手消息：内核编号（可能为 null）+ 该条消息的**可显示**块数。
+  ///
+  /// 只含确认属于本轮的消息。`kernelId` 为 null 表示这条消息没有原生编号
+  /// （旧/混合内核）；它同样入列——界面层按每条消息自己的块数消耗对应数量的
+  /// 本地气泡，缺编号的消息只消耗槽位、不写关联，后面的编号不会前移认到邻条。
+  /// 总数与已提交气泡数对不上时界面层整轮不写关联，不猜。
+  List<({String? kernelId, int blocks})> get assistantKernelMessages;
 }
 
 abstract interface class ChatBubbleTiming {

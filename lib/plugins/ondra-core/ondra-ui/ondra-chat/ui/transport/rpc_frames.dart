@@ -63,6 +63,12 @@ String? textOfSessionEvent(Map<String, dynamic> payload) {
   return text.isEmpty ? null : text;
 }
 
+/// 一条 `assistant/message` 里**可显示**的正文块。
+///
+/// 只取 `type == 'text'`，且与显示层 `ChatChunkSequence.split` 用**同一条空白
+/// 口径**：`text.trim().isEmpty` 的纯空白块在这里就被丢掉。显示与编号必须
+/// 共用同一份块数，否则一条含空白块的助手消息在编号侧会多算一段，把后面
+/// 缺编号消息的气泡挤到它的分段上（误绑）。
 List<String> replyBlocksOfSessionEvent(Map<String, dynamic> payload) {
   final event = payload['event'];
   if (event is! Map || event['type'] != 'assistant/message') return const [];
@@ -74,7 +80,8 @@ List<String> replyBlocksOfSessionEvent(Map<String, dynamic> payload) {
   if (blocks is! List) return const [];
   return [
     for (final block in blocks)
-      if (block case {'type': 'text', 'text': final String text} when text.isNotEmpty)
+      if (block case {'type': 'text', 'text': final String text}
+          when text.trim().isNotEmpty)
         text,
   ];
 }
@@ -83,6 +90,22 @@ List<String> replyBlocksOfSessionEvent(Map<String, dynamic> payload) {
 bool isTurnEnd(Map<String, dynamic> payload) {
   final event = payload['event'];
   return event is Map && event['type'] == 'turn/end';
+}
+
+/// `assistant/message` 事件里**助手消息自己**的内核编号（`data.message.id`）。
+///
+/// 发行内核用 `createMessage` 给每条消息一个 `randomUUID`，助手消息把编号
+/// 放在 `data.message.id`。这**不是** `turn/start`/`turn/end` 上的
+/// `data.messageId`——那两个是发起本轮的用户消息编号。两者不能混用。
+String? assistantMessageIdOfSessionEvent(Map<String, dynamic> payload) {
+  final event = payload['event'];
+  if (event is! Map || event['type'] != 'assistant/message') return null;
+  final data = event['data'];
+  if (data is! Map) return null;
+  final message = data['message'];
+  if (message is! Map) return null;
+  final id = message['id'];
+  return id is String && id.isNotEmpty ? id : null;
 }
 
 /// 只从 turn/end 的 error reason 提取失败，不把错误或推理当作正文。

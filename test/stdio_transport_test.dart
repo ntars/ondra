@@ -6,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ondra/app/data_maintenance.dart';
 import 'package:ondra/app/kernel_status.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_io.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_history_stub.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/reply_window.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/transport/stdio_transport_io.dart';
 
 void main() {
@@ -158,6 +161,210 @@ void main() {
     reopened.dispose();
     await client.closeTransport();
     client.dispose();
+  });
+
+  group('新收发消息的内核编号关联', () {
+    Directory tempDir() {
+      final dir = Directory.systemTemp.createTempSync('ondra-links-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      return dir;
+    }
+
+    test('收发消息领到内核原生编号，跨重开可查，旁挂不含正文', () async {
+      final path = '${tempDir().path}/role-a/history.jsonl';
+      final history = JsonlChatHistoryStore(path: path);
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      expect(await client.send('你好'), SendOutcome.sent,
+          reason: client.offlineReason);
+      await client.lastPersist;
+      final session = client.sessionId!;
+      final records = (await history.load()).records;
+      final user = records.singleWhere((r) => r.role == 'user');
+      final assistant = records.singleWhere((r) => r.role == 'assistant');
+      final links = (await history.loadKernelLinks()).links;
+      final userLink = resolveKernelLink(links, records,
+          sessionId: session, role: 'user', localId: user.localId!, part: 0);
+      expect(userLink, isNotNull);
+      expect(userLink!.kind, 'prompt');
+      expect(userLink.kernelId, startsWith('msg-'));
+      final assistantLink = resolveKernelLink(links, records,
+          sessionId: session, role: 'assistant', localId: assistant.localId!,
+          part: 0);
+      expect(assistantLink, isNotNull);
+      expect(assistantLink!.kind, 'message');
+      expect(assistantLink.kernelId, startsWith('amsg-'));
+      // 用户回执编号与助手事件编号是两套原生编号，不能混用。
+      expect(assistantLink.kernelId, isNot(userLink.kernelId));
+      // 旁挂与历史同目录，随该角色的历史一起备份、迁移与恢复。
+      final sidecar = File(path.replaceFirst(RegExp(r'\.jsonl$'), '.links.jsonl'));
+      expect(sidecar.existsSync(), isTrue);
+      expect(sidecar.parent.path, File(path).parent.path);
+      // 旁挂只有编号与定位字段，不含任何正文。
+      expect(sidecar.readAsStringSync().contains('你好'), isFalse);
+      // 重开：新存储实例仍能解析出同一个编号。
+      final reopened = JsonlChatHistoryStore(path: path);
+      final reopenedLinks = (await reopened.loadKernelLinks()).links;
+      expect(
+        resolveKernelLink(reopenedLinks, records,
+            sessionId: session, role: 'user', localId: user.localId!, part: 0)!
+            .kernelId,
+        userLink.kernelId,
+      );
+    });
+
+    test('同样的文字发两次也各领一个编号，不按正文取首条', () async {
+      final path = '${tempDir().path}/role-a/history.jsonl';
+      final history = JsonlChatHistoryStore(path: path);
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      await client.send('早');
+      await client.lastPersist;
+      await client.send('早');
+      await client.lastPersist;
+      final session = client.sessionId!;
+      final records = (await history.load()).records;
+      final users = records.where((r) => r.role == 'user').toList();
+      expect(users, hasLength(2));
+      expect(users[0].text, users[1].text, reason: '正文逐字相同');
+      final links = (await history.loadKernelLinks()).links;
+      final ids = [
+        for (final user in users)
+          resolveKernelLink(links, records,
+              sessionId: session, role: 'user', localId: user.localId!,
+              part: 0)!
+              .kernelId,
+      ];
+      expect(ids.toSet(), hasLength(2),
+          reason: '同一句话是两次真实表达，编号必须各不同');
+    });
+
+    test('连发合并成一次请求：一个用户编号对多条本地记录', () async {
+      final path = '${tempDir().path}/role-a/history.jsonl';
+      final history = JsonlChatHistoryStore(path: path);
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      final first = client.send('甲', wait: ReplyWait.brief);
+      final second = client.send('乙', wait: ReplyWait.brief);
+      await Future.wait([first, second]);
+      await client.lastPersist;
+      expect(fixture.requests('session/prompt'), hasLength(1), reason: '一次请求');
+      final session = client.sessionId!;
+      final records = (await history.load()).records;
+      final users = records.where((r) => r.role == 'user').toList();
+      expect(users, hasLength(2));
+      expect(users.map((u) => u.batchId).toSet(), hasLength(1), reason: '同一批');
+      final links = (await history.loadKernelLinks()).links;
+      final ids = {
+        for (final user in users)
+          resolveKernelLink(links, records,
+              sessionId: session, role: 'user', localId: user.localId!,
+              part: 0)!
+              .kernelId,
+      };
+      // 一次请求只回一个用户编号，却要落到这一批的**每一条**本地记录上。
+      expect(ids, hasLength(1));
+      expect(ids.single, startsWith('msg-'));
+      // 只按 localId 取首条会漏掉第二条；两条分别都能命中同一编号。
+      expect(
+        kernelLinksFor(links,
+            sessionId: session, role: 'user', localId: users[1].localId!),
+        hasLength(1),
+      );
+    });
+
+    test('分条回复的助手编号按正文分段落到对应气泡', () async {
+      final history = MemoryChatHistoryStore();
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      expect(await client.send('chat-bubbles'), SendOutcome.sent,
+          reason: client.offlineReason);
+      await client.lastPersist;
+      final session = client.sessionId!;
+      final records = (await history.load()).records;
+      final bubbles = records.where((r) => r.role == 'assistant').toList();
+      expect(bubbles.map((b) => b.text), ['先看看。', '找到了。', '就在窗台上。']);
+      final links = (await history.loadKernelLinks()).links;
+      final first = uniqueKernelLink(links,
+          sessionId: session, role: 'assistant', localId: bubbles[0].localId!,
+          part: 0);
+      final second = uniqueKernelLink(links,
+          sessionId: session, role: 'assistant', localId: bubbles[1].localId!,
+          part: 0);
+      final third = uniqueKernelLink(links,
+          sessionId: session, role: 'assistant', localId: bubbles[2].localId!,
+          part: 1);
+      expect(first, isNotNull);
+      expect(second, isNotNull);
+      expect(third, isNotNull);
+      expect(first!.kernelId, startsWith('amsg-'));
+      // 第 2、3 条气泡来自同一条内核消息的不同正文分段。
+      expect(second!.kernelId, third!.kernelId);
+      expect(second.kernelId, isNot(first.kernelId));
+      // 分段不能无视：第 2 条气泡只认分段 0。
+      expect(
+        uniqueKernelLink(links,
+            sessionId: session,
+            role: 'assistant',
+            localId: bubbles[1].localId!,
+            part: 1),
+        isNull,
+      );
+    });
+
+    test('内核不给助手编号时只写用户关联，缺证不猜', () async {
+      final history = MemoryChatHistoryStore();
+      final client = ChatClient(
+        transport: fixture.transport(scenario: 'no-message-id'),
+        history: history,
+      );
+      addTearDown(client.dispose);
+      await client.send('好');
+      await client.lastPersist;
+      final links = (await history.loadKernelLinks()).links;
+      expect(links.where((l) => l.role == 'user'), hasLength(1));
+      expect(links.where((l) => l.role == 'assistant'), isEmpty);
+    });
+
+    test('空白块 + 无编号消息：缺号位置不被挤给邻条，不做整轮等数配对', () async {
+      final history = MemoryChatHistoryStore();
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      expect(await client.send('msg69-white-compensate'), SendOutcome.sent,
+          reason: client.offlineReason);
+      await client.lastPersist;
+      final session = client.sessionId!;
+      final records = (await history.load()).records;
+      final bubbles = records.where((r) => r.role == 'assistant').toList();
+      expect(bubbles.map((b) => b.text), ['X1', 'Y1']);
+      final links = (await history.loadKernelLinks()).links;
+      // 第一条消息（含一个纯空白块）只算一块：X1 领到它的编号，分段 0。
+      final x = links.where((l) => l.localId == bubbles[0].localId).toList();
+      expect(x.single.kernelId, 'amsg-A');
+      expect(x.single.part, 0);
+      expect(session, isNotEmpty);
+      // 第二条消息没有编号：旁挂里不能有它的行，更不能认成 amsg-A@1。
+      expect(links.where((l) => l.localId == bubbles[1].localId), isEmpty);
+    });
+
+    test('空白块在编号侧同样被丢弃，真实块仍领到编号', () async {
+      final history = MemoryChatHistoryStore();
+      final client = ChatClient(transport: fixture.transport(), history: history);
+      addTearDown(client.dispose);
+      expect(await client.send('msg69-white-solo'), SendOutcome.sent,
+          reason: client.offlineReason);
+      await client.lastPersist;
+      final records = (await history.load()).records;
+      final bubbles = records.where((r) => r.role == 'assistant').toList();
+      expect(bubbles.map((b) => b.text), ['X1']);
+      final links = (await history.loadKernelLinks()).links;
+      final assistant = links.where((l) => l.role == 'assistant').toList();
+      // 空白块不再让整轮助手编号静默丢失：唯一真实块仍领到编号。
+      expect(assistant, hasLength(1));
+      expect(assistant.single.kernelId, 'amsg-A');
+      expect(assistant.single.part, 0);
+      expect(assistant.single.localId, bubbles.single.localId);
+    });
   });
 
   test('按人设隔离归档并接续聊天，首个角色继承旧聊天，只改身份不换会话', () async {

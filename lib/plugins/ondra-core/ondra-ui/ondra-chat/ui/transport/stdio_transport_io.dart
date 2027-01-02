@@ -102,7 +102,8 @@ class StdioDshTransport
         WarmableDshTransport,
         ChatBubbleTiming,
         ProactiveTransport,
-        DailyLifeTransport {
+        DailyLifeTransport,
+        KernelNumberedTransport {
   double _bubbleSpeed = 6;
   double _nightFactor = 1.6;
   String? _nightStart;
@@ -250,6 +251,20 @@ class StdioDshTransport
   Future<void> _retired = Future.value();
   _Turn? _active;
   Future<void>? _warmupTask;
+
+  // 本轮的原生内核编号，只读回界面层落盘关联；不写进消息正文，也不改发送行为。
+  String? _promptKernelId;
+  // 本条（`kernelId` 为 null 表示旧/混合内核没给编号）与它的**可显示**块数。
+  // 缺编号的消息也入列：它的气泡要占掉对应数量的本地编号槽位，否则后面的
+  // 编号会前移、认到邻条消息上。
+  List<({String? kernelId, int blocks})> _assistantKernelMessages = const [];
+
+  @override
+  String? get promptKernelId => _promptKernelId;
+
+  @override
+  List<({String? kernelId, int blocks})> get assistantKernelMessages =>
+      _assistantKernelMessages;
   final _usage = StreamController<StepUsage>.broadcast();
   DateTime? _stepStart;
   int _nextId = 1;
@@ -1072,6 +1087,9 @@ class StdioDshTransport
     StreamSubscription<RpcFrame>? sub;
     Timer? timer;
     try {
+      // 只报告本轮自己的编号：先清掉上一轮的，避免迟到读取拿到旧号。
+      _promptKernelId = null;
+      _assistantKernelMessages = <({String? kernelId, int blocks})>[];
       final blocks = await promptBlocks(messages, local: true, stopped: () => turn.done);
       if (turn.done) return;
       await connect();
@@ -1117,6 +1135,9 @@ class StdioDshTransport
       ));
       if (turn.done) return;
       final messageId = receipt.result?['messageId'];
+      if (messageId is String && messageId.isNotEmpty) {
+        _promptKernelId = messageId;
+      }
       inspection?.mark('内核已接收');
       var belongsToPrompt = !connection.identifiedTurns;
       var deliveredBlocks = 0;
@@ -1176,6 +1197,11 @@ class StdioDshTransport
         if (error != null) throw StateError(error);
         final blocks = replyBlocksOfSessionEvent(payload);
         if (blocks.isNotEmpty) {
+          // 记下这条助手消息自己的内核编号（`data.message.id`，可能为 null）
+          // 与它的可显示块数。没有编号的消息也要记：它的气泡要占掉相应数量
+          // 的本地编号槽位，避免后面的编号前移认到邻条上。
+          final kernelId = assistantMessageIdOfSessionEvent(payload);
+          _assistantKernelMessages.add((kernelId: kernelId, blocks: blocks.length));
           // assistant/message closes the same SDK stream. Do not display it twice.
           if (deliveredBlocks < blocks.length) {
             turn.output.add((blocks: blocks.sublist(deliveredBlocks), confirm: null));
