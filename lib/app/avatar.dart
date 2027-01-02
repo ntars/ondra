@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show Listenable, listEquals;
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart' hide Text;
 
@@ -9,11 +9,25 @@ import '../design/avatar_crop.dart';
 import '../design/dialog.dart';
 import '../design/form_factor.dart';
 import '../design/skin.dart';
-import '../plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 
 import 'home_dir.dart';
 import 'platform_capabilities.dart';
 import 'avatar_stub.dart' if (dart.library.io) 'avatar_io.dart' as platform;
+
+/// 上层装配的「角色绑定」能力：读出当前角色身份，并在角色变化时通知。
+///
+/// `lib/app/` 不认识人设客户端；组合根（`lib/app/ondra_app.dart`）把
+/// `personaClient` 翻译成这个端口注入。头像店只依赖端口，因此不再反向
+/// import `lib/plugins/`。
+class AvatarRoleBinding {
+  const AvatarRoleBinding({required this.identity, required this.listenable});
+
+  /// 当前角色身份快照：跨角色切换后取值必不相同，用于丢弃迟到回调。
+  final Object Function() identity;
+
+  /// 角色变化通知源；选图期间挂上，结束后摘掉。
+  final Listenable listenable;
+}
 
 /// 人设头像的唯一来源。
 ///
@@ -33,6 +47,9 @@ class AvatarStore extends ChangeNotifier {
     : _chooseImage = chooseImage ?? platform.avatarImagePicker;
 
   final Future<ui.Image?> Function()? _chooseImage;
+
+  /// 组合根注入的角色绑定；未注入时（例如单元测试）不做角色切换保护。
+  AvatarRoleBinding? roleBinding;
   bool _picking = false;
   int _revision = 0;
 
@@ -75,16 +92,16 @@ class AvatarStore extends ChangeNotifier {
     final owner = _directory ?? (android ? ondraUserDataRoot : null);
     final revision = _revision;
     // 安卓内置头像没有桌面目录绑定。切换再切回也要丢弃原来的请求。
-    final role = android
-        ? (personaClient.active.id, personaClient.chatPersona.id)
-        : null;
+    // 角色身份与变化通知来自组合根注入的端口，`lib/app/` 不引插件实现。
+    final binding = android ? roleBinding : null;
+    final role = binding?.identity();
     void checkRole() {
-      if (role != (personaClient.active.id, personaClient.chatPersona.id)) {
+      if (role != binding!.identity()) {
         _revision++;
       }
     }
 
-    if (android) personaClient.addListener(checkRole);
+    if (binding != null) binding.listenable.addListener(checkRole);
     bool current() =>
         context.mounted &&
         revision == _revision &&
@@ -134,7 +151,7 @@ class AvatarStore extends ChangeNotifier {
       }
       return false;
     } finally {
-      if (android) personaClient.removeListener(checkRole);
+      binding?.listenable.removeListener(checkRole);
       _picking = false;
     }
   }

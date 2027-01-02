@@ -9,6 +9,16 @@ import 'package:ondra/app/avatar.dart';
 import 'package:ondra/app/avatar_io.dart';
 import 'package:ondra/design/theme.dart';
 
+/// 可切换身份的角色来源，用来验证「取景期间切换角色」的迟到回调保护。
+class _RoleSource extends ChangeNotifier {
+  String id = 'role-a';
+
+  void switchTo(String next) {
+    id = next;
+    notifyListeners();
+  }
+}
+
 void main() {
   test('角色头像独立读取和重置，切换到无头像的角色不会保留旧图', () async {
     final home = await Directory.systemTemp.createTemp('avatar-roles-');
@@ -229,5 +239,76 @@ void main() {
     });
     expect(size, (512, 512));
     expect(File(avatarTargetPath(home.path)).existsSync(), isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('安卓取景期间切换角色，确认后也不写入', (t) async {
+    final home = Directory.systemTemp.createTempSync('avatar-android-role-');
+    final roles = _RoleSource();
+    final store = AvatarStore()
+      ..bindDesktop(home.path)
+      ..roleBinding = AvatarRoleBinding(
+        identity: () => roles.id,
+        listenable: roles,
+      );
+    addTearDown(() {
+      store.dispose();
+      roles.dispose();
+      home.deleteSync(recursive: true);
+    });
+    final png = await t.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xff036248), BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(480, 240);
+      picture.dispose();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('ondra/avatar'),
+      (call) async => png,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel('ondra/avatar'),
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(theme: ondraTheme(Brightness.dark), home: const Scaffold()),
+    );
+    final context = t.element(find.byType(Scaffold));
+    var finished = false;
+    var ok = true;
+    store.pick(context).then((value) {
+      finished = true;
+      ok = value;
+    });
+    final frame = find.byKey(const ValueKey('avatar-viewfinder'));
+    for (var i = 0; i < 200 && frame.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(frame.hitTestable(), findsOneWidget);
+    // 取景还没确认时切换角色：这一份取景结果必须作废，不落盘。
+    roles.switchTo('role-b');
+    await t.pumpAndSettle();
+    await t.tap(find.text('确定'));
+    for (var i = 0; i < 200 && !finished; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(finished, isTrue);
+    expect(ok, isFalse);
+    expect(store.bytes, isNull);
+    expect(File(avatarTargetPath(home.path)).existsSync(), isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

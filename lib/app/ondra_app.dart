@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 import '../plugins/ondra-core/ondra-ui/ui/registry.dart';
 import '../plugins/ondra-core/ondra-ui/ui/shell_state.dart';
 import '../plugins/ondra-core/ondra-ui/ondra-settings/ui/settings_client.dart';
+import '../plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 import 'avatar.dart';
 import '../design/form_factor.dart';
 import '../design/theme.dart';
@@ -112,6 +113,12 @@ class _OndraAppState extends State<OndraApp> {
     // 放在这里而不是 `OndraAvatar` 的 initState，是因为那个组件有多处实例，
     // 每处都读一遍等于同一份文件解析 N 次。
     avatarStore.reload();
+    // 角色绑定：把「当前角色」的读取与角色变化通知交给组合根注入，避免
+    // `lib/app/avatar.dart` 反向依赖 `lib/plugins/` 的人设客户端。
+    avatarStore.roleBinding = AvatarRoleBinding(
+      identity: () => (personaClient.active.id, personaClient.chatPersona.id),
+      listenable: personaClient,
+    );
     // 语言包：读偏好里记着的语言，异步装载（走 rootBundle）。
     // 装不上就保持中文，界面不会因此空白——见 `i18n.dart` 的说明。
     // `readPref` 读不到时给空串，`load('')` 会当成「不认识的语言」回落中文。
