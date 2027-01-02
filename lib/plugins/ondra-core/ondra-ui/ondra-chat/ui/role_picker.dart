@@ -23,10 +23,10 @@ class ChatRoleTitle extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: ondraText(
-            14,
+            OndraType.title,
             weight: OndraWeight.control,
-            color: s.ink85,
-            height: 1.2,
+            color: s.ink,
+            height: 22 / 16,
           ),
         );
         if (!personaClient.supportsHotSwitch ||
@@ -163,7 +163,11 @@ class _RolePickerState extends State<RolePicker> {
                     onSubmitted: (_) {
                       if (packs.length == 1) _select(packs.single.id);
                     },
-                    style: ondraText(13, color: s.ink),
+                    style: ondraText(
+                      OndraType.body,
+                      color: s.ink,
+                      height: 19 / 13,
+                    ),
                     decoration: InputDecoration(
                       prefixIcon: Padding(
                         padding: const EdgeInsets.all(11),
@@ -185,7 +189,10 @@ class _RolePickerState extends State<RolePicker> {
                         '搜索 {n} 个角色',
                         {'n': _personas.packs.length},
                       ),
-                      hintStyle: ondraText(13, color: s.ink45),
+                      hintStyle: ondraText(
+                        OndraType.body,
+                        color: s.ink45,
+                      ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
                         borderSide: BorderSide.none,
@@ -199,7 +206,11 @@ class _RolePickerState extends State<RolePicker> {
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Text(
                       '没有匹配的角色',
-                      style: ondraText(13, color: s.ink60),
+                      style: ondraText(
+                        OndraType.body,
+                        color: s.ink60,
+                        height: 19 / 13,
+                      ),
                     ),
                   )
                 else

@@ -230,9 +230,9 @@ class _BackupPageState extends State<BackupPage> {
             last: overview?.lastAt,
             onTap: _openTimeline,
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: OndraLayout.blockGap),
           _StoragePanel(overview: overview),
-          const SizedBox(height: 18),
+          const SizedBox(height: OndraLayout.sectionGap),
           OndraSection(
             title: '自动备份',
             child: Column(
@@ -260,36 +260,18 @@ class _BackupPageState extends State<BackupPage> {
               ],
             ),
           ),
-          const SizedBox(height: 18),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-            child: Row(
-              children: [
-                Text(
-                  '备份记录',
-                  style: ondraText(
-                    11,
-                    weight: 600,
-                    color: s.ink40,
-                    height: 14 / 11,
-                    spacing: 0.3,
-                  ),
-                ),
-                const Spacer(),
-                if (_busy)
-                  Text(
-                    '处理中…',
-                    style: ondraText(11, color: s.ink30, height: 14 / 11),
-                  ),
-              ],
-            ),
+          const SizedBox(height: OndraLayout.sectionGap),
+          OndraSectionTitle(
+            '备份记录',
+            meta: _busy ? '处理中…' : null,
           ),
+          const SizedBox(height: OndraSpace.x2),
           if (_message.isNotEmpty) ...[
             _MessageStrip(text: _message, ok: _messageOk),
             const SizedBox(height: 6),
           ],
           ..._records(overview),
-          const SizedBox(height: 18),
+          const SizedBox(height: OndraLayout.sectionGap),
           Row(
             children: [
               Expanded(
@@ -331,12 +313,14 @@ class _BackupPageState extends State<BackupPage> {
             height: ondraCapabilities.androidDocuments ? 48 : 34,
             onTap: _busy ? null : _import,
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: OndraSpace.x3),
           Text(
-            '备份包括人设、记忆、对话和偏好，不含插件代码与密钥。恢复时会暂停对话，先备份当前资料，再写入所选快照。快照之外的文件会保留。',
+            '备份含人设、记忆、对话与偏好，不含插件代码与密钥；恢复前会先存一份当前资料。',
             style: ondraText(
-              ondraCapabilities.androidDocuments ? 13 : 11,
-              color: s.ink60,
+              ondraCapabilities.androidDocuments
+                  ? OndraType.body
+                  : OndraType.caption,
+              color: ondraCapabilities.androidDocuments ? s.ink60 : s.ink45,
               height: 1.5,
             ),
           ),
@@ -361,12 +345,24 @@ class _BackupPageState extends State<BackupPage> {
           padding: const EdgeInsets.symmetric(vertical: 32),
           child: Column(
             children: [
-              Text('还没有备份', style: ondraText(13, color: s.ink40)),
-              const SizedBox(height: 4),
+              Text(
+                '还没有备份',
+                style: ondraText(
+                  OndraType.title,
+                  weight: OndraWeight.control,
+                  color: s.ink,
+                  height: 22 / 16,
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 overview.note.isEmpty ? '快照写在本机，随时可以回滚；空谷不会上传。' : overview.note,
                 textAlign: TextAlign.center,
-                style: ondraText(11, color: s.ink25, height: 16 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink60,
+                  height: 18 / 12,
+                ),
               ),
             ],
           ),
@@ -465,10 +461,10 @@ class _TimelineEntryState extends State<_TimelineEntry> {
                     Text(
                       '时间线',
                       style: ondraText(
-                        14,
-                        weight: 500,
+                        OndraType.title,
+                        weight: OndraWeight.control,
                         color: TimelinePalette.ink,
-                        height: 19 / 14,
+                        height: 22 / 16,
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -479,9 +475,9 @@ class _TimelineEntryState extends State<_TimelineEntry> {
                             ? '还没有过去可看，先存一份'
                             : '${widget.count} 个时刻 · 最近 ${backupWhen(widget.last ?? DateTime.now())}',
                         style: ondraText(
-                          OndraType.caption,
+                          OndraType.meta,
                           color: TimelinePalette.inkDim,
-                          height: 15 / 11,
+                          height: 17 / 12,
                         ),
                       ),
                     ),
@@ -659,10 +655,10 @@ class _StoragePanel extends StatelessWidget {
       Text(
         backupBytes(stored),
         style: ondraText(
-          22,
-          weight: 600,
+          OndraType.pageTitle,
+          weight: OndraWeight.strong,
           color: s.ink,
-          height: 28 / 22,
+          height: 26 / 20,
         ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
       ),
       const SizedBox(width: 6),
@@ -670,7 +666,11 @@ class _StoragePanel extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 4),
         child: Text(
           '实际占用',
-          style: ondraText(11, color: s.ink40, height: 14 / 11),
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink60,
+            height: 17 / 12,
+          ),
         ),
       ),
       if (!compact) const Spacer(),
@@ -679,7 +679,11 @@ class _StoragePanel extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: 4),
           child: Text(
             '去重省下 ${backupBytes(saved)}',
-            style: ondraText(11, color: s.ink45, height: 14 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 17 / 12,
+            ),
           ),
         ),
     ];
@@ -726,7 +730,11 @@ class _StoragePanel extends StatelessWidget {
                 ? '正在统计'
                 : '原始 ${backupBytes(source)} 去重后 ${backupBytes(stored)}；'
                       '本机待备份 ${o.liveFiles} 个文件 · ${backupBytes(o.liveBytes)}',
-            style: ondraText(11, color: s.ink40, height: 15 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 18 / 12,
+            ),
           ),
         ],
       ),
@@ -748,7 +756,6 @@ class _MessageStrip extends StatelessWidget {
       decoration: BoxDecoration(
         color: s.fillFaint,
         borderRadius: BorderRadius.circular(OndraRadius.md),
-        border: Border.all(color: s.lineFaint),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -815,10 +822,10 @@ class _SnapshotRowState extends State<_SnapshotRow> {
             Text(
               backupWhen(b.createdAt),
               style: ondraText(
-                compact ? 15 : 13,
-                weight: 500,
+                compact ? OndraType.title : OndraType.control,
+                weight: OndraWeight.control,
                 color: s.ink,
-                height: 18 / 13,
+                height: compact ? 22 / 16 : 20 / 14,
               ),
             ),
             const SizedBox(width: 6),
@@ -846,9 +853,9 @@ class _SnapshotRowState extends State<_SnapshotRow> {
           '${b.fileCount} 个文件 · ${backupBytes(b.sourceBytes)}'
           '${b.newFiles == 0 ? ' · 全部去重' : ' · 新增 ${backupBytes(b.newBytes)}'}',
           style: ondraText(
-            compact ? 13 : 11,
+            compact ? OndraType.body : OndraType.meta,
             color: compact ? s.ink60 : s.ink45,
-            height: 15 / 11,
+            height: compact ? 19 / 13 : 17 / 12,
           ),
         ),
       ],
@@ -892,7 +899,7 @@ class _SnapshotRowState extends State<_SnapshotRow> {
       onExit: (_) => setState(() => _hover = false),
       child: AnimatedContainer(
         duration: OndraMotion.durationOf(context, OndraMotion.snap),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
         decoration: BoxDecoration(
           color: _hover ? s.fillHover : Colors.transparent,
           borderRadius: BorderRadius.circular(OndraRadius.md),
@@ -933,7 +940,7 @@ class _RowAction extends StatelessWidget {
     return OndraLinkButton(
       label: label,
       onTap: enabled ? onTap : null,
-      fontSize: compact ? OndraType.control : OndraType.meta,
+      fontSize: compact ? OndraType.control : OndraType.body,
       color: primary ? OndraColor.accent : s.ink45,
       padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 5, vertical: 4),
       minHeight: compact ? 48 : 0,

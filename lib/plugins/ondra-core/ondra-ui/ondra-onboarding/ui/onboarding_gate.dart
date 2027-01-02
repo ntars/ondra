@@ -103,9 +103,10 @@ class _MobileWelcome extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: ondraText(
-                16,
-                weight: 500,
+                OndraType.title,
+                weight: OndraWeight.control,
                 color: primary ? s.surface : s.ink80,
+                height: 22 / 16,
               ),
             ),
           ),
@@ -127,7 +128,11 @@ class _MobileWelcome extends StatelessWidget {
                       children: [
                         Text(
                           '空谷  /  Ondra',
-                          style: ondraText(15, weight: 600, color: s.ink60),
+                          style: ondraText(
+                            OndraType.control,
+                            weight: OndraWeight.strong,
+                            color: s.ink60,
+                          ),
                         ),
                         const Spacer(flex: 2),
                         const SizedBox(height: 36),
@@ -136,29 +141,40 @@ class _MobileWelcome extends StatelessWidget {
                           child: Text(
                             '欢迎使用空谷',
                             style: ondraText(
-                              32,
-                              weight: 600,
+                              OndraType.pageTitle,
+                              weight: OndraWeight.strong,
                               color: s.ink,
-                              height: 1.35,
+                              height: 28 / 20,
                             ),
                           ),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           '在这里聊天，随时回看过去的对话和记忆。',
-                          style: ondraText(17, color: s.ink80, height: 1.65),
+                          style: ondraText(
+                            OndraType.control,
+                            color: s.ink80,
+                            height: 1.65,
+                          ),
                         ),
                         const SizedBox(height: 32),
-                        Divider(height: 1, color: s.line),
-                        const SizedBox(height: 20),
                         Text(
                           '你的资料保存在本机',
-                          style: ondraText(16, weight: 600, color: s.ink),
+                          style: ondraText(
+                            OndraType.title,
+                            weight: OndraWeight.control,
+                            color: s.ink,
+                            height: 22 / 16,
+                          ),
                         ),
                         const SizedBox(height: 6),
                         Text(
                           '发送消息时，对话内容会交给你使用的模型服务处理。你可以在设置中更换服务。',
-                          style: ondraText(14, color: s.ink60, height: 1.6),
+                          style: ondraText(
+                            OndraType.body,
+                            color: s.ink60,
+                            height: 1.6,
+                          ),
                         ),
                         const SizedBox(height: 44),
                         const Spacer(flex: 3),

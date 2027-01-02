@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ondra/app/avatar.dart';
 import 'package:ondra/app/demo_flag.dart';
 import 'package:ondra/design/dialog.dart';
+import 'package:ondra/design/page_frame.dart';
 import 'package:ondra/design/primitives.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/design/tokens.dart';
@@ -278,6 +279,154 @@ void main() {
     ).readAsStringSync();
     expect(browser.contains('‹'), isFalse);
   });
+
+  testWidgets('页面标题 20 / 区块标题 16 / 正文 14 / 辅助 12 的层级统一落地', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Scaffold(
+          body: OndraPage(
+            title: '区块页',
+            subtitle: '页面说明',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OndraSectionTitle('第一组', meta: '2 项'),
+                SizedBox(height: 8),
+                OndraPanel(
+                  title: '面板标题',
+                  child: OndraSettingRow(title: '设置项', desc: '说明文字'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(OndraType.caption, 11);
+    expect(OndraType.meta, 12);
+    expect(OndraType.body, 13);
+    expect(OndraType.control, 14);
+    expect(OndraType.title, 16);
+    expect(OndraType.pageTitle, 20);
+
+    expect(
+      tester.widget<Text>(find.text('区块页')).style?.fontSize,
+      OndraType.pageTitle,
+    );
+    expect(
+      tester.widget<Text>(find.text('页面说明')).style?.fontSize,
+      OndraType.meta,
+    );
+    expect(
+      tester.widget<Text>(find.text('第一组')).style?.fontSize,
+      OndraType.title,
+    );
+    expect(
+      tester.widget<Text>(find.text('面板标题')).style?.fontSize,
+      OndraType.title,
+    );
+    expect(
+      tester.widget<Text>(find.text('设置项')).style?.fontSize,
+      OndraType.control,
+    );
+    expect(
+      tester.widget<Text>(find.text('说明文字')).style?.fontSize,
+      OndraType.meta,
+    );
+  }, variant: desktopFormFactor);
+
+  testWidgets('页面边距与区块间距走 OndraLayout，正文从 20 起排', (tester) async {
+    expect(OndraLayout.pageHorizontal, 20);
+    expect(OndraLayout.pageHorizontalMobile, 16);
+    expect(OndraLayout.pageBottom, 24);
+    expect(OndraLayout.sectionGap, 24);
+    expect(OndraLayout.blockGap, 16);
+    expect(OndraLayout.cardPadding, 16);
+    expect(OndraLayout.rowGap, 12);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Scaffold(
+          body: OndraPage(
+            title: '间距',
+            child: SizedBox(
+              key: ValueKey('page-body'),
+              height: 8,
+              width: double.infinity,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final page = tester.widget<OndraPage>(find.byType(OndraPage));
+    expect(page.padding, OndraLayout.pageInsets);
+    expect(tester.getRect(find.byKey(const ValueKey('page-body'))).left, 20);
+  }, variant: desktopFormFactor);
+
+  testWidgets('记忆页详情只保留一个主操作，去掉重复副标题', (tester) async {
+    final original = memorySnapshotLoader;
+    memorySnapshotLoader = () async => const MemorySnapshot(
+      facts: [
+        MemoryRecord(
+          id: 'm1',
+          category: 'fact',
+          text: '旧记忆。',
+          salience: 60,
+          createdAt: null,
+        ),
+      ],
+      links: [],
+    );
+    addTearDown(() => memorySnapshotLoader = original);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Material(
+          child: MemoryPage(refreshInterval: Duration(hours: 1)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('1 个记忆点'), findsOneWidget);
+    expect(find.text('以神经元呈现的记忆点'), findsNothing);
+    final filled = tester
+        .widgetList<OndraSmallButton>(find.byType(OndraSmallButton))
+        .where((b) => b.filled)
+        .toList();
+    expect(filled, hasLength(1));
+    await tester.pumpWidget(const SizedBox.shrink());
+  }, variant: desktopFormFactor);
+
+  testWidgets('对话框标题 16 / 说明 12，不再出现半档字号', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ondraTheme(Brightness.light),
+        home: const Scaffold(
+          body: Center(
+            child: OndraDialog(
+              title: '确认操作',
+              body: '这一步需要说明清楚。',
+              actions: [OndraDialogButton(label: '关闭')],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<Text>(find.text('确认操作')).style?.fontSize,
+      OndraType.title,
+    );
+    expect(
+      tester.widget<Text>(find.text('这一步需要说明清楚。')).style?.fontSize,
+      OndraType.meta,
+    );
+  }, variant: desktopFormFactor);
 
   test('演示数据默认关闭，仅 Web 的 ?demo=1 才能打开', () {
     expect(demoMode, isFalse);

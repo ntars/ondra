@@ -111,7 +111,15 @@ class _BootFailure extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          Text('启动未完成', style: ondraText(17, weight: 500, color: s.ink)),
+          Text(
+            '启动未完成',
+            style: ondraText(
+              OndraType.title,
+              weight: OndraWeight.control,
+              color: s.ink,
+              height: 22 / 16,
+            ),
+          ),
           const SizedBox(height: 8),
           Text(
             message,

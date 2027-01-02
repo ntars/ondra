@@ -16,8 +16,8 @@ enum OndraPageTone { plain, canvas }
 /// 内容槽里的统一页框：拖拽条 + 标题行 + 可滚动正文。
 ///
 /// 为什么要有这一层：内容区在 960 宽窗口下只有 480，每页各自写标题会写出
-/// 十套不同的字号与内距。这里把「标题 20/600、副标 13、左右 20、顶距 0」
-/// 固定成一条基线，页面只关心正文。
+/// 十套不同的字号与内距。这里把「标题 20/600、副标 12、左右 20、底距 24」
+/// 固定成一条基线（间距令牌见 `lib/design/tokens.dart` 的 `OndraLayout`），页面只关心正文。
 ///
 /// 48 高的拖拽条不是装饰：外壳没有横跨整窗的标题栏，页面顶部这一段就是
 /// 唯一能按住拖窗的地方。
@@ -29,7 +29,7 @@ class OndraPage extends StatelessWidget {
     this.actions = const [],
     required this.child,
     this.tone = OndraPageTone.plain,
-    this.padding = const EdgeInsets.fromLTRB(20, 0, 20, 20),
+    this.padding = OndraLayout.pageInsets,
     this.scroll = true,
     this.showScrollThumb = false,
   });
@@ -51,21 +51,42 @@ class OndraPage extends StatelessWidget {
     if (ondraIsMobile) {
       // 返回栏已提供页面标题。副标题和操作随正文滚动，列表页仍自行懒加载。
       final inset = padding.copyWith(
-        left: padding.left == 20 ? 16 : padding.left,
-        right: padding.right == 20 ? 16 : padding.right,
+        left: padding.left == OndraLayout.pageHorizontal
+            ? OndraLayout.pageHorizontalMobile
+            : padding.left,
+        right: padding.right == OndraLayout.pageHorizontal
+            ? OndraLayout.pageHorizontalMobile
+            : padding.right,
+        bottom: padding.bottom == 20
+            ? OndraLayout.pageBottom
+            : padding.bottom,
       );
       final intro = <Widget>[
         if (subtitle != null && subtitle!.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              OndraLayout.pageHorizontalMobile,
+              4,
+              OndraLayout.pageHorizontalMobile,
+              12,
+            ),
             child: Text(
               subtitle!,
-              style: ondraText(14, color: s.ink60, height: 1.5),
+              style: ondraText(
+                OndraType.meta,
+                color: s.ink60,
+                height: 18 / 12,
+              ),
             ),
           ),
         if (actions.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 12),
+            padding: const EdgeInsets.fromLTRB(
+              OndraLayout.pageHorizontalMobile,
+              2,
+              OndraLayout.pageHorizontalMobile,
+              12,
+            ),
             child: Wrap(spacing: 8, runSpacing: 8, children: actions),
           ),
       ];
@@ -116,7 +137,12 @@ class OndraPage extends StatelessWidget {
             padding: EdgeInsets.fromLTRB(16, 9, 16, 0),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+            padding: const EdgeInsets.fromLTRB(
+              OndraLayout.pageHorizontal,
+              0,
+              OndraLayout.pageHorizontal,
+              16,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -131,17 +157,21 @@ class OndraPage extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ondraText(
-                          20,
-                          weight: 600,
+                          OndraType.pageTitle,
+                          weight: OndraWeight.strong,
                           color: s.ink,
                           height: 28 / 20,
                         ),
                       ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
                         Text(
                           OndraI18nScope.translate(context, subtitle!),
-                          style: ondraText(13, color: s.ink60, height: 18 / 13),
+                          style: ondraText(
+                            OndraType.meta,
+                            color: s.ink45,
+                            height: 18 / 12,
+                          ),
                         ),
                       ],
                     ],
@@ -180,6 +210,66 @@ class OndraPage extends StatelessWidget {
   }
 }
 
+/// 区块标题：页面标题（20）之下的一级层级（16 / 500），右侧可挂一句 meta。
+///
+/// 各页之前把区块标题写成 11/600、13/400、14/500 三种，同屏读起来
+/// 分不出谁是谁。这里收口成唯一一档，标题下方留 12 的呼吸。
+class OndraSectionTitle extends StatelessWidget {
+  const OndraSectionTitle(
+    this.title, {
+    super.key,
+    this.meta,
+    this.trailing,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final String title;
+  final String? meta;
+  final Widget? trailing;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ondraText(
+                  OndraType.title,
+                  weight: OndraWeight.control,
+                  color: s.ink,
+                  height: 22 / 16,
+                ),
+              ),
+            ),
+          ),
+          if (meta != null && meta!.isNotEmpty) ...[
+            const SizedBox(width: 12),
+            Text(
+              meta!,
+              style: ondraText(
+                OndraType.meta,
+                color: s.ink40,
+                height: 16 / 12,
+              ),
+            ),
+          ],
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
 /// 白色圆角面板：仪表盘页里承载一组内容的底板。
 ///
 /// 表头只有两种东西——**标题 14/500** 与**右侧一句说明 12/400**。
@@ -189,7 +279,7 @@ class OndraPanel extends StatelessWidget {
   const OndraPanel({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(OndraLayout.cardPadding),
     this.title,
     this.meta,
     this.trailing,
@@ -224,17 +314,21 @@ class OndraPanel extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      14,
-                      weight: 500,
+                      OndraType.title,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 20 / 14,
+                      height: 22 / 16,
                     ),
                   ),
                 ),
-                if (meta != null)
+                if (meta != null && meta!.isNotEmpty)
                   Text(
                     meta!,
-                    style: ondraText(12, color: s.ink40, height: 16 / 12),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink40,
+                      height: 16 / 12,
+                    ),
                   ),
                 ?trailing,
               ],

@@ -26,7 +26,7 @@ class AndroidSettingsList extends StatelessWidget {
       color: s.dark ? s.content : s.shell,
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: EdgeInsets.only(top: home ? 0 : 12, bottom: 20),
+        padding: EdgeInsets.only(top: home ? 0 : 12, bottom: 24),
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -63,9 +63,9 @@ class AndroidSettingsGroup extends StatelessWidget {
           Padding(
             padding: EdgeInsets.fromLTRB(
               18,
-              trailing == null ? 12 : 0,
+              trailing == null ? 16 : 4,
               12,
-              trailing == null ? 7 : 0,
+              trailing == null ? 10 : 0,
             ),
             child: Row(
               children: [
@@ -74,7 +74,12 @@ class AndroidSettingsGroup extends StatelessWidget {
                     header: true,
                     child: Text(
                       title!,
-                      style: ondraText(13, weight: 500, color: s.ink60),
+                      style: ondraText(
+                        OndraType.title,
+                        weight: OndraWeight.control,
+                        color: s.ink,
+                        height: 22 / 16,
+                      ),
                     ),
                   ),
                 ),
@@ -145,10 +150,10 @@ class AndroidSettingTile extends StatelessWidget {
     final detail = description;
     final reading = value;
     final tile = Container(
-      constraints: const BoxConstraints(minHeight: 54),
+      constraints: const BoxConstraints(minHeight: 58),
       padding: EdgeInsets.symmetric(
         horizontal: prominent ? 18 : 16,
-        vertical: prominent ? 12 : (detail == null && diagnostic == null ? 3 : 11),
+        vertical: prominent ? 14 : (detail == null && diagnostic == null ? 3 : 13),
       ),
       child: LayoutBuilder(
         builder: (context, box) => Row(
@@ -163,9 +168,9 @@ class AndroidSettingTile extends StatelessWidget {
                     maxLines: prominent ? 2 : null,
                     overflow: prominent ? TextOverflow.ellipsis : null,
                     style: ondraText(
-                      prominent ? 18 : 16,
-                      weight: prominent ? 600 : 400,
-                      height: 1.35,
+                      prominent ? OndraType.pageTitle : OndraType.title,
+                      weight: prominent ? OndraWeight.strong : OndraWeight.body,
+                      height: prominent ? 26 / 20 : 22 / 16,
                       color: destructive ? OndraColor.danger : s.ink,
                     ),
                   ),
@@ -174,7 +179,11 @@ class AndroidSettingTile extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 3),
                       child: Text(
                         detail,
-                        style: ondraText(13, color: s.ink60, height: 1.45),
+                        style: ondraText(
+                          OndraType.body,
+                          color: s.ink60,
+                          height: 1.5,
+                        ),
                       ),
                     ),
                   if (diagnostic case final text?)
@@ -182,11 +191,22 @@ class AndroidSettingTile extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
                         text,
-                        style: ondraText(12, color: s.ink60, height: 1.4),
+                        style: ondraText(
+                          OndraType.meta,
+                          color: s.ink60,
+                          height: 17 / 12,
+                        ),
                       ),
                     ),
                   if (reading != null && action != null)
-                    Text(reading, style: ondraText(14, color: s.ink60)),
+                    Text(
+                      reading,
+                      style: ondraText(
+                        OndraType.control,
+                        color: s.ink60,
+                        height: 20 / 14,
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -204,7 +224,11 @@ class AndroidSettingTile extends StatelessWidget {
                     Text(
                       reading!,
                       textAlign: TextAlign.end,
-                      style: ondraText(14, color: s.ink60, height: 1.4),
+                      style: ondraText(
+                        OndraType.control,
+                        color: s.ink60,
+                        height: 20 / 14,
+                      ),
                     ),
               ),
             ],
@@ -315,10 +339,14 @@ class AndroidSettingsNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
     child: Text(
       text,
-      style: ondraText(13, color: OndraSkin.of(context).ink60, height: 1.5),
+      style: ondraText(
+        OndraType.meta,
+        color: OndraSkin.of(context).ink60,
+        height: 18 / 12,
+      ),
     ),
   );
 }
@@ -345,7 +373,7 @@ class AndroidSettingsForm extends StatelessWidget {
       onBack: () => Navigator.pop(context),
       child: SingleChildScrollView(
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 584),
@@ -360,7 +388,7 @@ class AndroidSettingsForm extends StatelessWidget {
                     backgroundColor: s.ink,
                     foregroundColor: s.surface,
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(9),
+                      borderRadius: BorderRadius.circular(OndraRadius.lg),
                     ),
                   ),
                   onPressed: onSubmit,

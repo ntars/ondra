@@ -63,16 +63,25 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
         future: _history,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
-            return Text('正在读取…', style: ondraText(12, color: s.ink60));
+            return Text(
+              '正在读取…',
+              style: ondraText(OndraType.meta, color: s.ink60, height: 19 / 12),
+            );
           }
           if (snapshot.hasError) {
-            return Text('暂时读不到变更记录。', style: ondraText(12, color: s.ink60));
+            return Text(
+              '暂时读不到变更记录。',
+              style: ondraText(OndraType.meta, color: s.ink60, height: 19 / 12),
+            );
           }
           final versions = snapshot.data ?? const [];
           if (versions.isEmpty ||
               widget.persona != currentMemoryPersona ||
               _sessionId != currentMemorySessionId) {
-            return Text('这条记忆已不可见。', style: ondraText(12, color: s.ink60));
+            return Text(
+              '这条记忆已不可见。',
+              style: ondraText(OndraType.meta, color: s.ink60, height: 19 / 12),
+            );
           }
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -81,7 +90,11 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
                 SelectableText(
                   '记忆 ID  ${widget.record.id}\n'
                   '类别  ${widget.record.category}   显著度  ${widget.record.salience.toStringAsFixed(1)}',
-                  style: ondraText(12, color: s.ink60, height: 1.5),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink60,
+                    height: 1.5,
+                  ),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -111,7 +124,7 @@ class _VersionDetail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -124,15 +137,24 @@ class _VersionDetail extends StatelessWidget {
                   : latest
                   ? '最近修改'
                   : '曾经修改',
-              style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+              style: ondraText(
+                OndraType.meta,
+                weight: OndraWeight.control,
+                color: s.ink80,
+                height: 1.5,
+              ),
             ),
             if (version.at != null) Text(_stamp(version.at!), style: meta),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 6),
         Text(
           version.text,
-          style: ondraText(13.5, color: latest ? s.ink : s.ink80, height: 1.55),
+          style: ondraText(
+            latest ? OndraType.control : OndraType.body,
+            color: latest ? s.ink : s.ink80,
+            height: 1.55,
+          ),
         ),
         if (version.sources.isEmpty) ...[
           const SizedBox(height: 6),
@@ -140,8 +162,8 @@ class _VersionDetail extends StatelessWidget {
         ],
         for (final source in version.sources)
           Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+            margin: const EdgeInsets.only(top: OndraSpace.x3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
             decoration: BoxDecoration(
               color: s.fillFaint,
               borderRadius: BorderRadius.circular(OndraRadius.md),
@@ -162,10 +184,14 @@ class _VersionDetail extends StatelessWidget {
                       Text(_stamp(source.at!), style: meta),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   '“${source.quote}”',
-                  style: ondraText(13, color: s.ink80, height: 1.55),
+                  style: ondraText(
+                    OndraType.body,
+                    color: s.ink80,
+                    height: 1.55,
+                  ),
                 ),
               ],
             ),

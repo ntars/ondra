@@ -19,11 +19,11 @@ import 'onboarding_model.dart';
 const List<String> _stepTitles = ['认识彼此', '人设细节', '接入通道', '连接 API', '权限与开始'];
 
 const List<String> _stepSubtitles = [
-  '先定下她怎么叫你，以及你想让她看到的样子。',
-  '调一调说话浓度、回复长度与情绪，之后都能在设置里改。',
-  '在哪里和她聊天？本机窗口，或者接到常用的聊天工具。',
-  '选择模型来源并填写接入信息；通道凭据也可以在这里一起填。',
-  '检查本机权限。需要授权的部分现在处理，其余可以之后再说。',
+  '先定下怎么称呼，以及她的样子。',
+  '调整说话浓度、回复长度与情绪，之后可改。',
+  '选择聊天入口：本机应用或外部通道。',
+  '选择模型来源；通道凭据也可以在这里填写。',
+  '检查本机权限，需要的现在处理，其余稍后也可。',
 ];
 
 /// 五步初始引导。
@@ -556,16 +556,20 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               Text(
                 '初次设置',
                 style: ondraText(
-                  13,
-                  weight: 600,
+                  OndraType.control,
+                  weight: OndraWeight.strong,
                   color: s.ink,
-                  height: 18 / 13,
+                  height: 20 / 14,
                 ),
               ),
               const Spacer(),
               Text(
                 '${_step + 1} / ${_stepTitles.length}',
-                style: ondraText(11, color: s.ink45, height: 16 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink45,
+                  height: 17 / 12,
+                ),
               ),
               const SizedBox(width: 10),
               _TextLink(label: '跳过', onTap: _busy ? null : _skip),
@@ -595,10 +599,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                   Text(
                     '初次设置',
                     style: ondraText(
-                      13.5,
-                      weight: 600,
+                      OndraType.control,
+                      weight: OndraWeight.strong,
                       color: s.ink,
-                      height: 19 / 13.5,
+                      height: 20 / 14,
                     ),
                   ),
                 ],
@@ -606,7 +610,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               const SizedBox(height: 5),
               Text(
                 '把空谷调成你喜欢的样子',
-                style: ondraText(11, color: s.ink45, height: 16 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink45,
+                  height: 17 / 12,
+                ),
               ),
               const SizedBox(height: 26),
               for (var i = 0; i < _stepTitles.length; i++) ...[
@@ -626,13 +634,13 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               Text(
                 '${_step + 1} / ${_stepTitles.length}',
                 style: ondraText(
-                  11,
-                  weight: 500,
+                  OndraType.meta,
+                  weight: OndraWeight.control,
                   color: s.ink45,
-                  height: 16 / 11,
+                  height: 17 / 12,
                 ),
               ),
-              const SizedBox(height: 7),
+              const SizedBox(height: 8),
               _ProgressLine(step: _step, total: _stepTitles.length),
               const SizedBox(height: 16),
               _TextLink(label: '跳过引导', onTap: _busy ? null : _skip),
@@ -662,16 +670,20 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
               Text(
                 _stepTitles[_step],
                 style: ondraText(
-                  19,
-                  weight: 600,
+                  OndraType.pageTitle,
+                  weight: OndraWeight.strong,
                   color: s.ink,
-                  height: 26 / 19,
+                  height: 28 / 20,
                 ),
               ),
-              const SizedBox(height: 5),
+              const SizedBox(height: 6),
               Text(
                 _stepSubtitles[_step],
-                style: ondraText(13, color: s.ink60, height: 19 / 13),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink60,
+                  height: 18 / 12,
+                ),
               ),
             ],
           ),
@@ -689,7 +701,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         Expanded(
           child: SingleChildScrollView(
             key: ValueKey(_step),
-            padding: EdgeInsets.fromLTRB(horizontal, 18, horizontal, 18),
+            padding: EdgeInsets.fromLTRB(horizontal, 22, horizontal, 20),
             child: _stepBody(s, compact),
           ),
         ),
@@ -778,10 +790,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                         ? '空谷'
                         : _defaults.personaName,
                     style: ondraText(
-                      15,
-                      weight: 600,
+                      OndraType.title,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 20 / 15,
+                      height: 22 / 16,
                     ),
                   ),
                   const SizedBox(height: 4),
@@ -791,21 +803,25 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                         : _defaults.personaTagline,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(12, color: s.ink45, height: 17 / 12),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink45,
+                      height: 17 / 12,
+                    ),
                   ),
                 ],
               ),
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: OndraLayout.sectionGap),
         const _SectionLabel('称呼'),
         const SizedBox(height: 10),
         _WizardField(
           label: '她怎么称呼你',
           controller: _address,
           hint: '例如：小满、哥、你',
-          helper: '留空时她会叫你「你」。这是对话里的称呼，随时能改。',
+          helper: '留空时称呼「你」，之后可改。',
           maxLength: 12,
         ),
         const SizedBox(height: 14),
@@ -813,10 +829,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           label: '你的界面昵称',
           controller: _nickname,
           hint: '留空表示不指定',
-          helper: '只显示在界面里，不影响她对你的称呼。',
+          helper: '只显示在界面里。',
           maxLength: 16,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: OndraLayout.sectionGap),
         const _SectionLabel('你们的关系'),
         const SizedBox(height: 9),
         Wrap(
@@ -920,10 +936,10 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             Text(
               '${t(_toneLabel(_tone))} ${_tone.toString().padLeft(2, '0')}',
               style: ondraText(
-                12,
-                weight: 500,
+                OndraType.meta,
+                weight: OndraWeight.control,
                 color: s.ink60,
-                height: 16 / 12,
+                height: 17 / 12,
               ),
             ),
           ],
@@ -931,7 +947,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         const SizedBox(height: 6),
         Text(
           _toneDescription(_tone),
-          style: ondraText(12, color: s.ink45, height: 17 / 12),
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
         ),
         const SizedBox(height: 8),
         _ToneSlider(
@@ -942,21 +962,33 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           children: [
             Text(
               '克制 0',
-              style: ondraText(11, color: s.ink40, height: 14 / 11),
+              style: ondraText(
+                OndraType.caption,
+                color: s.ink40,
+                height: 14 / 11,
+              ),
             ),
             const Spacer(),
             Text(
               '自然 50',
-              style: ondraText(11, color: s.ink40, height: 14 / 11),
+              style: ondraText(
+                OndraType.caption,
+                color: s.ink40,
+                height: 14 / 11,
+              ),
             ),
             const Spacer(),
             Text(
               '热情 100',
-              style: ondraText(11, color: s.ink40, height: 14 / 11),
+              style: ondraText(
+                OndraType.caption,
+                color: s.ink40,
+                height: 14 / 11,
+              ),
             ),
           ],
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: OndraLayout.sectionGap),
         const _SectionLabel('回复长度'),
         const SizedBox(height: 9),
         _SegmentedControl(
@@ -973,7 +1005,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         const SizedBox(height: 5),
         Text(
           '选择她表现情绪的门槛。即使不表现，情绪记录仍会保留。',
-          style: ondraText(12, color: s.ink45, height: 17 / 12),
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
         ),
         const SizedBox(height: 9),
         _SegmentedControl(
@@ -1010,7 +1046,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                     const SizedBox(height: 2),
                     Text(
                       '像聊天一样拆成几条短消息；关闭后整段发送。',
-                      style: ondraText(12, color: s.ink45, height: 17 / 12),
+                      style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
                     ),
                   ],
                 ),
@@ -1071,8 +1111,12 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         ),
         const SizedBox(height: 16),
         Text(
-          '外部通道会连接到第三方服务。凭据只保存在本机；可以先只保存选择，稍后再补全。',
-          style: ondraText(12, color: s.ink45, height: 17 / 12),
+          '外部通道连接到第三方服务；凭据只保存在本机。',
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
         ),
       ],
     );
@@ -1093,8 +1137,12 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         const _SectionLabel('模型 API'),
         const SizedBox(height: 5),
         Text(
-          '聊天需要的模型来源。自动来源不需要填写密钥；自定义 API 需要兼容 OpenAI Chat Completions。',
-          style: ondraText(12, color: s.ink45, height: 17 / 12),
+          '聊天需要的模型来源；自定义 API 需兼容 OpenAI Chat Completions。',
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
         ),
         const SizedBox(height: 10),
         Row(
@@ -1134,7 +1182,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           const SizedBox(height: 12),
           const _SectionNote(
             '自动来源使用本机 Magpie 网关（127.0.0.1:3425），需要本机已安装并运行 '
-            'Magpie；它不是随包模型。没有运行 Magpie 时，请选择「自定义 API」并填写自己的服务。',
+            'Magpie；没有运行时请选择「自定义 API」。',
           ),
           const SizedBox(height: 8),
           Align(
@@ -1193,7 +1241,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             ),
           ),
           const SizedBox(height: 5),
-          const _SectionNote('只请求你上面填写的地址，不会发到其他服务。保存前可先确认地址、密钥与模型是否可用。'),
+          const _SectionNote('只请求你填写的地址，不会发到其他服务。'),
         ],
         if (_probeMessage != null) ...[
           const SizedBox(height: 10),
@@ -1206,12 +1254,16 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
           ),
         ],
         if (spec != null) ...[
-          const SizedBox(height: 22),
+          const SizedBox(height: OndraLayout.sectionGap),
           _SectionLabel(t('{name} 凭据', {'name': t(channel.name)})),
           const SizedBox(height: 5),
           Text(
-            '填写后会保存到本机并启用该通道；也可以先空着，稍后在「插件扩展」里配置。',
-            style: ondraText(12, color: s.ink45, height: 17 / 12),
+            '填写后保存到本机并启用；也可以稍后在「插件扩展」里配置。',
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 17 / 12,
+            ),
           ),
           const SizedBox(height: 10),
           for (var i = 0; i < spec.fields.length; i++) ...[
@@ -1301,7 +1353,6 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
             decoration: BoxDecoration(
               color: s.fillFaint,
               borderRadius: BorderRadius.circular(OndraRadius.xl),
-              border: Border.all(color: s.lineFaint),
             ),
             child: Column(
               children: [
@@ -1354,7 +1405,11 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
                     const SizedBox(height: 2),
                     Text(
                       '通知与屏幕录制只会在用到对应功能时申请；之后也可以在设置里恢复。',
-                      style: ondraText(12, color: s.ink45, height: 17 / 12),
+                      style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
                     ),
                   ],
                 ),
@@ -1372,8 +1427,12 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
         ),
         const SizedBox(height: 12),
         Text(
-          '文件读写与启动内核让记忆、历史和对话能留在本机；通知与屏幕录制是可选项。',
-          style: ondraText(12, color: s.ink45, height: 17 / 12),
+          '文件读写与启动内核是运行必需项；通知与屏幕录制可选。',
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 17 / 12,
+          ),
         ),
       ],
     );
@@ -1464,10 +1523,10 @@ class _RailStep extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              12,
-              weight: active ? 600 : 400,
+              OndraType.body,
+              weight: active ? OndraWeight.control : OndraWeight.body,
               color: fg,
-              height: 18 / 12,
+              height: 19 / 13,
             ),
           ),
         ),
@@ -1487,11 +1546,10 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       label,
       style: ondraText(
-        12,
-        weight: 600,
+        OndraType.meta,
+        weight: OndraWeight.control,
         color: s.ink60,
-        height: 16 / 12,
-        spacing: 0.2,
+        height: 17 / 12,
       ),
     );
   }
@@ -1531,7 +1589,7 @@ class _SectionNote extends StatelessWidget {
     final s = OndraSkin.of(context);
     return Text(
       text,
-      style: ondraText(12, color: s.ink45, height: 17 / 12),
+      style: ondraText(OndraType.meta, color: s.ink60, height: 18 / 12),
     );
   }
 }
@@ -1547,15 +1605,10 @@ class _InlineBanner extends StatelessWidget {
     final s = OndraSkin.of(context);
     final color = error ? OndraColor.danger : s.ink60;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: error ? OndraColor.danger.withValues(alpha: 0.08) : s.fill,
-        borderRadius: BorderRadius.circular(OndraRadius.lg),
-        border: Border.all(
-          color: error
-              ? OndraColor.danger.withValues(alpha: 0.18)
-              : s.lineFaint,
-        ),
+        borderRadius: BorderRadius.circular(OndraRadius.md),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1568,7 +1621,7 @@ class _InlineBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: ondraText(12, color: color, height: 17 / 12),
+              style: ondraText(OndraType.meta, color: color, height: 18 / 12),
             ),
           ),
         ],
@@ -1606,11 +1659,16 @@ class _WizardField extends StatelessWidget {
       children: [
         Text(
           label,
-          style: ondraText(12, weight: 500, color: s.ink, height: 17 / 12),
+          style: ondraText(
+            OndraType.body,
+            weight: OndraWeight.control,
+            color: s.ink,
+            height: 18 / 13,
+          ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: s.field,
             borderRadius: BorderRadius.circular(OndraRadius.lg),
@@ -1626,22 +1684,30 @@ class _WizardField extends StatelessWidget {
             onChanged: onChanged,
             textInputAction: TextInputAction.done,
             cursorColor: OndraColor.accent,
-            style: ondraText(13, color: s.ink, height: 18 / 13),
+            style: ondraText(OndraType.control, color: s.ink, height: 20 / 14),
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
               contentPadding: EdgeInsets.zero,
               hintText: hint,
-              hintStyle: ondraText(13, color: s.ink40, height: 18 / 13),
+              hintStyle: ondraText(
+                OndraType.control,
+                color: s.ink40,
+                height: 20 / 14,
+              ),
               counterText: '',
             ),
           ),
         ),
         if (helper != null && helper!.isNotEmpty) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 6),
           Text(
             helper!,
-            style: ondraText(11, color: s.ink45, height: 15 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 17 / 12,
+            ),
           ),
         ],
       ],
@@ -1678,7 +1744,7 @@ class _SegmentedControl extends StatelessWidget {
                 radius: 9,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
-                  height: 30,
+                  height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: value == option.value
@@ -1696,10 +1762,12 @@ class _SegmentedControl extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      12,
-                      weight: value == option.value ? 500 : 400,
+                      OndraType.body,
+                      weight: value == option.value
+                          ? OndraWeight.control
+                          : OndraWeight.body,
                       color: value == option.value ? s.ink : s.ink60,
-                      height: 18 / 12,
+                      height: 20 / 13,
                     ),
                   ),
                 ),
@@ -1745,22 +1813,21 @@ class _ChoiceCard extends StatelessWidget {
       radius: OndraRadius.xl,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        constraints: const BoxConstraints(minHeight: 72),
-        padding: const EdgeInsets.fromLTRB(11, 11, 10, 11),
+        constraints: const BoxConstraints(minHeight: 76),
+        padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
         decoration: BoxDecoration(
           color: selected ? s.fillSelected : s.fillFaint,
           borderRadius: BorderRadius.circular(OndraRadius.xl),
-          border: Border.all(
-            color: selected ? s.ink.withValues(alpha: 0.55) : s.lineCard,
-            width: selected ? 1.2 : 1,
-          ),
+          border: selected
+              ? Border.all(color: s.ink.withValues(alpha: 0.45))
+              : null,
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 30,
-              height: 30,
+              width: 28,
+              height: 28,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: selected ? s.inverse : s.surface,
@@ -1769,8 +1836,8 @@ class _ChoiceCard extends StatelessWidget {
               child: Text(
                 mark,
                 style: ondraText(
-                  13,
-                  weight: 600,
+                  OndraType.body,
+                  weight: OndraWeight.strong,
                   color: selected
                       ? (s.dark ? const Color(0xFF101318) : Colors.white)
                       : s.ink60,
@@ -1791,10 +1858,10 @@ class _ChoiceCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: ondraText(
-                            13,
-                            weight: 500,
+                            OndraType.control,
+                            weight: OndraWeight.control,
                             color: s.ink,
-                            height: 18 / 13,
+                            height: 20 / 14,
                           ),
                         ),
                       ),
@@ -1815,10 +1882,10 @@ class _ChoiceCard extends StatelessWidget {
                           child: Text(
                             badge!,
                             style: ondraText(
-                              9.5,
-                              weight: 500,
+                              OndraType.caption,
+                              weight: OndraWeight.control,
                               color: s.ink60,
-                              height: 13 / 9.5,
+                              height: 14 / 11,
                             ),
                           ),
                         ),
@@ -1830,7 +1897,11 @@ class _ChoiceCard extends StatelessWidget {
                     subtitle,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11, color: s.ink45, height: 15 / 11),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink45,
+                      height: 17 / 12,
+                    ),
                   ),
                 ],
               ),
@@ -1857,11 +1928,10 @@ class _ConnectedChannelHint extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(11, 10, 12, 10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: s.fillFaint,
         borderRadius: BorderRadius.circular(OndraRadius.xl),
-        border: Border.all(color: s.lineFaint),
       ),
       child: Row(
         children: [
@@ -1887,7 +1957,12 @@ class _ConnectedChannelHint extends StatelessWidget {
           Expanded(
             child: Text(
               t('正在设置：{name}', {'name': t(channel.name)}),
-              style: ondraText(12, weight: 500, color: s.ink, height: 17 / 12),
+              style: ondraText(
+                OndraType.body,
+                weight: OndraWeight.control,
+                color: s.ink,
+                height: 19 / 13,
+              ),
             ),
           ),
         ],
@@ -1915,7 +1990,7 @@ class _RelationChip extends StatelessWidget {
       radius: OndraRadius.pill,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
           color: selected ? s.inverse : s.fillFaint,
           borderRadius: BorderRadius.circular(OndraRadius.pill),
@@ -1924,12 +1999,12 @@ class _RelationChip extends StatelessWidget {
         child: Text(
           label,
           style: ondraText(
-            12,
-            weight: selected ? 500 : 400,
+            OndraType.body,
+            weight: selected ? OndraWeight.control : OndraWeight.body,
             color: selected
                 ? (s.dark ? const Color(0xFF101318) : Colors.white)
                 : s.ink60,
-            height: 16 / 12,
+            height: 18 / 13,
           ),
         ),
       ),
@@ -2063,7 +2138,7 @@ class _PermissionRow extends StatelessWidget {
       null => s.ink45,
     };
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
       decoration: BoxDecoration(
         border: last
             ? null
@@ -2090,14 +2165,23 @@ class _PermissionRow extends StatelessWidget {
               children: [
                 Text(
                   permission.name,
-                  style: ondraText(13, color: s.ink80, height: 18 / 13),
+                  style: ondraText(
+                    OndraType.body,
+                    weight: OndraWeight.control,
+                    color: s.ink,
+                    height: 19 / 13,
+                  ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   permission.detail,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: ondraText(11, color: s.ink40, height: 15 / 11),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink45,
+                    height: 17 / 12,
+                  ),
                 ),
               ],
             ),
@@ -2111,10 +2195,10 @@ class _PermissionRow extends StatelessWidget {
                 child: Text(
                   label,
                   style: ondraText(
-                    12,
-                    weight: 500,
+                    OndraType.meta,
+                    weight: OndraWeight.control,
                     color: color,
-                    height: 18 / 12,
+                    height: 17 / 12,
                   ),
                 ),
               ),
@@ -2163,8 +2247,8 @@ class _WizardButton extends StatelessWidget {
       radius: OndraRadius.lg,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        height: 36,
-        padding: EdgeInsets.symmetric(horizontal: primary ? 18 : 12),
+        height: 40,
+        padding: EdgeInsets.symmetric(horizontal: primary ? 20 : 12),
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: bg,
@@ -2173,7 +2257,12 @@ class _WizardButton extends StatelessWidget {
         ),
         child: Text(
           label,
-          style: ondraText(13, weight: 500, color: fg, height: 18 / 13),
+          style: ondraText(
+            OndraType.control,
+            weight: OndraWeight.control,
+            color: fg,
+            height: 20 / 14,
+          ),
         ),
       ),
     );

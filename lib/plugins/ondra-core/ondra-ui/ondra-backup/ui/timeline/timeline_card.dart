@@ -241,8 +241,8 @@ class _FrontBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          height: 40,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
               const _TrafficDots(),
@@ -253,10 +253,10 @@ class _FrontBody extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    13,
-                    weight: 500,
+                    OndraType.control,
+                    weight: OndraWeight.control,
                     color: OndraColor.ink,
-                    height: 18 / 13,
+                    height: 20 / 14,
                   ),
                 ),
               ),
@@ -300,10 +300,9 @@ class _FrontBody extends StatelessWidget {
                             child: Text(
                               '文件',
                               style: ondraText(
-                                10,
-                                color: const Color(0x66000000),
-                                height: 13 / 10,
-                                spacing: 0.4,
+                                OndraType.caption,
+                                color: const Color(0x99000000),
+                                height: 14 / 11,
                               ),
                             ),
                           ),
@@ -323,9 +322,9 @@ class _FrontBody extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              11,
+              OndraType.caption,
               color: const Color(0x8A000000),
-              height: 14 / 11,
+              height: 16 / 11,
             ),
           ),
         ),
@@ -351,12 +350,10 @@ class _NowHint extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
       child: Text(
         '这里显示当前的本机资料。点「备份现在」保存一份，或在时间轴上选择已有备份进行恢复。',
-        style: TextStyle(
-          fontFamily: ondraFontFamily,
-          fontFamilyFallback: ondraFontFallback,
-          fontSize: 12,
+        style: ondraText(
+          OndraType.meta,
+          color: const Color(0x99000000),
           height: 19 / 12,
-          color: const Color(0x73000000),
         ),
       ),
     );
@@ -372,7 +369,7 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 18,
+      height: 20,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
       decoration: BoxDecoration(
@@ -381,7 +378,11 @@ class _Tag extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: ondraText(10, color: const Color(0x99000000), height: 14 / 10),
+        style: ondraText(
+          OndraType.caption,
+          color: const Color(0x99000000),
+          height: 14 / 11,
+        ),
       ),
     );
   }
@@ -403,10 +404,10 @@ class _Stat extends StatelessWidget {
           value,
           maxLines: 1,
           style: ondraText(
-            15,
-            weight: 500,
+            OndraType.title,
+            weight: OndraWeight.control,
             color: OndraColor.ink,
-            height: 20 / 15,
+            height: 22 / 16,
           ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
         const SizedBox(height: 1),
@@ -414,7 +415,11 @@ class _Stat extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: ondraText(10, color: const Color(0x73000000), height: 13 / 10),
+          style: ondraText(
+            OndraType.caption,
+            color: const Color(0x73000000),
+            height: 14 / 11,
+          ),
         ),
       ],
     );
@@ -440,9 +445,9 @@ class _FileRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ondraText(
-                11,
+                OndraType.caption,
                 color: const Color(0x8A000000),
-                height: 14 / 11,
+                height: 16 / 11,
               ),
             ),
           ),
@@ -454,9 +459,9 @@ class _FileRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                11,
+                OndraType.caption,
                 color: const Color(0x66000000),
-                height: 14 / 11,
+                height: 16 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
@@ -486,9 +491,9 @@ class _GroupRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ondraText(
-                12,
+                OndraType.meta,
                 color: const Color(0xC7000000),
-                height: 16 / 12,
+                height: 17 / 12,
               ),
             ),
           ),
@@ -515,7 +520,7 @@ class _GroupRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                11,
+                OndraType.caption,
                 color: const Color(0x73000000),
                 height: 16 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
@@ -528,7 +533,7 @@ class _GroupRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                11,
+                OndraType.caption,
                 color: const Color(0x73000000),
                 height: 16 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),

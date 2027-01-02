@@ -111,7 +111,10 @@ class WeeklySchedule extends StatelessWidget {
                                     width: _railWidth - 4,
                                     child: Text(
                                       lifeTime(hour * 60),
-                                      style: ondraText(10, color: skin.ink60),
+                                      style: ondraText(
+                                        OndraType.caption,
+                                        color: skin.ink60,
+                                      ),
                                     ),
                                   ),
                                   Expanded(
@@ -367,7 +370,10 @@ class _ScheduleBlock extends StatelessWidget {
                       start,
                       maxLines: 1,
                       overflow: TextOverflow.clip,
-                      style: ondraText(10, color: skin.ink60),
+                      style: ondraText(
+                                        OndraType.caption,
+                                        color: skin.ink60,
+                                      ),
                     ),
                 ],
               ),

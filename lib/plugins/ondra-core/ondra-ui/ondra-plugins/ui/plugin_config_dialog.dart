@@ -243,7 +243,11 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
           if (_error != null)
             Text(
               _error!,
-              style: const TextStyle(color: OndraColor.danger, height: 1.4),
+              style: ondraText(
+                OndraType.meta,
+                color: OndraColor.danger,
+                height: 18 / 12,
+              ),
             ),
         ],
       ),
@@ -264,7 +268,7 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
     final adaptive =
         _rhythm && (field.key == 'reply-wait' || field.key == 'max-messages');
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 14),
       child: adaptive
           ? LayoutBuilder(
               builder: (_, constraints) =>
@@ -275,11 +279,22 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
   }
 
   Widget _field(PluginField field, {bool compact = false}) {
+    final skin = OndraSkin.of(context);
     final value = _values[field.key]!;
     if (field.kind == PluginValueKind.toggle) {
       return Row(
         children: [
-          Expanded(child: Text(field.label)),
+          Expanded(
+            child: Text(
+              field.label,
+              style: ondraText(
+                OndraType.body,
+                weight: OndraWeight.control,
+                color: skin.ink,
+                height: 20 / 13,
+              ),
+            ),
+          ),
           OndraSwitch(
             value: value == 'true',
             onChanged: _saving
@@ -292,12 +307,19 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
     if (field.kind == PluginValueKind.choice) {
       // 桌面弹窗在根 Overlay 中，Navigator 的下拉菜单可能被它遮挡。
       // 选项直接在当前弹窗里按可用宽度换行，选中后仍由「保存设置」统一提交。
-      final skin = OndraSkin.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(field.label),
-          const SizedBox(height: 4),
+          Text(
+            field.label,
+            style: ondraText(
+              OndraType.body,
+              weight: OndraWeight.control,
+              color: skin.ink,
+              height: 20 / 13,
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
             spacing: compact ? 6 : 8,
             runSpacing: 4,
@@ -310,15 +332,31 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
                   labelPadding: compact
                       ? const EdgeInsets.symmetric(horizontal: 3)
                       : null,
-                  label: Text(option.value),
+                  label: Text(
+                    option.value,
+                    style: ondraText(
+                      OndraType.body,
+                      weight: value == option.key
+                          ? OndraWeight.control
+                          : OndraWeight.body,
+                      color: value == option.key ? skin.ink : skin.ink60,
+                      height: 20 / 13,
+                    ),
+                  ),
                   selected: value == option.key,
                   showCheckmark: true,
                   checkmarkColor: skin.ink,
                   selectedColor: skin.fillSelected,
-                  backgroundColor: skin.surface,
-                  labelStyle: TextStyle(color: skin.ink),
+                  backgroundColor: skin.fillFaint,
+                  labelStyle: ondraText(
+                    OndraType.body,
+                    color: value == option.key ? skin.ink : skin.ink60,
+                    height: 20 / 13,
+                  ),
                   side: BorderSide(
-                    color: value == option.key ? skin.ink60 : skin.lineSoft,
+                    color: value == option.key
+                        ? skin.ink60
+                        : skin.lineFaint,
                   ),
                   onSelected: _saving
                       ? null
@@ -348,9 +386,23 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
       keyboardType: field.kind == PluginValueKind.integer
           ? TextInputType.number
           : TextInputType.text,
+      style: ondraText(OndraType.body, color: skin.ink),
       decoration: InputDecoration(
         isDense: true,
-        border: const OutlineInputBorder(),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(OndraRadius.md),
+          borderSide: BorderSide(color: skin.line),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(OndraRadius.md),
+          borderSide: BorderSide(color: skin.line),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(OndraRadius.md),
+          borderSide: const BorderSide(color: OndraColor.accent, width: 1.4),
+        ),
+        labelStyle: ondraText(OndraType.meta, color: skin.ink60),
+        floatingLabelStyle: ondraText(OndraType.meta, color: skin.ink60),
         labelText: t(field.label),
         hintText: secret
             ? '留空沿用现有凭据'

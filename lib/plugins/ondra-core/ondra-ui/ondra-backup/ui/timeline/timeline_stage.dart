@@ -294,7 +294,7 @@ class _TimelineStageState extends State<TimelineStage> {
         : '共 $count 份快照 · 最近一次 ${last == null ? '—' : backupWhen(last)}';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 18, 10),
+      padding: const EdgeInsets.fromLTRB(16, 14, 18, 12),
       child: Row(
         children: [
           _IconAction(
@@ -311,21 +311,21 @@ class _TimelineStageState extends State<TimelineStage> {
                 Text(
                   '时间线',
                   style: ondraText(
-                    14,
-                    weight: 500,
+                    OndraType.title,
+                    weight: OndraWeight.control,
                     color: TimelinePalette.ink,
-                    height: 19 / 14,
+                    height: 22 / 16,
                   ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 3),
                 Text(
                   subtitle,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    11,
+                    OndraType.meta,
                     color: TimelinePalette.inkDim,
-                    height: 14 / 11,
+                    height: 17 / 12,
                   ),
                 ),
               ],
@@ -447,7 +447,7 @@ class _TimelineStageState extends State<TimelineStage> {
       onTap: canRestore ? () => unawaited(_restore()) : null,
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -516,9 +516,9 @@ class _TimelineStageState extends State<TimelineStage> {
                 Text(
                   '上下键或滚轮切换 · 回车恢复 · Esc 退出',
                   style: ondraText(
-                    10,
+                    OndraType.caption,
                     color: TimelinePalette.inkFaint,
-                    height: 14 / 10,
+                    height: 14 / 11,
                   ),
                 ),
                 const SizedBox(width: 16),

@@ -33,7 +33,6 @@ class _GuidePageState extends State<GuidePage> {
     final topics = _currentTopics;
     return OndraPage(
       title: '使用教程',
-      subtitle: '三分钟看完，知道空谷怎么用',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -49,12 +48,16 @@ class _GuidePageState extends State<GuidePage> {
               ),
             ),
           ],
-          const SizedBox(height: 20),
+          const SizedBox(height: OndraLayout.sectionGap),
           Text(
             ondraIsAndroid
                 ? '在「设置 → 帮助与反馈 → 问题反馈」可以保存一份反馈报告。'
                 : '还有没说清的？设置 → 关于空谷 → 问题反馈里写给我们。',
-            style: ondraText(11, color: s.ink30, height: 16 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 18 / 12,
+            ),
           ),
         ],
       ),
@@ -96,7 +99,7 @@ class _TopicRowState extends State<_TopicRow> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
-          padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
+          padding: const EdgeInsets.fromLTRB(10, 14, 10, 14),
           decoration: BoxDecoration(
             color: widget.open
                 ? s.fillFaint
@@ -112,8 +115,11 @@ class _TopicRowState extends State<_TopicRow> {
                     width: 20,
                     child: Text(
                       '${widget.index + 1}',
-                      style: ondraText(12, color: s.ink25, height: 18 / 12)
-                          .copyWith(
+                      style: ondraText(
+                        OndraType.caption,
+                        color: s.ink30,
+                        height: 18 / 11,
+                      ).copyWith(
                             fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                     ),
@@ -124,10 +130,10 @@ class _TopicRowState extends State<_TopicRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ondraText(
-                        13,
-                        weight: 500,
+                        OndraType.control,
+                        weight: OndraWeight.control,
                         color: s.ink,
-                        height: 18 / 13,
+                        height: 20 / 14,
                       ),
                     ),
                   ),
@@ -148,13 +154,17 @@ class _TopicRowState extends State<_TopicRow> {
                 child: widget.open
                     ? Padding(
                         padding: const EdgeInsets.only(
-                          left: 20,
-                          top: 6,
+                          left: 22,
+                          top: 8,
                           right: 24,
                         ),
                         child: Text(
                           t.body,
-                          style: ondraText(12, color: s.ink60, height: 19 / 12),
+                          style: ondraText(
+                            OndraType.body,
+                            color: s.ink60,
+                            height: 21 / 13,
+                          ),
                         ),
                       )
                     : const SizedBox(width: double.infinity),

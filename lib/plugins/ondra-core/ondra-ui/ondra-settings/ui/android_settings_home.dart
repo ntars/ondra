@@ -92,7 +92,10 @@ class _AndroidSettingsHomeState extends State<AndroidSettingsHome> {
                       cursorColor: skin.ink,
                       decoration: InputDecoration(
                         hintText: OndraI18nScope.translate(context, '搜索设置'),
-                        hintStyle: ondraText(15, color: skin.ink60),
+                        hintStyle: ondraText(
+                          OndraType.title,
+                          color: skin.ink60,
+                        ),
                         filled: true,
                         fillColor: skin.fill,
                         border: OutlineInputBorder(
@@ -133,7 +136,13 @@ class _AndroidSettingsHomeState extends State<AndroidSettingsHome> {
                       FocusManager.instance.primaryFocus?.unfocus();
                       shell.searchingSettings = false;
                     },
-                    child: Text('取消', style: ondraText(15, color: skin.ink)),
+                    child: Text(
+                      '取消',
+                      style: ondraText(
+                        OndraType.title,
+                        color: skin.ink,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -358,10 +367,22 @@ class AndroidSettingsDirectory extends StatelessWidget {
                 children: [
                   Text(
                     '没有匹配的设置',
-                    style: ondraText(16, weight: 500, color: skin.ink),
+                    style: ondraText(
+                      OndraType.title,
+                      weight: OndraWeight.control,
+                      color: skin.ink,
+                      height: 22 / 16,
+                    ),
                   ),
-                  const SizedBox(height: 6),
-                  Text('试试其他关键词', style: ondraText(14, color: skin.ink60)),
+                  const SizedBox(height: 8),
+                  Text(
+                    '试试其他关键词',
+                    style: ondraText(
+                      OndraType.meta,
+                      color: skin.ink60,
+                      height: 18 / 12,
+                    ),
+                  ),
                 ],
               ),
             ),

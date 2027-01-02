@@ -241,12 +241,16 @@ class _OndraStatusRailState extends State<OndraStatusRail>
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: ondraText(
-                            widget.headerAction == null ? 14 : 18,
+                            widget.headerAction == null
+                                ? OndraType.title
+                                : OndraType.pageTitle,
                             weight: widget.headerAction == null
                                 ? OndraWeight.control
                                 : OndraWeight.strong,
-                            color: s.ink85,
-                            height: 1,
+                            color: s.ink,
+                            height: widget.headerAction == null
+                                ? 22 / 16
+                                : 28 / 20,
                           ),
                         ),
                       ),
@@ -266,7 +270,7 @@ class _OndraStatusRailState extends State<OndraStatusRail>
               ),
               Expanded(
                 child: SingleChildScrollView(
-                  padding: EdgeInsets.fromLTRB(side, 2, side, 20),
+                  padding: EdgeInsets.fromLTRB(side, 4, side, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [

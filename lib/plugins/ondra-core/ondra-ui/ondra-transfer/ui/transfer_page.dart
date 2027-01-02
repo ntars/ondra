@@ -277,14 +277,15 @@ class _TransferPageState extends State<TransferPage> {
                     },
             ),
           ],
-          const SizedBox(height: 18),
+          const SizedBox(height: OndraLayout.sectionGap),
+          const OndraSectionTitle('导入'),
+          const SizedBox(height: OndraSpace.x2),
           OndraSection(
-            title: '导入',
             child: Column(
               children: [
                 OndraSettingRow(
                   title: '记忆文件',
-                  desc: snap == null ? '读取中…' : '同一条记忆不会长出两份；写库前会自动存一份备份',
+                  desc: snap == null ? '读取中…' : '同一条记忆不会重复；写库前自动备份',
                   value: 'JSON / MD',
                   chevron: true,
                   disabled: _busy,
@@ -294,7 +295,7 @@ class _TransferPageState extends State<TransferPage> {
                 OndraSettingRow(
                   title: ondraCapabilities.androidDocuments ? '空谷资料包' : '人设包',
                   desc: ondraCapabilities.androidDocuments
-                      ? '选择导出的人设与偏好、备份或完整资料 ZIP 文件'
+                      ? '人设与偏好、备份或完整资料 ZIP'
                       : '导出时生成的那个目录，原样搬回来即可',
                   value: ondraCapabilities.androidDocuments ? 'ZIP' : '目录',
                   chevron: true,
@@ -304,7 +305,7 @@ class _TransferPageState extends State<TransferPage> {
                 ),
                 OndraSettingRow(
                   title: '偏好设置',
-                  desc: '主题、语言等偏好；同名项以文件为准',
+                  desc: '主题、语言等偏好，同名项以文件为准',
                   value: 'JSON',
                   chevron: true,
                   disabled: _busy,
@@ -314,14 +315,15 @@ class _TransferPageState extends State<TransferPage> {
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: OndraLayout.sectionGap),
+          const OndraSectionTitle('导出'),
+          const SizedBox(height: OndraSpace.x2),
           OndraSection(
-            title: '导出',
             child: Column(
               children: [
                 OndraSettingRow(
                   title: '分享记忆（Markdown）',
-                  desc: snap == null ? '读取中…' : '勾选要分享的当前事实，对方只会看到这些正文',
+                  desc: snap == null ? '读取中…' : '勾选要分享的事实，对方只看到正文',
                   value: snap == null ? '' : '${snap.facts} 条',
                   chevron: true,
                   disabled: _busy,
@@ -330,7 +332,7 @@ class _TransferPageState extends State<TransferPage> {
                 ),
                 OndraSettingRow(
                   title: '分享记忆（JSON）',
-                  desc: '只带勾选的事实正文，可导入另一份资料',
+                  desc: '只带勾选的事实正文',
                   value: 'JSON',
                   chevron: true,
                   disabled: _busy,
@@ -352,7 +354,7 @@ class _TransferPageState extends State<TransferPage> {
                 ),
                 OndraSettingRow(
                   title: '全部数据',
-                  desc: '当前对话、记忆、偏好与人设；不含内核装配层和密钥',
+                  desc: '对话、记忆、偏好与人设；不含装配层和密钥',
                   value: snap == null ? '' : '${snap.snapshotCount} 份备份',
                   chevron: true,
                   disabled: _busy,
@@ -362,19 +364,17 @@ class _TransferPageState extends State<TransferPage> {
               ],
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: OndraLayout.blockGap),
           Text(
             ondraCapabilities.androidDocuments
-                ? '导出文件未加密。请保存在可信的位置。'
-                : '导出的记忆是明文，存放位置请自己挑；空谷不会上传任何内容。'
-                      '导入会写进本机记忆库，所以动手前先存一份备份——这台机器上的东西，'
-                      '应该由你决定它去哪。',
+                ? '导出文件未加密，请保存在可信的位置。'
+                : '导出的记忆是明文，空谷不会上传；导入前会自动存一份备份。',
             style: ondraText(
               ondraCapabilities.androidDocuments
                   ? OndraType.body
-                  : OndraType.caption,
-              color: ondraCapabilities.androidDocuments ? s.ink60 : s.ink25,
-              height: ondraCapabilities.androidDocuments ? 19 / 13 : 16 / 11,
+                  : OndraType.meta,
+              color: s.ink45,
+              height: 1.5,
             ),
           ),
         ],
@@ -399,10 +399,10 @@ class _Inventory extends StatelessWidget {
     final snap = snapshot;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.all(OndraLayout.cardPadding),
       decoration: BoxDecoration(
         color: s.surface,
-        borderRadius: BorderRadius.circular(OndraRadius.lg),
+        borderRadius: BorderRadius.circular(OndraRadius.xl),
         border: Border.all(color: s.lineCard),
       ),
       child: Column(
@@ -413,10 +413,10 @@ class _Inventory extends StatelessWidget {
               Text(
                 '本机现在有',
                 style: ondraText(
-                  OndraType.caption,
-                  weight: 600,
-                  color: s.ink40,
-                  height: 14 / 11,
+                  OndraType.body,
+                  weight: OndraWeight.control,
+                  color: s.ink60,
+                  height: 18 / 13,
                 ),
               ),
               const Spacer(),
@@ -432,7 +432,7 @@ class _Inventory extends StatelessWidget {
                 ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: OndraLayout.blockGap),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -485,10 +485,10 @@ class _Num extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              17,
-              weight: 500,
+              OndraType.pageTitle,
+              weight: OndraWeight.control,
               color: s.ink,
-              height: 22 / 17,
+              height: 26 / 20,
             ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
           const SizedBox(height: 2),
@@ -496,8 +496,8 @@ class _Num extends StatelessWidget {
             label,
             style: ondraText(
               OndraType.caption,
-              color: s.ink30,
-              height: 14 / 11,
+              color: s.ink40,
+              height: 15 / 11,
             ),
           ),
         ],
@@ -531,7 +531,6 @@ class _ResultStrip extends StatelessWidget {
       decoration: BoxDecoration(
         color: ok ? s.fillFaint : s.fillHover,
         borderRadius: BorderRadius.circular(OndraRadius.md),
-        border: Border.all(color: ok ? s.lineFaint : s.lineCard),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

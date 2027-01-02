@@ -346,10 +346,14 @@ class MobileChatStatus extends StatelessWidget {
                 textAlign: TextAlign.end,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: ondraText(13, color: s.ink60),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink60,
+                  height: 17 / 12,
+                ),
               ),
             ),
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(OndraLayout.cardPadding),
             child: const _UsageDock(),
           ),
         );
@@ -474,7 +478,7 @@ class _MobileConnectionState extends State<_MobileConnection> {
                       OndraLinkButton(
                         label: '模型连接',
                         color: s.ink60,
-                        fontSize: 13,
+                        fontSize: OndraType.body,
                         onTap: () => _openModelSettings(context),
                       ),
                     ],
@@ -516,14 +520,23 @@ class _MobileEmptyChat extends StatelessWidget {
                   'name': ondraPersonaName,
                 }),
                 textAlign: TextAlign.center,
-                style: ondraText(26, weight: 600, color: s.ink, height: 1.4),
+                style: ondraText(
+                  OndraType.pageTitle,
+                  weight: OndraWeight.strong,
+                  color: s.ink,
+                  height: 28 / 20,
+                ),
               ),
             ),
             const SizedBox(height: 9),
             Text(
               '今天想聊点什么？',
               textAlign: TextAlign.center,
-              style: ondraText(16, color: s.ink60, height: 1.6),
+              style: ondraText(
+                OndraType.control,
+                color: s.ink60,
+                height: 1.6,
+              ),
             ),
             if (ondraCapabilities.modelApi)
               OndraLinkButton(

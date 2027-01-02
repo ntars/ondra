@@ -277,7 +277,11 @@ class _RelationshipStrip extends StatelessWidget {
         children: [
           Text(
             '${reading.stageLabel} · ${reading.daysLabel(context)}',
-            style: ondraText(15, color: s.ink80, height: 1.5),
+            style: ondraText(
+              OndraType.control,
+              color: s.ink80,
+              height: 21 / 14,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -988,7 +992,7 @@ class _Bubble extends StatelessWidget {
                 child: Text(
                   message.text,
                   style: ondraText(
-                    16 * _scale,
+                    OndraType.title * _scale,
                     color: s.bubbleInk,
                     height: 1.5,
                   ),
@@ -1011,7 +1015,7 @@ class _Bubble extends StatelessWidget {
                 ? (message.placeholder ?? '…')
                 : message.text,
             style: ondraText(
-              16 * _scale,
+              OndraType.title * _scale,
               color: message.streaming && message.text.isEmpty
                   ? s.ink25
                   : s.answerInk,
@@ -1166,7 +1170,11 @@ class _OfflineBanner extends StatelessWidget {
                     ),
                     child: Text(
                       '重连',
-                      style: ondraText(12, weight: 500, color: s.ink),
+                      style: ondraText(
+                        OndraType.body,
+                        weight: OndraWeight.control,
+                        color: s.ink,
+                      ),
                     ),
                   ),
                 ),
@@ -1659,9 +1667,9 @@ class _RailComposerState extends State<_RailComposer> {
                 // 15/22：比旧版 16/24 小一档，因为这一栏现在更矮，
                 // 16 的字在一行 70 的盒子里会显得顶天立地。
                 style: ondraText(
-                  mobile ? 16 : 15,
+                  mobile ? OndraType.title : OndraType.control,
                   color: s.ink,
-                  height: mobile ? 1.4 : 22 / 15,
+                  height: mobile ? 1.4 : 22 / 14,
                 ),
                 // 回车键的语义由设置决定：
                 //  - 回车发送（默认）：textInputAction 为 send，软键盘上是「发送」，
@@ -1682,9 +1690,9 @@ class _RailComposerState extends State<_RailComposer> {
                   hintText: OndraI18nScope.translate(context, widget.hint),
                   hintMaxLines: 1,
                   hintStyle: ondraText(
-                    mobile ? 16 : 15,
+                    mobile ? OndraType.title : OndraType.control,
                     color: mobile ? s.ink45 : s.hintInk,
-                    height: mobile ? 1.4 : 22 / 15,
+                    height: mobile ? 1.4 : 22 / 14,
                   ),
                 ),
               ),

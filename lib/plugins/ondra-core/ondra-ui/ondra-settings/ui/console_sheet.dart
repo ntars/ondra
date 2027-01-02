@@ -186,7 +186,12 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                           fit: BoxFit.scaleDown,
                           child: Text(
                             '设置',
-                            style: ondraText(18, weight: 600, color: s.ink),
+                            style: ondraText(
+                              OndraType.pageTitle,
+                              weight: OndraWeight.strong,
+                              color: s.ink,
+                              height: 28 / 20,
+                            ),
                           ),
                         ),
                       ),
@@ -343,9 +348,9 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                                     child: OndraScroll(
                                       padding: const EdgeInsets.fromLTRB(
                                         24,
-                                        8,
+                                        12,
                                         24,
-                                        24,
+                                        28,
                                       ),
                                       child: _body(s),
                                     ),
@@ -1202,7 +1207,11 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       ? AndroidSettingsNote(text)
       : Text(
           text,
-          style: ondraText(11, color: s.ink30, height: 16 / 11),
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 18 / 12,
+          ),
         );
 
   List<Widget> _feedbackForm(OndraSkin s) => [
@@ -1637,12 +1646,21 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
               children: [
                 Text(
                   p.name,
-                  style: ondraText(13, color: s.ink80, height: 18 / 13),
+                  style: ondraText(
+                    OndraType.body,
+                    weight: OndraWeight.control,
+                    color: s.ink,
+                    height: 19 / 13,
+                  ),
                 ),
-                const SizedBox(height: 1),
+                const SizedBox(height: 2),
                 Text(
                   p.detail,
-                  style: ondraText(11, color: s.ink40, height: 15 / 11),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink45,
+                    height: 17 / 12,
+                  ),
                 ),
               ],
             ),
@@ -1908,11 +1926,23 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   Widget _licenseItem(OndraSkin s, String title, String body) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: ondraText(12, weight: 600, color: s.ink60)),
-      const SizedBox(height: 3),
+      Text(
+        title,
+        style: ondraText(
+          OndraType.body,
+          weight: OndraWeight.control,
+          color: s.ink80,
+          height: 19 / 13,
+        ),
+      ),
+      const SizedBox(height: 4),
       Text(
         body,
-        style: ondraText(11, color: s.ink40, height: 17 / 11),
+        style: ondraText(
+          OndraType.meta,
+          color: s.ink60,
+          height: 18 / 12,
+        ),
       ),
     ],
   );
@@ -1921,7 +1951,10 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       for (var i = 0; i < children.length; i++) ...[
-        if (i > 0) SizedBox(height: ondraIsAndroid ? 10 : 20),
+        if (i > 0)
+          SizedBox(
+            height: ondraIsAndroid ? 12 : OndraLayout.sectionGap,
+          ),
         children[i],
       ],
     ],
@@ -1937,7 +1970,7 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
       child: Align(
         alignment: Alignment.centerLeft,
         child: SizedBox(
@@ -1946,7 +1979,12 @@ class _Header extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: Text(
               t(pane.label),
-              style: ondraText(20, weight: 500, color: s.ink, height: 1.4),
+              style: ondraText(
+                OndraType.pageTitle,
+                weight: OndraWeight.strong,
+                color: s.ink,
+                height: 28 / 20,
+              ),
             ),
           ),
         ),
@@ -2060,7 +2098,7 @@ class _NavItemState extends State<_NavItem> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 32,
+          height: 36,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           alignment: Alignment.centerLeft,
           decoration: BoxDecoration(
@@ -2074,9 +2112,12 @@ class _NavItemState extends State<_NavItem> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              14,
+              OndraType.control,
+              weight: widget.selected
+                  ? OndraWeight.control
+                  : OndraWeight.body,
               color: widget.selected ? s.ink : s.ink60,
-              height: 16 / 14,
+              height: 20 / 14,
             ),
           ),
         ),
@@ -2128,7 +2169,7 @@ class _CloseButtonState extends State<_CloseButton> {
   }
 }
 
-/// 分组：标题在卡外（13/18、60% 黑），卡 12 圆角、4% 黑底。
+/// 分组：标题在卡外（16/22、正文色），卡 12 圆角、4% 黑底。
 class _Section extends StatelessWidget {
   const _Section({this.title, this.trailing, required this.children});
 
@@ -2151,13 +2192,21 @@ class _Section extends StatelessWidget {
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            padding: const EdgeInsets.only(left: 4, bottom: 10),
             child: Row(
               children: [
                 Expanded(
-                  child: Text(
-                    OndraI18nScope.translate(context, title!),
-                    style: ondraText(13, color: s.ink60, height: 18 / 13),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      OndraI18nScope.translate(context, title!),
+                      style: ondraText(
+                        OndraType.title,
+                        weight: OndraWeight.control,
+                        color: s.ink,
+                        height: 22 / 16,
+                      ),
+                    ),
                   ),
                 ),
                 if (trailing != null) ...[
@@ -2200,7 +2249,7 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// 行：至少 42 高、左右 16、行间 5% 发丝线。
+/// 行：至少 48 高、左右 16、行间 5% 发丝线；标题 14、说明 12。
 /// 主题三选一：浅色 / 深色 / 跟随系统。
 ///
 /// 用分段控件而不是下拉：只有三个互斥选项，全摊开比「点开再选」少一步，
@@ -2217,8 +2266,8 @@ class _ThemePicker extends StatelessWidget {
     ThemeMode.system,
   ];
 
-  static const double _trackHeight = 26;
-  static const double _cellHeight = 22;
+  static const double _trackHeight = 28;
+  static const double _cellHeight = 24;
   static const double _padH = 9;
   static const double _trackPad = 2;
 
@@ -2231,7 +2280,11 @@ class _ThemePicker extends StatelessWidget {
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: ondraText(11, weight: OndraWeight.control, height: 1),
+        style: ondraText(
+          OndraType.meta,
+          weight: OndraWeight.control,
+          height: 1,
+        ),
       ),
       textDirection: TextDirection.ltr,
       textScaler: MediaQuery.textScalerOf(context),
@@ -2239,7 +2292,7 @@ class _ThemePicker extends StatelessWidget {
     )..layout();
     final w = painter.width.ceilToDouble() + _padH * 2;
     painter.dispose();
-    return w.clamp(38, 96);
+    return w.clamp(44, 104);
   }
 
   @override
@@ -2344,11 +2397,11 @@ class _ThemePicker extends StatelessWidget {
                       child: Text(
                         labels[i],
                         style: ondraText(
-                          11,
+                          OndraType.meta,
                           weight: i == index
                               ? OndraWeight.control
                               : OndraWeight.body,
-                          color: i == index ? s.ink85 : s.ink45,
+                          color: i == index ? s.ink85 : s.ink60,
                           height: 1,
                         ),
                       ),
@@ -2431,13 +2484,22 @@ class _Row extends StatelessWidget {
         children: [
           Text(
             title,
-            style: ondraText(16, weight: 500, color: s.ink, height: 1.4),
+            style: ondraText(
+              OndraType.title,
+              weight: OndraWeight.control,
+              color: s.ink,
+              height: 22 / 16,
+            ),
           ),
           if (desc != null) ...[
             const SizedBox(height: 4),
             Text(
               OndraI18nScope.translate(context, desc!, descVars),
-              style: ondraText(13, color: s.ink60, height: 1.5),
+              style: ondraText(
+                OndraType.body,
+                color: s.ink60,
+                height: 1.5,
+              ),
             ),
           ],
           if (diagnostic != null)
@@ -2483,10 +2545,10 @@ class _Row extends StatelessWidget {
       return OndraPressable(onTap: onTap, scale: false, child: item);
     }
     final content = Container(
-      constraints: const BoxConstraints(minHeight: 42),
+      constraints: const BoxConstraints(minHeight: 48),
       // 左右 16 与设置面板的分组卡一致；行内不再接受自定义内距，
       // 免得同一屏里出现 12 / 16 两套缩进。
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         border: showDivider
             ? Border(bottom: BorderSide(color: s.lineSoft, width: 1))
@@ -2507,25 +2569,36 @@ class _Row extends StatelessWidget {
                   maxLines: multiline ? 3 : 1,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    13,
-                    color: s.ink80,
-                    height: multiline ? 20 / 13 : 18 / 13,
+                    OndraType.control,
+                    weight: multiline
+                        ? OndraWeight.body
+                        : OndraWeight.control,
+                    color: s.ink,
+                    height: multiline ? 22 / 14 : 20 / 14,
                   ),
                 ),
                 if (desc != null) ...[
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Text(
                     OndraI18nScope.translate(context, desc!, descVars),
                     maxLines: descMaxLines,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11, color: s.ink45, height: 14 / 11),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 17 / 12,
+                    ),
                   ),
                 ],
                 if (diagnostic != null) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 4),
                   Text(
                     diagnostic!,
-                    style: ondraText(11, color: s.ink60, height: 1.4),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink60,
+                      height: 16 / 11,
+                    ),
                   ),
                 ],
               ],
@@ -2546,7 +2619,11 @@ class _Row extends StatelessWidget {
                   textAlign: chevron ? TextAlign.end : TextAlign.start,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ondraText(12, color: s.ink45, height: 18 / 12),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink60,
+                    height: 18 / 12,
+                  ),
                 ),
               ),
             ),
@@ -2609,7 +2686,11 @@ class _Stepper extends StatelessWidget {
     final reading = Text(
       '$value$unit',
       textAlign: TextAlign.center,
-      style: ondraText(ondraIsAndroid ? 14 : 12, color: s.ink80, height: 1.5),
+      style: ondraText(
+        ondraIsAndroid ? OndraType.control : OndraType.body,
+        color: s.ink80,
+        height: 1.5,
+      ),
     );
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -2738,7 +2819,7 @@ class _LinkText extends StatelessWidget {
   }
 }
 
-/// 胶囊按钮：底色 6% 黑、文字正文色、28 高。
+/// 胶囊按钮：底色 6% 黑、文字正文色、30 高。
 class _SmallPill extends StatelessWidget {
   const _SmallPill({required this.label, required this.onTap});
 
@@ -2750,8 +2831,8 @@ class _SmallPill extends StatelessWidget {
     if (ondraIsMobile) return _mobileAction(context, label, onTap);
     return OndraSmallButton(
       label: label,
-      height: 28,
-      fontSize: 13,
+      height: 30,
+      fontSize: OndraType.body,
       filled: false,
       onTap: onTap,
     );
@@ -2770,14 +2851,14 @@ class _PrimaryPill extends StatelessWidget {
     return OndraSmallButton(
       label: label,
       height: 36,
-      fontSize: 13,
+      fontSize: OndraType.body,
       filled: true,
       onTap: onTap,
     );
   }
 }
 
-/// 胶囊分段：轨道 28 高，选中项 6% 黑底、500 字重。
+/// 胶囊分段：轨道 32 高，选中项 6% 黑底、500 字重。
 class _PillSegmented extends StatelessWidget {
   const _PillSegmented({
     required this.value,
@@ -2851,7 +2932,7 @@ class _PillSegmented extends StatelessWidget {
                 child: GestureDetector(
                   onTap: () => onChanged(i),
                   child: Container(
-                    height: 28,
+                    height: 32,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
@@ -2864,10 +2945,12 @@ class _PillSegmented extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       softWrap: false,
                       style: ondraText(
-                        13,
-                        weight: 500,
-                        color: i == value ? s.ink80 : s.ink40,
-                        height: 16 / 13,
+                        OndraType.body,
+                        weight: i == value
+                            ? OndraWeight.control
+                            : OndraWeight.body,
+                        color: i == value ? s.ink : s.ink60,
+                        height: 20 / 13,
                       ),
                     ),
                   ),
@@ -2942,9 +3025,9 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
         obscureText: false,
         cursorColor: s.ink,
         style: ondraText(
-          ondraIsAndroid ? 16 : 13,
+          ondraIsAndroid ? 16 : OndraType.control,
           color: s.ink,
-          height: ondraIsAndroid ? 1.5 : 20 / 13,
+          height: ondraIsAndroid ? 1.5 : 20 / 14,
         ),
         decoration: InputDecoration(
           isDense: true,
@@ -2957,7 +3040,11 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
               ? OndraI18nScope.translate(context, error)
               : null,
           errorMaxLines: 2,
-          hintStyle: ondraText(12, color: s.ink25, height: 19 / 12),
+          hintStyle: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 19 / 12,
+          ),
           counterText: ondraIsAndroid ? null : '',
         ),
       ),
@@ -3250,19 +3337,20 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
       String hint, {
       bool secret = false,
     }) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             label,
             style: ondraText(
-              ondraIsMobile ? 14 : 12,
-              weight: 500,
+              ondraIsMobile ? OndraType.control : OndraType.body,
+              weight: OndraWeight.control,
               color: s.ink,
+              height: ondraIsMobile ? 20 / 14 : 19 / 13,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Container(
             constraints: ondraIsMobile
                 ? const BoxConstraints(minHeight: 50)
@@ -3297,13 +3385,16 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
               enableSuggestions: false,
               autocorrect: false,
               cursorColor: s.ink,
-              style: ondraText(ondraIsMobile ? 16 : 13, color: s.ink),
+              style: ondraText(
+                ondraIsMobile ? 16 : OndraType.control,
+                color: s.ink,
+              ),
               decoration: InputDecoration(
                 isDense: true,
                 border: InputBorder.none,
                 contentPadding: EdgeInsets.zero,
                 hintText: t(hint),
-                hintStyle: ondraText(12, color: s.ink40),
+                hintStyle: ondraText(OndraType.meta, color: s.ink40),
               ),
             ),
           ),
@@ -3326,16 +3417,20 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
           alignment: Alignment.centerLeft,
           child: OndraSmallButton(
             label: probing ? '测试中…' : '测试连接',
-            height: 29,
-            fontSize: 12,
+            height: 32,
+            fontSize: OndraType.body,
             filled: false,
             onTap: probing ? null : probe,
           ),
         ),
         const SizedBox(height: 5),
         Text(
-          '只请求你填写的地址，不会发到其他服务；保存前可先确认地址、密钥与模型是否可用。',
-          style: ondraText(11, color: s.ink45, height: 1.5),
+          '只请求你填写的地址，不会发到其他服务。',
+          style: ondraText(
+            OndraType.meta,
+            color: s.ink45,
+            height: 1.5,
+          ),
         ),
         if (probeMessage != null)
           Padding(
@@ -3359,7 +3454,11 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
               liveRegion: true,
               child: Text(
                 error!,
-                style: ondraText(14, color: OndraColor.danger, height: 1.5),
+                style: ondraText(
+                  OndraType.meta,
+                  color: OndraColor.danger,
+                  height: 1.5,
+                ),
               ),
             ),
           ),

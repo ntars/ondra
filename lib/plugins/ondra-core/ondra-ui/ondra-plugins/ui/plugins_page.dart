@@ -241,7 +241,11 @@ class _PluginsPageState extends State<PluginsPage> {
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
           child: Text(
             plugins.error!,
-            style: ondraText(11, color: s.ink40, height: 16 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink60,
+              height: 18 / 12,
+            ),
           ),
         ),
       if (plugins.notice != null)
@@ -249,13 +253,17 @@ class _PluginsPageState extends State<PluginsPage> {
           padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
           child: Text(
             plugins.notice!,
-            style: ondraText(11, color: s.ink40, height: 16 / 11),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink60,
+              height: 18 / 12,
+            ),
           ),
         ),
       for (var g = 0; g < _groups.length; g++)
         if (_query.isEmpty ||
             entries.any((entry) => entry.group == _groups[g].key)) ...[
-          if (g > 0) const SizedBox(height: 22),
+          if (g > 0) const SizedBox(height: OndraLayout.sectionGap),
           _GroupHeader(
             key: _groups[g].key == 'extensions' ? _extensionsGroup : null,
             group: _groups[g],
@@ -263,14 +271,14 @@ class _PluginsPageState extends State<PluginsPage> {
           ),
           ..._rowsOf(s, entries, _groups[g].key, plugins),
         ],
-      const SizedBox(height: 22),
+      const SizedBox(height: OndraLayout.sectionGap),
       Text(
-        '启动状态来自当前内核，开关表示下次启动采用的设置。'
-        '身份、路径、持久化存储、人设与运行时等基础项受保护；'
-        '仍被已启用插件依赖的条目会拒绝关闭。\n'
-        '开关只修改本机 profile 的完整条目，下次重启内核后生效。'
-        '不会自动重启或中断对话；请等待当前回复完成后再重启应用。',
-        style: ondraText(11, color: s.ink30, height: 16 / 11),
+        '开关只写入本机 profile，下次重启内核后生效；受保护项与仍被依赖的插件不能关闭。',
+        style: ondraText(
+          OndraType.meta,
+          color: s.ink45,
+          height: 18 / 12,
+        ),
       ),
     ],
   );
@@ -288,7 +296,11 @@ class _PluginsPageState extends State<PluginsPage> {
           padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
           child: Text(
             '暂无插件',
-            style: ondraText(12, color: s.ink25, height: 18 / 12),
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 18 / 12,
+            ),
           ),
         ),
       ];
@@ -392,39 +404,30 @@ class _GroupHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
       child: Row(
         children: [
-          Text(
-            group.label,
-            style: ondraText(
-              11,
-              weight: 600,
-              color: s.ink60,
-              height: 14 / 11,
-              spacing: 0.3,
-            ),
-          ),
-          const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              group.path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: ondraText(
-                OndraType.caption,
-                color: s.ink25,
-                height: 14 / 11,
+            child: Semantics(
+              header: true,
+              child: Text(
+                group.label,
+                style: ondraText(
+                  OndraType.title,
+                  weight: OndraWeight.control,
+                  color: s.ink,
+                  height: 22 / 16,
+                ),
               ),
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Text(
             '$count 项',
             style: ondraText(
-              OndraType.caption,
-              color: s.ink25,
-              height: 14 / 11,
+              OndraType.meta,
+              color: s.ink40,
+              height: 16 / 12,
             ),
           ),
         ],
@@ -471,7 +474,11 @@ class _PluginTrace extends StatelessWidget {
     ];
     return Text(
       detail.join(' · '),
-      style: ondraText(12, height: 1.4, color: OndraSkin.of(context).ink60),
+      style: ondraText(
+        OndraType.meta,
+        height: 1.4,
+        color: OndraSkin.of(context).ink60,
+      ),
     );
   }
 }
@@ -492,7 +499,7 @@ class _MobilePluginRow extends StatelessWidget {
     final skin = OndraSkin.of(context);
     final description = Text(
       entry.fullDescription.isEmpty ? '此插件没有提供说明。' : entry.fullDescription,
-      style: ondraText(13, color: skin.ink60, height: 20 / 13),
+      style: ondraText(OndraType.body, color: skin.ink60, height: 20 / 13),
     );
     unawaited(
       OndraDialog.show<void>(
@@ -535,7 +542,7 @@ class _MobilePluginRow extends StatelessWidget {
       onTap: () => _showDescription(context),
       scale: false,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -544,7 +551,12 @@ class _MobilePluginRow extends StatelessWidget {
                 Expanded(
                   child: Text(
                     name,
-                    style: ondraText(16, weight: 500, color: s.ink),
+                    style: ondraText(
+                      OndraType.title,
+                      weight: OndraWeight.control,
+                      color: s.ink,
+                      height: 22 / 16,
+                    ),
                   ),
                 ),
                 if (e.switchable)
@@ -558,28 +570,55 @@ class _MobilePluginRow extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 e.desc,
-                maxLines: 3,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: ondraText(14, color: s.ink80, height: 1.5),
+                style: ondraText(
+                  OndraType.body,
+                  color: s.ink60,
+                  height: 19 / 13,
+                ),
               ),
             ],
-            const SizedBox(height: 7),
+            const SizedBox(height: 8),
             Wrap(
-              spacing: 10,
+              spacing: 12,
               runSpacing: 4,
               children: [
                 if (settingsClient.developerMode)
                   _PluginTrace(e)
                 else
-                  Text(state, style: ondraText(12, color: s.ink60)),
+                  Text(
+                    state,
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 16 / 12,
+                    ),
+                  ),
                 if (e.version != '-')
-                  Text('v${e.version}', style: ondraText(12, color: s.ink60)),
+                  Text(
+                    'v${e.version}',
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 16 / 12,
+                    ),
+                  ),
                 if (e.blockedReason != null)
-                  Text(e.blockedReason!, style: ondraText(12, color: s.ink60)),
+                  Text(
+                    e.blockedReason!,
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 16 / 12,
+                    ),
+                  ),
               ],
             ),
-            if (onConfigure != null)
-              OndraLinkButton(label: '配置', onTap: onConfigure, fontSize: 13),
+            if (onConfigure != null) ...[
+              const SizedBox(height: 4),
+              OndraLinkButton(label: '配置', onTap: onConfigure),
+            ],
           ],
         ),
       ),

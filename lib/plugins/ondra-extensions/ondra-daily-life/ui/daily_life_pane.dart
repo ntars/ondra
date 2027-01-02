@@ -374,7 +374,12 @@ class _DailyLifePaneState extends State<_RoleLife> {
                   padding: const EdgeInsets.symmetric(horizontal: 7),
                   child: Text(
                     _dateLabel(week),
-                    style: ondraText(15, weight: 600, color: skin.ink),
+                    style: ondraText(
+                      OndraType.title,
+                      weight: OndraWeight.strong,
+                      color: skin.ink,
+                      height: 22 / 16,
+                    ),
                   ),
                 ),
                 _weekArrow(

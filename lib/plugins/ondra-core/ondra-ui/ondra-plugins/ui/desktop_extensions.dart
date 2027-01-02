@@ -319,7 +319,11 @@ class _DesktopExtensions extends StatelessWidget {
               'enabled': '${managed.where((e) => e.enabled).length}',
               'state': t(summary),
             }),
-            style: ondraText(12, height: 1.5, color: s.ink60),
+            style: ondraText(
+              OndraType.meta,
+              height: 1.5,
+              color: s.ink60,
+            ),
           ),
         ),
       );
@@ -339,7 +343,12 @@ class _DesktopExtensions extends StatelessWidget {
                 Expanded(
                   child: Text(
                     t('高级管理 · {n} 项', {'n': '${section.value.length}'}),
-                    style: ondraText(13, weight: 600, color: s.ink80),
+                    style: ondraText(
+                      OndraType.control,
+                      weight: OndraWeight.control,
+                      color: s.ink80,
+                      height: 20 / 14,
+                    ),
                   ),
                 ),
                 Icon(
@@ -359,7 +368,7 @@ class _DesktopExtensions extends StatelessWidget {
       }
       items.add(
         Padding(
-          padding: const EdgeInsets.fromLTRB(0, 17, 0, 5),
+          padding: const EdgeInsets.fromLTRB(0, OndraLayout.sectionGap, 0, 8),
           child: Semantics(
             header: true,
             child: Row(
@@ -367,12 +376,21 @@ class _DesktopExtensions extends StatelessWidget {
                 Expanded(
                   child: Text(
                     section.key,
-                    style: ondraText(13, weight: 600, color: s.ink80),
+                    style: ondraText(
+                      OndraType.title,
+                      weight: OndraWeight.control,
+                      color: s.ink,
+                      height: 22 / 16,
+                    ),
                   ),
                 ),
                 Text(
                   '${section.value.length}',
-                  style: ondraText(12, color: s.ink45),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink40,
+                    height: 16 / 12,
+                  ),
                 ),
               ],
             ),
@@ -400,11 +418,23 @@ class _DesktopExtensions extends StatelessWidget {
                   children: [
                     Text(
                       searching ? '没有匹配的插件' : '暂无可用插件',
-                      style: ondraText(14, weight: 500, color: s.ink80),
+                      style: ondraText(
+                        OndraType.title,
+                        weight: OndraWeight.control,
+                        color: s.ink,
+                        height: 22 / 16,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     if (searching)
-                      Text('试试其他关键词', style: ondraText(13, color: s.ink60))
+                      Text(
+                        '试试其他关键词',
+                        style: ondraText(
+                          OndraType.meta,
+                          color: s.ink60,
+                          height: 18 / 12,
+                        ),
+                      )
                     else
                       OndraSmallButton(
                         label: '重新加载',
@@ -456,14 +486,19 @@ class _DesktopExtensions extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: SizedBox(
-                height: 39,
+                height: 44,
                 child: searching
                     ? Row(
                         children: [
                           Expanded(
                             child: Text(
                               t('找到 {n} 项', {'n': '$count'}),
-                              style: ondraText(13, weight: 600, color: s.ink),
+                              style: ondraText(
+                                OndraType.control,
+                                weight: OndraWeight.control,
+                                color: s.ink,
+                                height: 20 / 14,
+                              ),
                             ),
                           ),
                           TextButton(
@@ -609,16 +644,16 @@ class _DesktopExtensionRow extends StatelessWidget {
             children: [
               if (!technical) ...[
                 Container(
-                  height: 36,
-                  width: 36,
+                  height: 32,
+                  width: 32,
                   decoration: BoxDecoration(
-                    color: s.fill,
-                    borderRadius: BorderRadius.circular(10),
+                    color: s.fillFaint,
+                    borderRadius: BorderRadius.circular(OndraRadius.md),
                   ),
                   child: Icon(
                     feature?.icon ?? Icons.extension_outlined,
-                    size: 20,
-                    color: s.ink80,
+                    size: 18,
+                    color: s.ink60,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -628,7 +663,7 @@ class _DesktopExtensionRow extends StatelessWidget {
                   decoration: BoxDecoration(
                     border: Border(bottom: BorderSide(color: s.lineFaint)),
                   ),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
                   child: Row(
                     children: [
                       Expanded(
@@ -638,9 +673,9 @@ class _DesktopExtensionRow extends StatelessWidget {
                             Text(
                               title,
                               style: ondraText(
-                                technical ? 13 : 14,
-                                weight: 500,
-                                height: 1.4,
+                                technical ? OndraType.body : OndraType.control,
+                                weight: OndraWeight.control,
+                                height: 20 / 14,
                                 color: s.ink,
                               ),
                             ),
@@ -651,8 +686,8 @@ class _DesktopExtensionRow extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: ondraText(
-                                  12,
-                                  height: 1.5,
+                                  OndraType.meta,
+                                  height: 18 / 12,
                                   color: s.ink60,
                                 ),
                               ),
@@ -667,15 +702,19 @@ class _DesktopExtensionRow extends StatelessWidget {
                               Text(
                                 detail,
                                 style: ondraText(
-                                  11,
-                                  height: 1.4,
-                                  color: s.ink60,
+                                  OndraType.caption,
+                                  height: 16 / 11,
+                                  color: s.ink45,
                                 ),
                               ),
                             ] else if (!e.profileBacked) ...[
                               Text(
                                 '随包声明',
-                                style: ondraText(11, color: s.ink60),
+                                style: ondraText(
+                                  OndraType.caption,
+                                  color: s.ink45,
+                                  height: 16 / 11,
+                                ),
                               ),
                             ] else if (!e.enabled ||
                                 e.runtime == PluginRuntimeState.policyBlocked ||
@@ -688,9 +727,9 @@ class _DesktopExtensionRow extends StatelessWidget {
                                           : '已关闭')
                                     : e.runtimeDescription,
                                 style: ondraText(
-                                  11,
-                                  height: 1.4,
-                                  color: s.ink60,
+                                  OndraType.caption,
+                                  height: 16 / 11,
+                                  color: s.ink45,
                                 ),
                               ),
                             ],
@@ -701,9 +740,9 @@ class _DesktopExtensionRow extends StatelessWidget {
                         const SizedBox(width: 8),
                         Semantics(
                           label: t('配置{name}', {'name': title}),
-                          child: OndraSmallButton(
+                          child: OndraLinkButton(
                             label: '配置',
-                            filled: false,
+                            color: s.ink60,
                             onTap: configure,
                           ),
                         ),
@@ -737,10 +776,16 @@ Future<void> _showExtensionDetails(
       children: [
         SizedBox(
           width: 92,
-          child: Text(label, style: ondraText(12, color: s.ink60, height: 1.5)),
+          child: Text(
+            label,
+            style: ondraText(OndraType.meta, color: s.ink60, height: 1.5),
+          ),
         ),
         Expanded(
-          child: Text(value, style: ondraText(12, color: s.ink, height: 1.5)),
+          child: Text(
+            value,
+            style: ondraText(OndraType.meta, color: s.ink, height: 1.5),
+          ),
         ),
       ],
     ),
@@ -759,7 +804,11 @@ Future<void> _showExtensionDetails(
               entry.fullDescription.isEmpty
                   ? '此插件没有提供说明。'
                   : entry.fullDescription,
-              style: ondraText(13, color: s.ink80, height: 1.55),
+              style: ondraText(
+                OndraType.body,
+                color: s.ink60,
+                height: 20 / 13,
+              ),
             ),
             const SizedBox(height: 14),
             const OndraHairline(),
@@ -896,7 +945,7 @@ class _ExtensionNotice extends StatelessWidget {
     final s = OndraSkin.of(context);
     final error = plugins.error;
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 7, 12, 7),
+      padding: const EdgeInsets.fromLTRB(20, 9, 12, 9),
       color: s.fill,
       child: Row(
         children: [
@@ -911,7 +960,11 @@ class _ExtensionNotice extends StatelessWidget {
               error == null ? '已保存，重启空谷后生效。当前对话不受影响。' : _message(error),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: ondraText(12, color: s.ink80, height: 1.5),
+              style: ondraText(
+                OndraType.meta,
+                color: s.ink80,
+                height: 18 / 12,
+              ),
             ),
           ),
           if (error == null)
@@ -932,7 +985,11 @@ class _ExtensionNotice extends StatelessWidget {
                   title: '错误详情',
                   content: SelectableText(
                     error,
-                    style: ondraText(13, color: s.ink80, height: 1.5),
+                    style: ondraText(
+                      OndraType.body,
+                      color: s.ink80,
+                      height: 20 / 13,
+                    ),
                   ),
                   actions: const [OndraDialogButton(label: '关闭')],
                 ),

@@ -140,7 +140,7 @@ class _MemoryArchiveDialogState extends State<MemoryArchiveDialog> {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final item = _confirming;
-    final meta = ondraText(12, color: s.ink60, height: 1.55);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.55);
     return OndraDialog(
       title: item == null ? '记忆归档' : '恢复这条记忆？',
       width: 460,
@@ -151,7 +151,10 @@ class _MemoryArchiveDialogState extends State<MemoryArchiveDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (item != null)
-            Text(item.text, style: ondraText(13.5, color: s.ink, height: 1.55))
+            Text(
+              item.text,
+              style: ondraText(OndraType.control, color: s.ink, height: 1.55),
+            )
           else if (_busy)
             Text('正在读取…', style: meta)
           else ...[
@@ -226,7 +229,7 @@ class _ArchiveRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final date = row.date;
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.caption, color: s.ink60, height: 1.5);
     final canRestore = row.version != null && row.locked == null;
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,16 +243,19 @@ class _ArchiveRow extends StatelessWidget {
               Text(
                 '恢复',
                 style: ondraText(
-                  12,
-                  weight: 500,
+                  OndraType.body,
+                  weight: OndraWeight.control,
                   color: OndraColor.accent,
-                  height: 18 / 12,
+                  height: 18 / 13,
                 ),
               ),
           ],
         ),
         const SizedBox(height: 5),
-        Text(row.text, style: ondraText(13.5, color: s.ink, height: 1.55)),
+        Text(
+          row.text,
+          style: ondraText(OndraType.control, color: s.ink, height: 1.55),
+        ),
         if (row.locked != null) ...[
           const SizedBox(height: 4),
           Text(

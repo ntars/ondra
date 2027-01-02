@@ -275,23 +275,16 @@ class _MemoryPageState extends State<MemoryPage>
     return OndraPage(
       tone: OndraPageTone.canvas,
       title: '记忆星图',
-      subtitle: '以神经元呈现的记忆点',
       scroll: false,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: OndraLayout.pageInsets,
       actions: [
         if (MediaQuery.sizeOf(context).width >= 460)
-          Container(
-            height: 24,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: s.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: s.lineFaint),
-            ),
-            child: Text(
-              '${_points.length} 个记忆点',
-              style: ondraText(11, color: s.ink45),
+          Text(
+            '${_points.length} 个记忆点',
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink45,
+              height: 18 / 12,
             ),
           ),
         timeline,
@@ -346,9 +339,9 @@ class _MemoryPageState extends State<MemoryPage>
               },
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: OndraLayout.rowGap),
           const _Legend(),
-          const SizedBox(height: 12),
+          const SizedBox(height: OndraLayout.rowGap),
           _MemoryDetail(
             point: point,
             links: point.links.length,
@@ -376,8 +369,8 @@ class _Legend extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Wrap(
-      spacing: 14,
-      runSpacing: 6,
+      spacing: 16,
+      runSpacing: 8,
       children: [
         for (final kind in MemoryKind.values)
           Row(
@@ -416,23 +409,23 @@ class _MemoryDetail extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return OndraPanel(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      padding: const EdgeInsets.all(OndraLayout.cardPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: point.kind.color.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: Container(
-                    width: 8,
-                    height: 8,
+                    width: 7,
+                    height: 7,
                     decoration: BoxDecoration(
                       color: point.kind.color,
                       shape: BoxShape.circle,
@@ -440,7 +433,7 @@ class _MemoryDetail extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: OndraSpace.x3),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -450,18 +443,22 @@ class _MemoryDetail extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ondraText(
-                        14,
-                        weight: 500,
+                        OndraType.title,
+                        weight: OndraWeight.control,
                         color: s.ink,
-                        height: 20 / 14,
+                        height: 22 / 16,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       '${point.kind.label} · 关联 $links 条 · 强度 ${(point.strength * 100).round()}% · 回想 ${point.record.hits} 次',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ondraText(11, color: s.ink45, height: 15 / 11),
+                      style: ondraText(
+                        OndraType.meta,
+                        color: s.ink60,
+                        height: 17 / 12,
+                      ),
                     ),
                   ],
                 ),
@@ -472,23 +469,25 @@ class _MemoryDetail extends StatelessWidget {
                   point.recalledAt == '未回想'
                       ? '未回想'
                       : '最近回想 ${point.recalledAt}',
-                  style: ondraText(11, color: s.ink45),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink45,
+                    height: 17 / 12,
+                  ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: OndraSpace.x3),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
               OndraSmallButton(
                 label: '记忆链路',
-                filled: false,
                 onTap: onOpenChain,
               ),
-              const SizedBox(width: 8),
-              OndraSmallButton(
+              const SizedBox(width: OndraSpace.x2),
+              OndraLinkButton(
                 label: '来源与变更',
-                filled: false,
+                color: s.ink60,
                 onTap: () => OndraDialog.show<void>(
                   context,
                   MemoryHistoryDialog(
@@ -682,9 +681,8 @@ class _LoadingMemory extends StatelessWidget {
     return OndraPage(
       tone: OndraPageTone.canvas,
       title: '记忆星图',
-      subtitle: '以神经元呈现的记忆点',
       scroll: false,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      padding: OndraLayout.pageInsets,
       actions: actions,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -757,29 +755,38 @@ class _EmptyMemory extends StatelessWidget {
     return OndraPage(
       tone: OndraPageTone.canvas,
       title: '记忆星图',
-      subtitle: '以神经元呈现的记忆点',
       actions: actions,
       // 关掉滚动：空态要占满可视高度才能垂直居中，否则 Center 会缩在标题下面，
       // 下面留一大片白。
       scroll: false,
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              style: ondraText(13, color: s.ink60, height: 18 / 13),
-            ),
-            const SizedBox(height: 6),
-            SizedBox(
-              width: 300,
-              child: Text(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: ondraText(
+                  OndraType.title,
+                  weight: OndraWeight.control,
+                  color: s.ink,
+                  height: 22 / 16,
+                ),
+              ),
+              const SizedBox(height: OndraSpace.x2),
+              Text(
                 body,
                 textAlign: TextAlign.center,
-                style: ondraText(11, color: s.ink30, height: 17 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink60,
+                  height: 19 / 12,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

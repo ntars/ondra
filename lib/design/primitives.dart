@@ -159,7 +159,7 @@ class OndraSection extends StatelessWidget {
                 title!,
                 style: ondraText(
                   13,
-                  weight: 400,
+                  weight: OndraWeight.control,
                   color: s.ink60,
                   height: 18 / 13,
                 ),
@@ -220,10 +220,10 @@ class OndraSettingRow extends StatelessWidget {
         ? OndraColor.danger
         : s.ink;
     final content = Container(
-      constraints: BoxConstraints(minHeight: phone ? 58 : 42),
+      constraints: BoxConstraints(minHeight: phone ? 58 : 48),
       padding: EdgeInsets.symmetric(
         horizontal: horizontalPadding,
-        vertical: phone ? 14 : OndraSpace.x2,
+        vertical: phone ? 14 : 10,
       ),
       decoration: BoxDecoration(
         border: showDivider
@@ -242,10 +242,10 @@ class OndraSettingRow extends StatelessWidget {
                   maxLines: phone ? null : 1,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    phone ? 16 : 13,
-                    weight: phone ? 500 : OndraWeight.body,
+                    phone ? OndraType.title : OndraType.control,
+                    weight: phone ? OndraWeight.control : OndraWeight.body,
                     color: titleColor,
-                    height: 18 / 13,
+                    height: phone ? 22 / 16 : 20 / 14,
                   ),
                 ),
                 if (desc != null) ...[
@@ -256,8 +256,8 @@ class OndraSettingRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
                       phone ? OndraType.body : OndraType.meta,
-                      color: disabled ? s.ink25 : (phone ? s.ink60 : s.ink45),
-                      height: phone ? 18 / 13 : 16 / 12,
+                      color: disabled ? s.ink25 : s.ink60,
+                      height: phone ? 18 / 13 : 18 / 12,
                     ),
                   ),
                 ],
@@ -435,7 +435,7 @@ class OndraPillButton extends StatelessWidget {
     this.onTap,
     this.width = 320,
     this.height = 48,
-    this.fontSize = 17,
+    this.fontSize = 16,
     this.icon,
     this.filled = true,
   });
@@ -737,10 +737,10 @@ class OndraTag extends StatelessWidget {
       child: AnimatedContainer(
         duration: OndraMotion.durationOf(context, OndraMotion.snap),
         curve: OndraMotion.curveOf(context, OndraMotion.expo),
-        constraints: const BoxConstraints(minHeight: 44),
-        padding: const EdgeInsets.symmetric(
+        constraints: BoxConstraints(minHeight: ondraIsMobile ? 44 : 34),
+        padding: EdgeInsets.symmetric(
           horizontal: OndraSpace.x3,
-          vertical: OndraSpace.x3,
+          vertical: ondraIsMobile ? OndraSpace.x3 : 7,
         ),
         decoration: BoxDecoration(
           color: selected ? s.accentWash : Colors.transparent,
@@ -749,8 +749,8 @@ class OndraTag extends StatelessWidget {
         child: Text(
           label,
           style: ondraText(
-            14,
-            weight: selected ? 500 : 400,
+            OndraType.body,
+            weight: selected ? OndraWeight.control : OndraWeight.body,
             color: selected ? OndraColor.accent : s.ink60,
           ),
         ),
@@ -1142,10 +1142,10 @@ class OndraEmptyState extends StatelessWidget {
                     title,
                     textAlign: TextAlign.center,
                     style: ondraText(
-                      17,
-                      weight: 500,
+                      OndraType.title,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 23 / 17,
+                      height: 22 / 16,
                     ),
                   ),
                   if (desc != null) ...[
@@ -1153,7 +1153,11 @@ class OndraEmptyState extends StatelessWidget {
                     Text(
                       desc!,
                       textAlign: TextAlign.center,
-                      style: ondraText(13, color: s.ink60, height: 17 / 13),
+                      style: ondraText(
+                        OndraType.meta,
+                        color: s.ink60,
+                        height: 18 / 12,
+                      ),
                     ),
                   ],
                 ],

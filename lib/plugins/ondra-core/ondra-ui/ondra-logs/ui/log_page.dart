@@ -186,25 +186,58 @@ class _LogPageState extends State<LogPage> {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: OndraLayout.blockGap),
           if (_advanced)
             const AdvancedEvents()
           else ...[
             if (_loading && _loaded)
-              Text('正在刷新…', style: ondraText(12, color: s.ink40)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '正在刷新…',
+                  style: ondraText(
+                    OndraType.meta,
+                    color: s.ink40,
+                    height: 17 / 12,
+                  ),
+                ),
+              ),
             if (_error != null)
-              Text(_error!, style: ondraText(12, color: OndraColor.danger)),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  _error!,
+                  style: ondraText(
+                    OndraType.meta,
+                    color: OndraColor.danger,
+                    height: 17 / 12,
+                  ),
+                ),
+              ),
             if (entries.isEmpty && _error == null)
               _loaded
                   ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      padding: const EdgeInsets.symmetric(vertical: 56),
                       child: Column(
                         children: [
-                          Text('没有匹配的日志', style: ondraText(13, color: s.ink40)),
-                          const SizedBox(height: 4),
+                          Text(
+                            '没有匹配的日志',
+                            style: ondraText(
+                              OndraType.title,
+                              weight: OndraWeight.control,
+                              color: s.ink,
+                              height: 22 / 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           Text(
                             widget.kind.emptyHint,
-                            style: ondraText(11, color: s.ink25),
+                            textAlign: TextAlign.center,
+                            style: ondraText(
+                              OndraType.meta,
+                              color: s.ink60,
+                              height: 18 / 12,
+                            ),
                           ),
                         ],
                       ),
@@ -259,7 +292,7 @@ class _LogRowState extends State<_LogRow> {
         onTap: () => _showFull(context),
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
             color: _hover ? s.fillHover : Colors.transparent,
             borderRadius: BorderRadius.circular(OndraRadius.md),
@@ -276,10 +309,13 @@ class _LogRowState extends State<_LogRow> {
                   maxLines: 1,
                   softWrap: false,
                   // 等宽数字：时间列不抖，扫读时才顺。
-                  style: ondraText(11, color: s.ink40, height: 18 / 11)
-                      .copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                  style: ondraText(
+                    OndraType.caption,
+                    color: s.ink40,
+                    height: 18 / 11,
+                  ).copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -299,10 +335,12 @@ class _LogRowState extends State<_LogRow> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: ondraText(
-                              13,
-                              weight: e.level == LogLevel.error ? 600 : 500,
+                              OndraType.control,
+                              weight: e.level == LogLevel.error
+                                  ? OndraWeight.strong
+                                  : OndraWeight.control,
                               color: s.ink,
-                              height: 18 / 13,
+                              height: 20 / 14,
                             ),
                           ),
                         ),
@@ -318,7 +356,11 @@ class _LogRowState extends State<_LogRow> {
                         e.detail,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: ondraText(12, color: s.ink60, height: 17 / 12),
+                        style: ondraText(
+                          OndraType.meta,
+                          color: s.ink60,
+                          height: 18 / 12,
+                        ),
                       ),
                     ],
                     const SizedBox(height: 2),
@@ -379,7 +421,11 @@ class _Tag extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: ondraText(11, color: s.ink45, height: 18 / 11),
+        style: ondraText(
+          OndraType.caption,
+          color: s.ink45,
+          height: 18 / 11,
+        ),
       ),
     );
   }
@@ -411,10 +457,10 @@ class _UsageBar extends StatelessWidget {
                     Text(
                       spec.label,
                       style: ondraText(
-                        12,
-                        weight: 500,
+                        OndraType.body,
+                        weight: OndraWeight.control,
                         color: s.ink80,
-                        height: 16 / 12,
+                        height: 18 / 13,
                       ),
                     ),
                     const SizedBox(height: 1),
@@ -422,7 +468,11 @@ class _UsageBar extends StatelessWidget {
                       spec.description ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ondraText(11, color: s.ink40, height: 15 / 11),
+                      style: ondraText(
+                        OndraType.caption,
+                        color: s.ink40,
+                        height: 16 / 11,
+                      ),
                     ),
                   ],
                 ),

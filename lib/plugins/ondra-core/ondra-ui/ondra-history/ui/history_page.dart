@@ -42,10 +42,7 @@ class HistoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return OndraPage(
       title: '历史对话',
-      subtitle: ondraIsMobile ? null : '已保存的会话',
-      padding: ondraIsMobile
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(20, 0, 20, 20),
+      padding: ondraIsMobile ? EdgeInsets.zero : OndraLayout.pageInsets,
       scroll: false,
       child: const _HistoryList(),
     );
@@ -78,7 +75,12 @@ class _HistoryOverlay extends StatelessWidget {
                   children: [
                     Text(
                       '历史对话',
-                      style: ondraText(15, weight: 500, color: s.ink),
+                      style: ondraText(
+                        OndraType.title,
+                        weight: OndraWeight.control,
+                        color: s.ink,
+                        height: 22 / 16,
+                      ),
                     ),
                     const Spacer(),
                     GlyphButton(
@@ -160,7 +162,7 @@ class _HistoryListState extends State<_RoleHistory> {
               cursorColor: s.ink,
               decoration: InputDecoration(
                 hintText: t('搜索对话标题'),
-                hintStyle: ondraText(15, color: s.ink60),
+                hintStyle: ondraText(OndraType.title, color: s.ink60),
                 filled: true,
                 fillColor: s.fillFaint,
                 isDense: true,
@@ -215,7 +217,11 @@ class _HistoryListState extends State<_RoleHistory> {
                           ? '没有匹配的对话'
                           : '还没有对话记录。发出第一条消息后，可以在这里回看。',
                       textAlign: TextAlign.center,
-                      style: ondraText(15, color: s.ink60, height: 1.6),
+                      style: ondraText(
+                        OndraType.body,
+                        color: s.ink60,
+                        height: 1.6,
+                      ),
                     ),
                   );
                 }
@@ -252,7 +258,11 @@ class _HistoryListState extends State<_RoleHistory> {
                                 const SizedBox(height: 5),
                                 Text(
                                   _when(item.updatedAt.toLocal()),
-                                  style: ondraText(13, color: s.ink60),
+                                  style: ondraText(
+                                    OndraType.meta,
+                                    color: s.ink60,
+                                    height: 18 / 12,
+                                  ),
                                 ),
                               ],
                             ),
@@ -309,11 +319,24 @@ class _HistoryListState extends State<_RoleHistory> {
                     padding: const EdgeInsets.symmetric(vertical: 48),
                     child: Column(
                       children: [
-                        Text('还没有对话记录', style: ondraText(13, color: s.ink40)),
-                        const SizedBox(height: 4),
+                        Text(
+                          '还没有对话记录',
+                          style: ondraText(
+                            OndraType.title,
+                            weight: OndraWeight.control,
+                            color: s.ink,
+                            height: 22 / 16,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
                         Text(
                           '在中栏说第一句话，会话就会出现在这里。',
-                          style: ondraText(11, color: s.ink25, height: 16 / 11),
+                          textAlign: TextAlign.center,
+                          style: ondraText(
+                            OndraType.meta,
+                            color: s.ink60,
+                            height: 18 / 12,
+                          ),
                         ),
                       ],
                     ),
@@ -329,7 +352,7 @@ class _HistoryListState extends State<_RoleHistory> {
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 8,
-                    vertical: 10,
+                    vertical: 12,
                   ),
                   decoration: BoxDecoration(
                     // 选中是 6% 灰底 + 加粗，不用颜色区分：单色界面里
@@ -345,10 +368,10 @@ class _HistoryListState extends State<_RoleHistory> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: ondraText(
-                          13,
-                          weight: 500,
+                          OndraType.control,
+                          weight: OndraWeight.control,
                           color: s.ink,
-                          height: 18 / 13,
+                          height: 20 / 14,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -356,7 +379,11 @@ class _HistoryListState extends State<_RoleHistory> {
                         _subtitleOf(_items[i]),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: ondraText(11, color: s.ink40, height: 15 / 11),
+                        style: ondraText(
+                          OndraType.meta,
+                          color: s.ink45,
+                          height: 17 / 12,
+                        ),
                       ),
                     ],
                   ),
@@ -459,7 +486,12 @@ class _SessionDetailOverlay extends StatelessWidget {
                         title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: ondraText(17, weight: 600, color: s.ink),
+                        style: ondraText(
+                          OndraType.title,
+                          weight: OndraWeight.strong,
+                          color: s.ink,
+                          height: 22 / 16,
+                        ),
                       ),
                     ),
                   ],
@@ -470,7 +502,10 @@ class _SessionDetailOverlay extends StatelessWidget {
                     ? Center(
                         child: Text(
                           '读不到这份会话的正文',
-                          style: ondraText(15, color: s.ink60),
+                          style: ondraText(
+                            OndraType.body,
+                            color: s.ink60,
+                          ),
                         ),
                       )
                     : ListView.separated(
@@ -520,18 +555,18 @@ class _SessionDetailOverlay extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: ondraText(
-                              14,
-                              weight: 500,
+                              OndraType.title,
+                              weight: OndraWeight.control,
                               color: s.ink,
-                              height: 20 / 14,
+                              height: 22 / 16,
                             ),
                           ),
                           Text(
                             entries.isEmpty ? '' : '${entries.length} 条消息',
                             style: ondraText(
-                              11,
-                              color: s.ink40,
-                              height: 15 / 11,
+                              OndraType.meta,
+                              color: s.ink45,
+                              height: 17 / 12,
                             ),
                           ),
                         ],
@@ -554,7 +589,11 @@ class _SessionDetailOverlay extends StatelessWidget {
                     ? Center(
                         child: Text(
                           '读不到这份会话的正文',
-                          style: ondraText(12, color: s.ink40),
+                          style: ondraText(
+                            OndraType.meta,
+                            color: s.ink60,
+                            height: 18 / 12,
+                          ),
                         ),
                       )
                     : OndraScroll(
@@ -595,19 +634,28 @@ class _EntryBubble extends StatelessWidget {
         children: [
           Text(
             isUser ? '你' : '空谷',
-            style: ondraText(11, weight: 500, color: s.ink40, height: 14 / 11),
+            style: ondraText(
+              OndraType.caption,
+              weight: OndraWeight.control,
+              color: s.ink40,
+              height: 16 / 11,
+            ),
           ),
           const SizedBox(height: 4),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: isUser ? s.fillFaint : Colors.transparent,
               borderRadius: BorderRadius.circular(OndraRadius.md),
             ),
             child: Text(
               e.displayText,
-              style: ondraText(13, color: s.ink85, height: 19 / 13),
+              style: ondraText(
+                OndraType.body,
+                color: s.ink80,
+                height: 20 / 13,
+              ),
             ),
           ),
         ],

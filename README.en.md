@@ -15,7 +15,7 @@ That value is immediate for left-behind children, empty-nest elders and others w
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1067%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1071%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -254,7 +254,7 @@ The full reasoning lives in [docs/design-notes.md](docs/design-notes.md) (Chines
 | Plugin source | TypeScript | Under `~/.ondra/dsh/profiles/ondra` |
 | Local storage | SQLite (read through the resolved `sqlite3` CLI with `-json`: `ONDRA_SQLITE3` → bundled runtime → common platform locations → PATH) | No native package |
 | Model gateway | magpie (OpenAI-compatible) | `127.0.0.1:3425` |
-| Tests | `flutter test` | 1067 pass / 64 skip |
+| Tests | `flutter test` | 1071 pass / 64 skip |
 
 Full third-party disclosure (including fonts and icons) is in [THIRD-PARTY.md](THIRD-PARTY.md).
 
@@ -471,7 +471,7 @@ Ondra/
 ├── benchmarks/                   baseline JSON (from test/ondra_benchmark.dart)
 ├── docs/                         design-notes.md, platforms.md, performance.md
 ├── tool/                         dev.sh, icons.sh, typecheck_plugins.sh, benchmark.mjs
-└── test/                         1067 pass / 64 skip (`flutter test`)
+└── test/                         1071 pass / 64 skip (`flutter test`)
 ```
 
 ---
@@ -505,7 +505,7 @@ boundaries: [`docs/performance.md`](docs/performance.md).
 | Gates and regression | 158 passed / 2 skipped / 160 gates (135 JS + 23 Python + 1 shell + 1 Dart) | Gate scripts under `tool/` |
 | Backup deduplication | second snapshot added 0 bytes | 32 files / 437 KB, identical content |
 | Memory import dedup | two imports added 0, skipped 10 | 10 memories / 55 source passages |
-| Tests | 1067 pass / 64 skip | `flutter test --reporter expanded` |
+| Tests | 1071 pass / 64 skip | `flutter test --reporter expanded` |
 
 Still unmeasured: real-device/Release cold-start wall time and GPU frame rate, memory footprint,
 long-run stability (see the "still unmeasured / real device" section of `docs/performance.md`).

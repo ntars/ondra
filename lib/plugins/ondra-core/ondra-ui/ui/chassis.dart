@@ -966,9 +966,24 @@ class _NoModuleView extends StatelessWidget {
         children: [
           Icon(Icons.widgets_outlined, size: 48, color: s.ink25),
           const SizedBox(height: 16),
-          Text('没有可用的模块', style: ondraText(15, weight: 500, color: s.ink)),
-          const SizedBox(height: 6),
-          Text('侧栏为空，但骨架与设置仍然可用', style: ondraText(13, color: s.ink60)),
+          Text(
+            '没有可用的模块',
+            style: ondraText(
+              OndraType.title,
+              weight: OndraWeight.control,
+              color: s.ink,
+              height: 22 / 16,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '侧栏为空，但骨架与设置仍然可用',
+            style: ondraText(
+              OndraType.meta,
+              color: s.ink60,
+              height: 18 / 12,
+            ),
+          ),
           const SizedBox(height: 20),
           TextButton(
             onPressed: () => ShellScope.of(context).settingsOpen = true,

@@ -15,7 +15,7 @@
 [![GitHub license](https://img.shields.io/github/license/ntars/ondra?style=flat-square)](./LICENSE)
 [![Flutter](https://img.shields.io/badge/Flutter-desktop-02569B.svg?style=flat-square&logo=flutter&logoColor=white)](https://flutter.dev/)
 [![Local](https://img.shields.io/badge/data-local--only-2ea44f.svg?style=flat-square)](#)
-[![Tests](https://img.shields.io/badge/tests-1067%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
+[![Tests](https://img.shields.io/badge/tests-1071%20pass%20%2F%2064%20skip-2ea44f.svg?style=flat-square)](#)
 
 ---
 
@@ -252,7 +252,7 @@ chat 链路上游 `deepseek-official` 与 `magpie` 两条路由由装配层声�
 | 插件源码 | TypeScript | 随 `~/.ondra/dsh/profiles/ondra` |
 | 本地存储 | SQLite（经解析到的 `sqlite3` 命令行 `-json` 读取：`ONDRA_SQLITE3` → 随包运行时 → 平台常见位置 → PATH） | 不引入原生包 |
 | 模型网关 | magpie（OpenAI 兼容） | `127.0.0.1:3425` |
-| 测试 | `flutter test` | 1067 通过 / 64 跳过 |
+| 测试 | `flutter test` | 1071 通过 / 64 跳过 |
 
 完整第三方披露（含字体与图标）见 [THIRD-PARTY.md](THIRD-PARTY.md)。
 
@@ -530,7 +530,7 @@ Ondra/
 ├── benchmarks/                   基准 JSON（test/ondra_benchmark.dart 输出）
 ├── docs/                         design-notes.md、platforms.md、performance.md
 ├── tool/                         dev.sh、icons.sh、typecheck_plugins.sh、benchmark.mjs
-└── test/                         1067 pass / 64 skip（`flutter test`）
+└── test/                         1071 pass / 64 skip（`flutter test`）
 ```
 
 ---
@@ -563,7 +563,7 @@ Flutter 3.50.0 stable / Dart 3.14.0；日期 2026-12-31（UTC 14:37:48）；分�
 | 门禁与回归 | 158 通过 / 2 跳过 / 160 道门禁（135 JS + 23 Python + 1 shell + 1 Dart） | 脚本见 `tool/` |
 | 备份去重 | 第二份快照新增 0 字节 | 32 个文件 / 437 KB，内容全同 |
 | 记忆导入去重 | 原样导回两次均 0 新增、10 条跳过 | 10 条记忆 / 55 条原文 |
-| 测试 | 1067 通过 / 64 跳过 | `flutter test` |
+| 测试 | 1071 通过 / 64 跳过 | `flutter test` |
 
 仍未实测：真机/Release 冷启动墙钟与 GPU 帧率、内存占用、长时间稳定性（见
 [`docs/performance.md`](docs/performance.md) 的「还没测 / 待真机」）。

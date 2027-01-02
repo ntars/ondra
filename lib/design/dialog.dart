@@ -173,9 +173,9 @@ class _ToastLayerState extends State<_ToastLayer> {
                         maxLines: mobile ? 4 : null,
                         overflow: mobile ? TextOverflow.ellipsis : null,
                         style: ondraText(
-                          12.5,
+                          OndraType.body,
                           color: const Color(0xFFF2F4F8),
-                          height: 18 / 12.5,
+                          height: 18 / 13,
                         ),
                       ),
                     ),
@@ -301,14 +301,23 @@ class OndraDialog extends StatelessWidget {
                       header: true,
                       child: Text(
                         title,
-                        style: ondraText(19, weight: 600, color: s.ink),
+                        style: ondraText(
+                          OndraType.title,
+                          weight: OndraWeight.strong,
+                          color: s.ink,
+                          height: 22 / 16,
+                        ),
                       ),
                     ),
                     if (body != null) ...[
                       const SizedBox(height: 10),
                       Text(
                         body!,
-                        style: ondraText(15, color: s.ink80, height: 1.55),
+                        style: ondraText(
+                          OndraType.body,
+                          color: s.ink60,
+                          height: 20 / 13,
+                        ),
                       ),
                     ],
                     if (content != null) ...[
@@ -335,7 +344,7 @@ class OndraDialog extends StatelessWidget {
     }
     return Container(
       width: width,
-      padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
       decoration: BoxDecoration(
         color: s.surface,
         borderRadius: BorderRadius.circular(OndraRadius.panel),
@@ -358,17 +367,21 @@ class OndraDialog extends StatelessWidget {
                   Text(
                     title,
                     style: ondraText(
-                      15,
-                      weight: 500,
+                      OndraType.title,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 21 / 15,
+                      height: 22 / 16,
                     ),
                   ),
                   if (body != null) ...[
                     const SizedBox(height: 8),
                     Text(
                       body!,
-                      style: ondraText(12.5, color: s.ink60, height: 19 / 12.5),
+                      style: ondraText(
+                        OndraType.meta,
+                        color: s.ink60,
+                        height: 19 / 12,
+                      ),
                     ),
                   ],
                   if (content != null) ...[

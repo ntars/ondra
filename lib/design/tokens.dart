@@ -166,6 +166,52 @@ class OndraSpace {
   static const x8 = 64.0;
 }
 
+/// 语义布局节奏：页面边距、区块间距、卡片内边距与行内间距只从这里取。
+///
+/// 上一轮各页各自写真值（页面底部 20/18/16、区块间距 12/18/22），
+/// 同屏读起来没有统一呼吸感。这里把「页面边距 20（手机 16）、区块之间
+/// 留 24、卡片内 16、块与块 16、行内 12」固定成一条基线；页面不再散落
+/// 只属于自己的一组间距数字。
+class OndraLayout {
+  const OndraLayout._();
+
+  /// 桌面页面左右边距。
+  static const double pageHorizontal = 20;
+
+  /// 手机页面左右边距。
+  static const double pageHorizontalMobile = 16;
+
+  /// 页面正文底部留白：最后一组内容不顶着窗口边缘。
+  static const double pageBottom = 24;
+
+  /// 页面内区块之间的间距。
+  static const double sectionGap = 24;
+
+  /// 同一区块内块与块（卡片/说明/操作区）之间的间距。
+  static const double blockGap = 16;
+
+  /// 卡片 / 面板内边距。
+  static const double cardPadding = 16;
+
+  /// 列表行之间的行内间距（标题与说明、说明与元数据）。
+  static const double rowGap = 12;
+
+  /// 统一页边距：桌面 20、手机 16，底部 24。
+  static const EdgeInsets pageInsets = EdgeInsets.fromLTRB(
+    pageHorizontal,
+    0,
+    pageHorizontal,
+    pageBottom,
+  );
+
+  static const EdgeInsets mobilePageInsets = EdgeInsets.fromLTRB(
+    pageHorizontalMobile,
+    0,
+    pageHorizontalMobile,
+    pageBottom,
+  );
+}
+
 /// 字重：可变字体直接按轴值给定，不做整数百位取整。
 ///
 /// 全局基准 **330**，380 / 450 / 500 / 600 / 700 为语义分档；静态字体只能

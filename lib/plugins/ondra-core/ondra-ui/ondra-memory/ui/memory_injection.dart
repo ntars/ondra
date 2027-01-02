@@ -125,7 +125,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     final chain = _chain;
     if (chain != null) {
       return OndraDialog(
@@ -161,8 +161,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
       width: 560,
       body:
           '来源：~/.ondra/logs/ondra-code.log 的 inject.* 记账（只读，最多最近 50 轮）。'
-          '新格式日志按当前角色与会话严格归属，并含逐条权重、逐通道 rank/raw/rrf、'
-          '五/六因子与融合分；旧格式只展开能对应当前星图可见记忆的条目，且没有逐条打分/路径明细。',
+          '新格式日志按当前角色与会话严格归属；旧格式只展开能对应当前星图可见记忆的条目。',
       content: _loading
           ? Text('正在读取本机日志…', style: meta)
           : _error != null
@@ -174,7 +173,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
 
   Widget _body(BuildContext context, MemoryInjectionTimelineView view) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     final rawTurns = _timeline?.turns.length ?? 0;
     if (view.turns.isEmpty) {
       if (rawTurns > 0) {
@@ -255,7 +254,7 @@ class _InjectionTurnCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final turn = view.turn;
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     final visible = view.selected.length + view.dropped.length;
     final summary = [
       '日志选入 ${turn.entries} 条',
@@ -267,7 +266,6 @@ class _InjectionTurnCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: s.fillFaint,
         borderRadius: BorderRadius.circular(OndraRadius.lg),
-        border: Border.all(color: s.lineFaint),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -277,7 +275,7 @@ class _InjectionTurnCard extends StatelessWidget {
             onTap: onToggle,
             radius: OndraRadius.lg,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -288,10 +286,10 @@ class _InjectionTurnCard extends StatelessWidget {
                         Text(
                           _stamp(turn.at),
                           style: ondraText(
-                            12,
-                            weight: 500,
+                            OndraType.body,
+                            weight: OndraWeight.control,
                             color: s.ink,
-                            height: 17 / 12,
+                            height: 18 / 13,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -303,7 +301,11 @@ class _InjectionTurnCard extends StatelessWidget {
                               : '旧格式（无角色/会话字段，按可见记忆过滤）',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: meta,
+                          style: ondraText(
+                            OndraType.caption,
+                            color: s.ink40,
+                            height: 16 / 11,
+                          ),
                         ),
                       ],
                     ),
@@ -323,7 +325,7 @@ class _InjectionTurnCard extends StatelessWidget {
           ),
           if (expanded)
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -401,7 +403,12 @@ class _Subhead extends StatelessWidget {
     final s = OndraSkin.of(context);
     return Text(
       text,
-      style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+      style: ondraText(
+        OndraType.meta,
+        weight: OndraWeight.control,
+        color: s.ink80,
+        height: 1.5,
+      ),
     );
   }
 }
@@ -431,10 +438,10 @@ class _SelectedRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      13,
-                      weight: 500,
+                      OndraType.body,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 18 / 13,
+                      height: 19 / 13,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -444,19 +451,26 @@ class _SelectedRow extends StatelessWidget {
                     ' · ${entry.scoringLabel}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11, color: s.ink60, height: 1.5),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink60,
+                      height: 16 / 11,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '打分与召回路径：${entry.pathDetailLabel}',
-                    style: ondraText(11, color: s.ink45, height: 1.5),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink45,
+                      height: 16 / 11,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Text('链路', style: ondraText(11, color: s.ink45, height: 1.5)),
-            Glyph(Glyphs.chevronRight, size: 12, color: s.ink25),
+            Glyph(Glyphs.chevronRight, size: 14, color: s.ink25),
           ],
         ),
       ),
@@ -489,10 +503,10 @@ class _DroppedRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      13,
-                      weight: 500,
+                      OndraType.body,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 18 / 13,
+                      height: 19 / 13,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -501,19 +515,26 @@ class _DroppedRow extends StatelessWidget {
                     ' · ${drop.chars} 字 · ${drop.scoringLabel}',
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11, color: s.ink60, height: 1.5),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink60,
+                      height: 16 / 11,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     '打分与召回路径：${drop.pathDetailLabel}',
-                    style: ondraText(11, color: s.ink45, height: 1.5),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink45,
+                      height: 16 / 11,
+                    ),
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Text('链路', style: ondraText(11, color: s.ink45, height: 1.5)),
-            Glyph(Glyphs.chevronRight, size: 12, color: s.ink25),
+            Glyph(Glyphs.chevronRight, size: 14, color: s.ink25),
           ],
         ),
       ),

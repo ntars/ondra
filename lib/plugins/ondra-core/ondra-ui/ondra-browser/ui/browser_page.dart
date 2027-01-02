@@ -87,7 +87,7 @@ class _BrowserPageState extends State<BrowserPage> {
                           color: s.ink60,
                         ),
                         color: s.ink60,
-                        fontSize: 12,
+                        fontSize: OndraType.body,
                         onTap: browserClient.backToList,
                       ),
                       const SizedBox(width: 12),
@@ -97,7 +97,11 @@ class _BrowserPageState extends State<BrowserPage> {
                           textAlign: TextAlign.end,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: ondraText(11, color: s.ink30, height: 16 / 11),
+                          style: ondraText(
+                            OndraType.caption,
+                            color: s.ink30,
+                            height: 16 / 11,
+                          ),
                         ),
                       ),
                     ],
@@ -139,14 +143,18 @@ class _BrowserPageState extends State<BrowserPage> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(
                     '当前平台没有内嵌浏览器，仍可管理白名单。',
-                    style: ondraText(12, color: s.ink40, height: 18 / 12),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 18 / 12,
+                    ),
                   ),
                 ),
               // 加白名单：一个输入框 + 一个按钮，不弹窗。
               Container(
-                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+                padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
                 decoration: BoxDecoration(
-                  color: s.fill,
+                  color: s.fillFaint,
                   borderRadius: BorderRadius.circular(OndraRadius.lg),
                 ),
                 child: Row(
@@ -175,7 +183,11 @@ class _BrowserPageState extends State<BrowserPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    OndraLinkButton(label: '加入白名单', fontSize: 12, onTap: _add),
+                    OndraLinkButton(
+                      label: '加入白名单',
+                      fontSize: OndraType.body,
+                      onTap: _add,
+                    ),
                   ],
                 ),
               ),
@@ -185,38 +197,40 @@ class _BrowserPageState extends State<BrowserPage> {
                   child: Text(
                     _error ?? browserClient.error!,
                     style: ondraText(
-                      11,
+                      OndraType.caption,
                       color: OndraColor.danger,
                       height: 16 / 11,
                     ),
                   ),
                 ),
-              const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                child: Text(
-                  '白名单',
-                  style: ondraText(
-                    11,
-                    weight: 600,
-                    color: s.ink40,
-                    height: 14 / 11,
-                    spacing: 0.3,
-                  ),
-                ),
-              ),
+              const SizedBox(height: 20),
+              const OndraSectionTitle('白名单'),
+              const SizedBox(height: 8),
               if (browserClient.sites.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 40),
                   child: Column(
                     children: [
                       Glyph(Glyphs.navBrowser, size: 22, color: s.ink25),
-                      const SizedBox(height: 8),
-                      Text('白名单还是空的', style: ondraText(13, color: s.ink40)),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 10),
+                      Text(
+                        '白名单还是空的',
+                        style: ondraText(
+                          OndraType.title,
+                          weight: OndraWeight.control,
+                          color: s.ink,
+                          height: 22 / 16,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Text(
                         '加一个站点后，它会出现在这里，点一下就在应用内打开。',
-                        style: ondraText(11, color: s.ink25, height: 16 / 11),
+                        textAlign: TextAlign.center,
+                        style: ondraText(
+                          OndraType.meta,
+                          color: s.ink60,
+                          height: 18 / 12,
+                        ),
                       ),
                     ],
                   ),
@@ -226,12 +240,15 @@ class _BrowserPageState extends State<BrowserPage> {
                   if (i > 0) OndraHairline(color: s.lineFaint),
                   _SiteRow(site: browserClient.sites[i]),
                 ],
-              const SizedBox(height: 20),
+              const SizedBox(height: OndraLayout.sectionGap),
               Text(
-                '只允许清单中精确的协议、主机和端口，不隐含子域；其他站点需分别添加。'
-                '重定向和新窗口同样受限，不允许 HTTPS 降级或 URL 内嵌凭据。'
+                '只允许清单中精确的协议、主机和端口，不隐含子域；重定向和新窗口同样受限。'
                 '应用内页面由系统浏览器组件渲染，不注入脚本、不读取页面内容。',
-                style: ondraText(11, color: s.ink30, height: 16 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink45,
+                  height: 18 / 12,
+                ),
               ),
             ],
           ),
@@ -264,7 +281,7 @@ class _SiteRowState extends State<_SiteRow> {
         onTap: () => browserClient.openSite(widget.site),
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
             color: _hover ? s.fillHover : Colors.transparent,
             borderRadius: BorderRadius.circular(OndraRadius.md),
@@ -272,8 +289,8 @@ class _SiteRowState extends State<_SiteRow> {
           child: Row(
             children: [
               Container(
-                width: 26,
-                height: 26,
+                width: 28,
+                height: 28,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: s.fill,
@@ -291,10 +308,10 @@ class _SiteRowState extends State<_SiteRow> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ondraText(
-                        13,
-                        weight: 500,
+                        OndraType.control,
+                        weight: OndraWeight.control,
                         color: s.ink,
-                        height: 18 / 13,
+                        height: 20 / 14,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -302,7 +319,11 @@ class _SiteRowState extends State<_SiteRow> {
                       widget.site.url,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ondraText(11, color: s.ink40, height: 15 / 11),
+                      style: ondraText(
+                        OndraType.meta,
+                        color: s.ink45,
+                        height: 17 / 12,
+                      ),
                     ),
                   ],
                 ),
@@ -310,7 +331,7 @@ class _SiteRowState extends State<_SiteRow> {
               const SizedBox(width: 8),
               OndraLinkButton(
                 label: '移除',
-                fontSize: 12,
+                fontSize: OndraType.body,
                 color: s.ink60,
                 onTap: () => browserClient.remove(widget.site),
               ),

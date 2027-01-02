@@ -113,7 +113,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     MemoryRecord? record;
     for (final fact in widget.snapshot.facts) {
       if (fact.id == _selectedId) {
@@ -168,14 +168,10 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     final current = record;
     final links = memoryChainLinks(widget.snapshot, current.id);
     return shell(
-      body:
-          '按本机只读视图展示：来源原话 → 当前记忆 → 事件阶段 / 关联记忆 → 回想状态。'
-          '关联表示两件事会一起被想起的强弱，不等同因果。',
+      body: '来源原话 → 当前记忆 → 事件与关联 → 回想；关联不等同因果。',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _ChainStrip(linkCount: links.length, hits: current.hits),
-          const SizedBox(height: 14),
           _ChainSection(
             title: '起点 · 来源原话',
             child: FutureBuilder<List<MemoryVersion>>(
@@ -183,12 +179,12 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
               builder: (context, snapshot) => _sourceBody(context, snapshot),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _ChainSection(
             title: '中间 · 当前记忆',
             child: _FactBody(record: current),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _ChainSection(
             title: '事件阶段',
             child: FutureBuilder<MemoryEventSnapshot>(
@@ -197,9 +193,10 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
                   _eventBody(context, snapshot, current),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _ChainSection(
             title: '中间关联 · 关联记忆',
+            meta: '关联 ${links.length} 条',
             child: links.isEmpty
                 ? Text('这条记忆目前没有关联到别的记忆。', style: meta)
                 : Column(
@@ -216,7 +213,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
                     ],
                   ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           _ChainSection(
             title: '落点 · 回想',
             child: _RecallBody(record: current),
@@ -237,7 +234,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     MemoryRecord current,
   ) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     if (snapshot.connectionState != ConnectionState.done) {
       return Text('正在读取事件阶段…', style: meta);
     }
@@ -331,7 +328,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     bool showVisibilityNote = true,
   }) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     final rawChain = events.byEvent[member.eventId] ?? [member];
     final chain = <(MemoryEventMember, MemoryRecord)>[
       for (final item in rawChain)
@@ -355,9 +352,14 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
               : '$label · 事件 ${member.eventId}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+          style: ondraText(
+            OndraType.meta,
+            weight: OndraWeight.control,
+            color: s.ink80,
+            height: 1.5,
+          ),
         ),
-        const SizedBox(height: 2),
+        const SizedBox(height: 4),
         Text(
           '当前阶段：${memoryEventStageLabel(member.stage)}'
           '${position >= 0 ? ' · 第 ${position + 1} 位（当前可见）' : ''}'
@@ -398,7 +400,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     AsyncSnapshot<List<MemoryVersion>> snapshot,
   ) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     if (snapshot.connectionState != ConnectionState.done) {
       return Text('正在读取来源…', style: meta);
     }
@@ -420,8 +422,8 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
         Text('当前第 ${latest.version} 版 · ${sources.length} 条可核对原话', style: meta),
         for (final source in sources)
           Container(
-            margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
+            margin: const EdgeInsets.only(top: OndraSpace.x3),
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
             decoration: BoxDecoration(
               color: s.fillFaint,
               borderRadius: BorderRadius.circular(OndraRadius.md),
@@ -436,10 +438,14 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
                     if (source.at != null) Text(_stamp(source.at), style: meta),
                   ],
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 4),
                 Text(
                   '“${source.quote}”',
-                  style: ondraText(13, color: s.ink80, height: 1.55),
+                  style: ondraText(
+                    OndraType.body,
+                    color: s.ink80,
+                    height: 1.55,
+                  ),
                 ),
               ],
             ),
@@ -467,7 +473,7 @@ class _EventMemberRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     final summary = member.annotation == null
         ? ''
         : memoryEventAnnotationSummary(member.annotation!);
@@ -484,15 +490,18 @@ class _EventMemberRow extends StatelessWidget {
               Text(
                 '$position · ${memoryEventStageLabel(member.stage)}',
                 style: ondraText(
-                  11,
-                  weight: 500,
+                  OndraType.meta,
+                  weight: OndraWeight.control,
                   color: current ? s.ink : s.ink80,
                   height: 1.5,
                 ),
               ),
               if (current) Text('当前', style: meta),
               if (member.at != null)
-                Text(_stamp(member.at), style: ondraText(11, color: s.ink40)),
+                Text(
+                  _stamp(member.at),
+                  style: ondraText(OndraType.meta, color: s.ink40),
+                ),
             ],
           ),
           const SizedBox(height: 3),
@@ -505,10 +514,10 @@ class _EventMemberRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    13,
-                    weight: current ? 500 : 400,
+                    OndraType.body,
+                    weight: current ? OndraWeight.control : OndraWeight.body,
                     color: s.ink,
-                    height: 18 / 13,
+                    height: 19 / 13,
                   ),
                 ),
               ),
@@ -522,7 +531,7 @@ class _EventMemberRow extends StatelessWidget {
             ],
           ),
           if (summary.isNotEmpty) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Text('事件标注：$summary', style: meta),
           ],
         ],
@@ -533,46 +542,11 @@ class _EventMemberRow extends StatelessWidget {
   }
 }
 
-class _ChainStrip extends StatelessWidget {
-  const _ChainStrip({required this.linkCount, required this.hits});
-
-  final int linkCount;
-  final int hits;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    final style = ondraText(11, weight: 500, color: s.ink80, height: 1.5);
-    Widget arrow() => Glyph(Glyphs.chevronRight, size: 12, color: s.ink25);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: s.fillFaint,
-        borderRadius: BorderRadius.circular(OndraRadius.md),
-        border: Border.all(color: s.lineFaint),
-      ),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Text('起点 · 来源原话', style: style),
-          arrow(),
-          Text('当前记忆', style: style),
-          arrow(),
-          Text('关联 $linkCount 条', style: style),
-          arrow(),
-          Text('回想 $hits 次', style: style),
-        ],
-      ),
-    );
-  }
-}
-
 class _ChainSection extends StatelessWidget {
-  const _ChainSection({required this.title, required this.child});
+  const _ChainSection({required this.title, this.meta, required this.child});
 
   final String title;
+  final String? meta;
   final Widget child;
 
   @override
@@ -581,11 +555,33 @@ class _ChainSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          title,
-          style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: ondraText(
+                  OndraType.body,
+                  weight: OndraWeight.control,
+                  color: s.ink,
+                  height: 19 / 13,
+                ),
+              ),
+            ),
+            if (meta != null) ...[
+              const SizedBox(width: 8),
+              Text(
+                meta!,
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink45,
+                  height: 17 / 12,
+                ),
+              ),
+            ],
+          ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 6),
         child,
       ],
     );
@@ -600,12 +596,15 @@ class _FactBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(record.text, style: ondraText(13.5, color: s.ink, height: 1.55)),
-        const SizedBox(height: 6),
+        Text(
+          record.text,
+          style: ondraText(OndraType.control, color: s.ink, height: 1.55),
+        ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 10,
           runSpacing: 4,
@@ -656,10 +655,10 @@ class _ChainLinkRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      13,
-                      weight: 500,
+                      OndraType.body,
+                      weight: OndraWeight.control,
                       color: s.ink,
-                      height: 18 / 13,
+                      height: 19 / 13,
                     ),
                   ),
                   const SizedBox(height: 3),
@@ -672,7 +671,11 @@ class _ChainLinkRow extends StatelessWidget {
                     ].join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11, color: s.ink60, height: 15 / 11),
+                    style: ondraText(
+                      OndraType.meta,
+                      color: s.ink60,
+                      height: 17 / 12,
+                    ),
                   ),
                 ],
               ),
@@ -697,7 +700,7 @@ class _RecallBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final meta = ondraText(OndraType.meta, color: s.ink60, height: 1.5);
     return Wrap(
       spacing: 14,
       runSpacing: 5,

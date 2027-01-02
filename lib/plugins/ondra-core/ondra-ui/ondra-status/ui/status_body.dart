@@ -43,14 +43,13 @@ class StatusBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
     final snap = snapshot;
     // 面板内距：宽版 16/14/16/6，窄版 12/12/12/6。少掉的 4px 在 280 里
     // 就是「指标名和数值之间还有没有空」的差别。
     final pad = narrow
-        ? const EdgeInsets.fromLTRB(12, 12, 12, 6)
-        : const EdgeInsets.fromLTRB(16, 14, 16, 6);
-    final gap = narrow ? 10.0 : 12.0;
+        ? const EdgeInsets.fromLTRB(12, 14, 12, 8)
+        : const EdgeInsets.fromLTRB(16, 16, 16, 8);
+    final gap = narrow ? 12.0 : OndraLayout.blockGap;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,14 +133,6 @@ class StatusBody extends StatelessWidget {
                   ),
           ),
         ],
-        SizedBox(height: gap),
-        Text(
-          narrow
-              ? '读数来自本机记忆库、会话目录、日志与备份。'
-              : '读数来自本机记忆库、会话目录、日志与备份；'
-                    '接入状态跟随对话内核，与所选模型提供商无关。',
-          style: ondraText(OndraType.caption, color: s.ink25, height: 16 / 11),
-        ),
       ],
     );
   }
@@ -225,10 +216,10 @@ class _Overview extends StatelessWidget {
     final snap = snapshot;
 
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: BoxDecoration(
         color: s.surface,
-        borderRadius: BorderRadius.circular(OndraRadius.lg),
+        borderRadius: BorderRadius.circular(OndraRadius.xl),
         border: Border.all(color: s.lineCard),
       ),
       child: narrow
@@ -306,10 +297,10 @@ class _Num extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              19,
-              weight: 500,
+              OndraType.pageTitle,
+              weight: OndraWeight.control,
               color: s.ink,
-              height: 24 / 19,
+              height: 26 / 20,
             ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
           const SizedBox(height: 2),
@@ -350,7 +341,12 @@ class _MetricRow extends StatelessWidget {
 
     final label = Text(
       reading.label,
-      style: ondraText(14, weight: 500, color: s.ink, height: 20 / 14),
+      style: ondraText(
+        OndraType.control,
+        weight: OndraWeight.control,
+        color: s.ink,
+        height: 20 / 14,
+      ),
     );
     final value = Text(
       reading.value ?? '—',
@@ -358,20 +354,20 @@ class _MetricRow extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.right,
       style: ondraText(
-        13,
+        OndraType.body,
         color: s.ink60,
-        height: 16 / 13,
+        height: 18 / 13,
       ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
     );
     final hint = Text(
       reading.hint,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: ondraText(OndraType.meta, color: s.ink40, height: 16 / 12),
+      style: ondraText(OndraType.meta, color: s.ink40, height: 17 / 12),
     );
 
     return Padding(
-      padding: EdgeInsets.only(bottom: narrow ? 12 : 14),
+      padding: EdgeInsets.only(bottom: narrow ? 12 : 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -459,18 +455,27 @@ class _RelationshipPanel extends StatelessWidget {
                           reading.stageLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: ondraText(13, weight: 500, color: s.ink80),
+                          style: ondraText(
+                            OndraType.body,
+                            weight: OndraWeight.control,
+                            color: s.ink80,
+                            height: 19 / 13,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         reading.daysLabel(context),
-                        style: ondraText(11, color: s.ink45),
+                        style: ondraText(
+                          OndraType.caption,
+                          color: s.ink45,
+                          height: 16 / 11,
+                        ),
                       ),
                     ],
                   ),
                   for (final entry in reading.dimensions.entries) ...[
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _Axis(
                       label: entry.key,
                       ratio: entry.value,
@@ -496,7 +501,7 @@ class _NoEmotion extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     return Container(
-      height: 96,
+      height: 88,
       alignment: Alignment.center,
       // 外层 OndraPanel 已经有卡片描边；这里只是面板里的一块浅底提示，
       // 再套一圈边框就是两层框。
@@ -507,11 +512,14 @@ class _NoEmotion extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('情绪还没有第一次落定', style: ondraText(12, color: s.ink45)),
-          const SizedBox(height: 3),
+          Text(
+            '情绪还没有第一次落定',
+            style: ondraText(OndraType.body, color: s.ink60, height: 19 / 13),
+          ),
+          const SizedBox(height: 4),
           Text(
             '需要在对话里真的被触动一次，它才会产生第一份状态',
-            style: ondraText(11, color: s.ink30),
+            style: ondraText(OndraType.meta, color: s.ink40, height: 17 / 12),
           ),
         ],
       ),
@@ -589,7 +597,7 @@ class _EmotionBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < axes.length; i++) ...[
-          if (i > 0) const SizedBox(height: 10),
+          if (i > 0) const SizedBox(height: 12),
           _Axis(
             label: axes[i].$1,
             ratio: axes[i].$2,
@@ -641,7 +649,11 @@ class _Axis extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: ondraText(11, color: s.ink40, height: 16 / 11),
+                style: ondraText(
+                  OndraType.meta,
+                  color: s.ink60,
+                  height: 17 / 12,
+                ),
               ),
             ),
             const SizedBox(width: 8),
@@ -697,7 +709,7 @@ class _Axis extends StatelessWidget {
                 value,
                 textAlign: TextAlign.right,
                 style: ondraText(
-                  11,
+                  OndraType.caption,
                   color: s.ink45,
                   height: 16 / 11,
                 ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
@@ -716,12 +728,20 @@ class _Axis extends StatelessWidget {
               children: [
                 Text(
                   left,
-                  style: ondraText(10, color: s.ink25, height: 13 / 10),
+                  style: ondraText(
+                    OndraType.caption,
+                    color: s.ink30,
+                    height: 16 / 11,
+                  ),
                 ),
                 const Spacer(),
                 Text(
                   right,
-                  style: ondraText(10, color: s.ink25, height: 13 / 10),
+                  style: ondraText(
+                    OndraType.caption,
+                    color: s.ink30,
+                    height: 16 / 11,
+                  ),
                 ),
               ],
             ),
@@ -779,7 +799,11 @@ class _IssueRow extends StatelessWidget {
                       issue.message,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: ondraText(11, color: s.ink40, height: 15 / 11),
+                      style: ondraText(
+                        OndraType.caption,
+                        color: s.ink40,
+                        height: 15 / 11,
+                      ),
                     ),
                   ],
                 ),
@@ -842,7 +866,11 @@ class _SourceRow extends StatelessWidget {
                   children: [
                     Text(
                       source.label,
-                      style: ondraText(14, color: s.ink, height: 20 / 14),
+                      style: ondraText(
+                        OndraType.control,
+                        color: s.ink,
+                        height: 20 / 14,
+                      ),
                     ),
                     Text(
                       source.lastAt == null
@@ -850,12 +878,23 @@ class _SourceRow extends StatelessWidget {
                           : '${source.detail} · 最近 ${ondraRelative(source.lastAt!)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ondraText(11, color: s.ink40, height: 15 / 11),
+                      style: ondraText(
+                        OndraType.caption,
+                        color: s.ink40,
+                        height: 15 / 11,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Text(value, style: ondraText(11, color: s.ink45)),
+              Text(
+                value,
+                style: ondraText(
+                  OndraType.caption,
+                  color: s.ink45,
+                  height: 16 / 11,
+                ),
+              ),
             ],
           ),
         ),
@@ -874,12 +913,9 @@ class _Pending extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
-      child: Text(
-        label,
-        style: ondraText(12, color: s.ink30, height: 16 / 12),
-      ),
+    return Text(
+      label,
+      style: ondraText(OndraType.meta, color: s.ink40, height: 18 / 12),
     );
   }
 }

@@ -68,9 +68,10 @@ class MobilePageLayer extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: ondraText(
-                              android && onBack == null ? 20 : 18,
-                              weight: 600,
+                              OndraType.pageTitle,
+                              weight: OndraWeight.strong,
                               color: s.ink,
+                              height: 28 / 20,
                             ),
                           ),
                         ),

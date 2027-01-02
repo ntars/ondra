@@ -134,7 +134,15 @@ class _MobileNavHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text('空谷', style: ondraText(22, weight: 600, color: s.ink)),
+            child: Text(
+              '空谷',
+              style: ondraText(
+                OndraType.pageTitle,
+                weight: OndraWeight.strong,
+                color: s.ink,
+                height: 28 / 20,
+              ),
+            ),
           ),
           GlyphButton(
             glyph: Glyphs.close,
@@ -219,7 +227,14 @@ class _MobileNavSettings extends StatelessWidget {
                 children: [
                   Icon(Icons.settings_outlined, size: 20, color: s.ink80),
                   const SizedBox(width: 6),
-                  Text('设置', style: ondraText(15, weight: 500, color: s.ink)),
+                  Text(
+                    '设置',
+                    style: ondraText(
+                      OndraType.title,
+                      weight: OndraWeight.control,
+                      color: s.ink,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -422,10 +437,12 @@ class _MenuItemState extends State<_MenuItem> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      phone ? 16 : 14,
-                      weight: phone && selected ? 600 : 500,
+                      phone ? OndraType.title : OndraType.control,
+                      weight: phone && selected
+                          ? OndraWeight.strong
+                          : OndraWeight.control,
                       color: selected ? s.ink : s.ink80,
-                      height: 16 / 14,
+                      height: phone ? 22 / 16 : 20 / 14,
                     ),
                   ),
                 ),

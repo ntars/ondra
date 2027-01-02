@@ -72,9 +72,9 @@ class TimelineRail extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: ondraText(
-                                  10,
+                                  OndraType.caption,
                                   color: TimelinePalette.inkDim,
-                                  height: 12 / 10,
+                                  height: 14 / 11,
                                   spacing: 0.4,
                                 ),
                               ),
@@ -111,7 +111,7 @@ class TimelineRail extends StatelessWidget {
                         item.header!,
                         maxLines: 1,
                         style: ondraText(
-                          10,
+                          OndraType.caption,
                           color: TimelinePalette.inkDim,
                           height: 1,
                           spacing: 0.4,
