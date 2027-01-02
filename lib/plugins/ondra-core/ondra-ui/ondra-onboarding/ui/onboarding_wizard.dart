@@ -191,7 +191,7 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
 
   Future<void> _pickAvatar() async {
     if (!avatarStore.pickerSupported) return;
-    final changed = await avatarStore.pick();
+    final changed = await avatarStore.pick(context);
     if (!mounted) return;
     if (changed) setState(() => _error = null);
   }

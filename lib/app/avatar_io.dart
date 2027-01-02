@@ -1,10 +1,19 @@
 import 'dart:convert' show Encoding, utf8;
 import 'dart:io'
-    show File, FileSystemEntity, Platform, Process, ProcessResult, pid;
+    show
+        File,
+        FileSystemEntity,
+        FileSystemException,
+        Platform,
+        Process,
+        ProcessResult,
+        pid;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show MethodChannel;
 
+import '../design/form_factor.dart';
 import 'desktop_picker_io.dart';
 import 'home_dir.dart';
 import 'platform_capabilities.dart';
@@ -39,6 +48,37 @@ bool avatarSourceSupported(String path) {
   final dot = path.lastIndexOf('.');
   if (dot < 0) return false;
   return _sourceExtensions.contains(path.substring(dot).toLowerCase());
+}
+
+/// 安卓只向系统请求原图，确认取景之前不写头像；其他端沿用各自的原生流程。
+Future<ui.Image?> Function()? get avatarImagePicker =>
+    ondraIsAndroid ? _chooseAndroidAvatar : null;
+
+Future<ui.Image?> _chooseAndroidAvatar() async {
+  final bytes = await _channel.invokeMethod<Uint8List>('pickImage', {
+    'directory': ondraUserDataRoot,
+  });
+  if (bytes == null) return null;
+  if (bytes.isEmpty) throw const FormatException();
+  return _decodeAvatar(await ui.ImmutableBuffer.fromUint8List(bytes), 2048);
+}
+
+Future<ui.Image> _decodeAvatar(ui.ImmutableBuffer buffer, int maxSide) async {
+  final codec = await ui.instantiateImageCodecWithSize(
+    buffer,
+    getTargetSize: (width, height) {
+      if (width > maxSide && width >= height) {
+        return ui.TargetImageSize(width: maxSide);
+      }
+      if (height > maxSide) return ui.TargetImageSize(height: maxSide);
+      return const ui.TargetImageSize();
+    },
+  );
+  try {
+    return (await codec.getNextFrame()).image;
+  } finally {
+    codec.dispose();
+  }
 }
 
 /// PowerShell 单引号字面量。路径里的单引号要翻倍，否则脚本会被截断——
@@ -145,6 +185,26 @@ Uint8List? readAvatarBytes([String? directory]) {
     return bytes.isEmpty ? null : bytes;
   } catch (_) {
     return null;
+  }
+}
+
+/// 同目录独占创建临时文件。原子替换成功前不触碰上一张头像。
+void writeAvatar(String directory, Uint8List bytes) {
+  final file = File(avatarTargetPath(directory));
+  if (bytes.isEmpty ||
+      FileSystemEntity.isLinkSync(directory) ||
+      FileSystemEntity.isLinkSync(file.path)) {
+    throw const FileSystemException('Invalid avatar destination');
+  }
+  file.parent.createSync(recursive: true);
+  final tmp = File(
+    '${file.path}.$pid.${DateTime.now().microsecondsSinceEpoch}.tmp',
+  )..createSync(exclusive: true);
+  try {
+    tmp.writeAsBytesSync(bytes, flush: true);
+    tmp.renameSync(file.path);
+  } finally {
+    if (tmp.existsSync()) tmp.deleteSync();
   }
 }
 

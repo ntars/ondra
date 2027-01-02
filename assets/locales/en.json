@@ -1101,5 +1101,16 @@
   "还没有对话记录": "No conversations yet",
   "没有可用的模块": "No modules available",
   "启动未完成": "Startup did not finish",
-  "侧栏为空，但骨架与设置仍然可用": "The sidebar is empty, but the shell and settings still work"
+  "侧栏为空，但骨架与设置仍然可用": "The sidebar is empty, but the shell and settings still work",
+  "调整头像": "Adjust avatar",
+  "拖动图片调整位置，用滚轮或滑杆缩放。": "Drag the image to reposition; use the wheel or slider to zoom.",
+  "拖动图片调整位置，用滑杆缩放。": "Drag the image to reposition; use the slider to zoom.",
+  "缩小": "Zoom out",
+  "放大": "Zoom in",
+  "重置": "Reset",
+  "确定": "Confirm",
+  "图片无法打开，请换一张图片。": "The image could not be opened. Please choose another.",
+  "头像保存失败，原头像已保留。": "Saving the avatar failed. The previous avatar was kept.",
+  "头像读取失败，请重试。": "Reading the avatar failed. Please try again.",
+  "图片太大，请选择不超过 16 MB 的图片。": "The image is too large. Please choose one under 16 MB."
 }
