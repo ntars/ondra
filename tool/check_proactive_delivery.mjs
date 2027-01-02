@@ -49,7 +49,15 @@ function makeGate(patch = {}) {
   const gate = new ProactiveGate({
     settings,
     log,
-    clock: () => undefined,
+    // 固定按 UTC+8 判定：CI runner 用 UTC，若回退到本机时区，这个时间会变成
+    // 凌晨 04:00，落进默认静默与防风控窗口，测试随机器时区漂移。
+    clock: () => ({
+      dayKey: (stamp) => new Date(stamp + 8 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      minuteOfDay: (stamp) => {
+        const date = new Date(stamp + 8 * 60 * 60 * 1000);
+        return date.getUTCHours() * 60 + date.getUTCMinutes();
+      },
+    }),
     path: () => ({ stateDir: dir, stateFile: (name) => join(dir, name) }),
     now: () => at,
   });

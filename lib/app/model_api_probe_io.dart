@@ -74,7 +74,14 @@ Future<ModelApiProbeResult> probeModelApi({
       uri,
       modelId: connection.modelId,
       apiKey: apiKey.trim(),
-    ).timeout(timeout);
+      remaining: () {
+        final left = timeout - started.elapsed;
+        if (left <= Duration.zero) {
+          throw TimeoutException('模型连接测试超时', timeout);
+        }
+        return left;
+      },
+    );
     return ModelApiProbeResult(
       ok: result.ok,
       message: result.message,
@@ -117,7 +124,11 @@ Future<ModelApiProbeResult> _runProbe(
   Uri uri, {
   required String modelId,
   required String apiKey,
+  required Duration Function() remaining,
 }) async {
+  // 连接阶段交给 HttpClient.connectionTimeout：它会在建连超时时抛
+  // SocketException（连接被拒绝时也会立刻抛），不会被外层总超时抢先改写
+  // 成「连接超时」。建连之后，响应头与正文共用同一个剩余预算。
   final request = await client.postUrl(uri);
   request.followRedirects = false;
   request.headers.contentType = ContentType.json;
@@ -135,8 +146,11 @@ Future<ModelApiProbeResult> _runProbe(
       'stream': false,
     }),
   );
-  final response = await request.close();
-  final body = await response.transform(utf8.decoder).join();
+  final response = await request.close().timeout(remaining());
+  final body = await response
+      .transform(utf8.decoder)
+      .join()
+      .timeout(remaining());
   final status = response.statusCode;
   if (status >= 200 && status < 300) {
     try {
