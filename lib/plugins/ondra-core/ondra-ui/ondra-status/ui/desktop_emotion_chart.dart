@@ -13,7 +13,8 @@ import 'status_types.dart';
 /// 没有读数时只显示维度和刻度，不画代表某种情绪的面积。
 ///
 /// 读的是 [EmotionReading] 里已有的六个轴，和下面那排 `_Axis` 是同一次读数——
-/// 图只负责把它们收成一个形状，读数本身仍以 `_Axis` 的原值为准。
+/// 图只负责把它们收成一个形状，读数本身仍以 `_Axis` 的原值为准，
+/// 轴名也沿用 `_Axis` 的那一套（支配、唤醒…），避免同一读数两种叫法。
 class DesktopEmotionChart extends StatelessWidget {
   const DesktopEmotionChart({super.key, required this.reading});
 
@@ -23,7 +24,9 @@ class DesktopEmotionChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final e = reading;
-    const labels = ['心情', '精力', '紧张', '掌控感', '激动', '愉悦'];
+    // 轴名直接沿用下面那排 `_Axis` 的原读数轴名（支配、唤醒…），不另起一套：
+    // 同一份读数不该在同一屏上出现两种叫法。
+    const labels = ['心情', '精力', '紧张', '支配', '唤醒', '愉悦'];
     final values = e == null
         ? null
         : [

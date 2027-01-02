@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ondra/design/theme.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/relationship_reading.dart';
+import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/desktop_emotion_chart.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_body.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-status/ui/status_types.dart';
 
@@ -168,7 +169,8 @@ void main() {
 
   testWidgets('六维情绪图把当前读数收成一张雷达图', (tester) async {
     relationshipLoader = () async => null;
-    final snap = StatusSnapshot(
+
+    StatusSnapshot snapOf(EmotionReading emotion) => StatusSnapshot(
       facts: 4,
       raws: 296,
       links: 3,
@@ -181,44 +183,113 @@ void main() {
       backupBytes: 2048,
       sources: const [],
       metrics: const [MetricReading(label: '记忆', hint: '测试', value: '4 件')],
-      emotion: EmotionReading(
-        label: '平静',
-        pleasure: 0.5,
-        arousal: 0.45,
-        dominance: 0.5,
-        mood: 0.476,
-        energy: 56,
-        tension: 0.072,
-        at: DateTime(2026, 12, 2, 13, 11),
-      ),
+      emotion: emotion,
     );
 
-    // 宽版与窄版（右栏常驻 280）都要有这张图。
-    for (final narrow in [false, true]) {
-      await tester.pumpWidget(host(snap, narrow: narrow));
-      await tester.pumpAndSettle();
+    // A/B 两组读数：六个轴互不相同，两组之间也不共用任何数字。只有这样
+    // 才看得出图上每个顶点摆的是哪条轴，以及切换后旧值有没有留在屏幕上。
+    final a = EmotionReading(
+      label: '兴奋',
+      pleasure: 0.61,
+      arousal: 0.51,
+      dominance: 0.41,
+      mood: 0.11,
+      energy: 21,
+      tension: 0.31,
+      at: DateTime(2026, 12, 2, 13, 11),
+    );
+    final b = EmotionReading(
+      label: '低落',
+      pleasure: 0.39,
+      arousal: 0.49,
+      dominance: 0.59,
+      mood: 0.89,
+      energy: 79,
+      tension: 0.69,
+      at: DateTime(2026, 12, 2, 13, 11),
+    );
 
-      // 图上的轴名。「掌控感」「激动」对应六轴读数里的「支配」「唤醒」，
-      // 图不改读数，只是换一组更贴近当下的名字摆在六个顶点上。
-      for (final label in ['掌控感', '激动', '心情', '精力', '紧张', '愉悦']) {
-        expect(
-          find.textContaining(label),
-          findsWidgets,
-          reason: '缺了雷达图上的「$label」',
-        );
-      }
-      // 图上的比例是百分比，六轴读数里则是原值小数，两者都要在场。
-      expect(find.textContaining('48%'), findsOneWidget);
-      expect(find.textContaining('45%'), findsOneWidget);
-      expect(find.textContaining('56%'), findsOneWidget);
-      expect(find.textContaining('0.48'), findsOneWidget);
+    // 只看图这一棵子树，免得和下面同名的横条轴标签混淆。
+    Finder onChart(String text) => find.descendant(
+      of: find.byType(DesktopEmotionChart),
+      matching: find.textContaining(text),
+    );
+
+    const axisLabels = ['心情', '精力', '紧张', '支配', '唤醒', '愉悦'];
+
+    await tester.pumpWidget(host(snapOf(a)));
+    await tester.pumpAndSettle();
+
+    // 轴名就是下面 `_Axis` 的原读数轴名与官方译文（支配 / 唤醒…），
+    // 图上不再另起「掌控感」「激动」那一套叫法。
+    for (final label in axisLabels) {
+      expect(onChart(label), findsWidgets, reason: '缺了雷达图上的「$label」');
     }
+    expect(onChart('掌控感'), findsNothing);
+    expect(onChart('激动'), findsNothing);
+    // 「掌控感」这一套名字连整个面板都不该再有（「激动」是横条 唤醒 的右端
+    // 端点名，属于官方原文，不在图里出现即可）。
+    expect(find.textContaining('掌控感'), findsNothing);
+
+    // 顶点摆法：左列自上而下 心情 / 精力 / 紧张，右列自上而下 愉悦 / 唤醒 / 支配，
+    // 与 `_EmotionPlot` 的顶点顺序（左上、左中、左下、右下、右中、右上）一致。
+    final midX = tester.getCenter(find.byType(DesktopEmotionChart)).dx;
+    double top(String t) => tester.getCenter(onChart(t).first).dy;
+    double left(String t) => tester.getCenter(onChart(t).first).dx;
+    expect(top('心情'), lessThan(top('精力')));
+    expect(top('精力'), lessThan(top('紧张')));
+    expect(top('愉悦'), lessThan(top('唤醒')));
+    expect(top('唤醒'), lessThan(top('支配')));
+    expect(left('心情'), lessThan(midX));
+    expect(left('愉悦'), greaterThan(midX));
+
+    // 图上的数字是该轴的百分比，同一条轴的原值仍由横条给：两者同源。
+    for (final pct in ['11%', '21%', '31%', '41%', '51%', '61%']) {
+      expect(onChart(pct), findsOneWidget, reason: '雷达图少了 $pct');
+    }
+    for (final raw in ['0.11', '0.31', '0.41', '0.51', '0.61']) {
+      expect(find.textContaining(raw), findsOneWidget);
+    }
+
+    // 切到 B：同一张图换成另一组读数，A 的数字一个都不能留在屏幕上。
+    await tester.pumpWidget(host(snapOf(b)));
+    await tester.pumpAndSettle();
+    for (final pct in ['89%', '79%', '69%', '59%', '49%', '39%']) {
+      expect(onChart(pct), findsOneWidget);
+    }
+    for (final gone in [
+      '11%',
+      '21%',
+      '31%',
+      '41%',
+      '51%',
+      '61',
+      '0.11',
+      '0.31',
+      '0.41',
+      '0.51',
+      '0.61',
+    ]) {
+      expect(
+        find.textContaining(gone),
+        findsNothing,
+        reason: 'A 的 $gone 留在了屏幕上',
+      );
+    }
+
+    // 窄版（右栏常驻 280）也要有这张图，轴名与百分比仍在。
+    await tester.pumpWidget(host(snapOf(a), narrow: true));
+    await tester.pumpAndSettle();
+    for (final label in axisLabels) {
+      expect(onChart(label), findsWidgets);
+    }
+    expect(onChart('61%'), findsOneWidget);
 
     // 空值：还没有第一份情绪读数时，面板保持官方的「还没有落定」，
     // 不画一张空图，也不冒出图上的轴名。
     await tester.pumpWidget(host(StatusSnapshot.empty));
     await tester.pumpAndSettle();
     expect(find.textContaining('情绪还没有第一次落定'), findsOneWidget);
-    expect(find.textContaining('掌控感'), findsNothing);
+    expect(find.byType(DesktopEmotionChart), findsNothing);
   });
 }
