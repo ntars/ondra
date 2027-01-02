@@ -63,7 +63,7 @@ class AndroidNavigation extends StatelessWidget {
             final current = states.contains(WidgetState.selected);
             return ondraText(
               12,
-              weight: current ? 600 : 500,
+              weight: current ? OndraWeight.control : OndraWeight.subtle,
               color: current ? s.ink : s.ink60,
             );
           }),
@@ -108,6 +108,10 @@ class AndroidStatusPage extends StatelessWidget {
               onPressed: () => shell.openMobilePage(memory.id),
               style: TextButton.styleFrom(
                 foregroundColor: OndraSkin.of(context).ink,
+                // 表头右侧的常驻入口：命中区不小于 48，缩进与标题同一条基线。
+                minimumSize: const Size(48, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                textStyle: ondraText(14, weight: OndraWeight.title, height: 1.4),
               ),
               child: Text(memory.label),
             ),

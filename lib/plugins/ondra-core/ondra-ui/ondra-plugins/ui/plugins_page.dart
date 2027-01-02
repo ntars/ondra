@@ -530,6 +530,10 @@ class _MobilePluginRow extends StatelessWidget {
     final s = OndraSkin.of(context);
     final e = entry;
     final name = pluginDisplayName(e.id, e.name);
+    // 手机列表与桌面共用同一份「用途说明」：随包清单/catalog 里按用途写好的短句
+    // 已经做了国际化，直接贴插件元数据原文会长一截，英文界面下还常常整句是中文。
+    // 完整说明仍在详情对话框里（`fullDescription`），这里只收短句。
+    final description = _features[e.id]?.summary ?? e.desc;
 
     final state = switch (e.runtime) {
       PluginRuntimeState.running => '内核已启动',
@@ -566,10 +570,10 @@ class _MobilePluginRow extends StatelessWidget {
                   ),
               ],
             ),
-            if (e.desc.isNotEmpty) ...[
+            if (description.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                e.desc,
+                description,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: ondraText(
