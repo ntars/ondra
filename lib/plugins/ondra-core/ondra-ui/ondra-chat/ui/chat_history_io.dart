@@ -4,6 +4,19 @@ import 'dart:io';
 import '../../../../../app/home_dir.dart';
 import 'chat_history.dart';
 
+/// 历史正文路径 → 关联旁挂路径（`history.jsonl` → `history.links.jsonl`）。
+///
+/// 与 [JsonlChatHistoryStore.linkPath] 同一口径，迁移旧目录时复用同一条规则，
+/// 避免两处各写一遍导致旁挂名字漂移。
+String chatHistoryLinkPath(String historyPath) {
+  const suffix = '.jsonl';
+  if (historyPath.toLowerCase().endsWith(suffix)) {
+    return '${historyPath.substring(0, historyPath.length - suffix.length)}'
+        '.links$suffix';
+  }
+  return '$historyPath.links';
+}
+
 /// 落盘的历史：`<数据目录>/chat/history.jsonl`。
 ///
 /// 三条纪律：
@@ -27,6 +40,41 @@ class JsonlChatHistoryStore implements ChatHistoryStore {
           '${Platform.pathSeparator}history.jsonl';
 
   File get _file => File(path);
+
+  /// 「本地记录 ↔ 内核编号」关联文件：与历史**同目录**的旁挂。
+  ///
+  /// 单独一个文件而不是写进 `history.jsonl` 的每一行，是因为回执在乐观写入
+  /// **之后**才到——写回原行会破坏追加写纪律。旁挂让历史保持只追加，
+  /// 关联自己也是只追加。它随相应历史同范围清空、备份、迁移与恢复。
+  ///
+  /// 文件名沿用历史自己的 `.jsonl` 后缀（`history.jsonl` → `history.links.jsonl`），
+  /// 因为备份与迁移按扩展名白名单收集用户数据：同后缀就能被同一套范围自动
+  /// 带走，不必改动备份白名单。
+  String get linkPath => chatHistoryLinkPath(path);
+
+  File get _linkFile => File(linkPath);
+
+  static ChatKernelLinkLoad _decodeLinks(List<String> lines) {
+    final links = <ChatKernelLink>[];
+    var dropped = 0;
+    for (final line in lines) {
+      if (line.trim().isEmpty) continue;
+      Object? decoded;
+      try {
+        decoded = jsonDecode(line);
+      } catch (_) {
+        dropped += 1;
+        continue;
+      }
+      final link = ChatKernelLink.fromJson(decoded);
+      if (link == null) {
+        dropped += 1;
+        continue;
+      }
+      links.add(link);
+    }
+    return ChatKernelLinkLoad(links: links, dropped: dropped);
+  }
 
   @override
   Future<ChatHistoryLoad> load() async {
@@ -67,6 +115,44 @@ class JsonlChatHistoryStore implements ChatHistoryStore {
 
   Future<void> _pending = Future.value();
 
+  @override
+  Future<ChatKernelLinkLoad> loadKernelLinks() async {
+    try {
+      if (!_linkFile.existsSync()) {
+        // 文件不存在或不是普通文件：旧存档没有它，读回空，不抛错。
+        return const ChatKernelLinkLoad(links: []);
+      }
+      final text = await _linkFile.readAsString();
+      return _decodeLinks(const LineSplitter().convert(text));
+    } catch (_) {
+      return const ChatKernelLinkLoad(links: []);
+    }
+  }
+
+  @override
+  Future<void> appendKernelLinks(List<ChatKernelLink> links) =>
+      _pending = _pending.then((_) => _appendLinks(links));
+
+  Future<void> _appendLinks(List<ChatKernelLink> links) async {
+    if (links.isEmpty) return;
+    try {
+      final file = _linkFile;
+      await file.parent.create(recursive: true);
+      final buffer = StringBuffer();
+      for (final link in links) {
+        // 单条一行：换行会把 JSONL 撕成两条坏数据。
+        buffer.writeln(jsonEncode(link.toJson()));
+      }
+      await file.writeAsString(
+        buffer.toString(),
+        mode: FileMode.append,
+        flush: true,
+      );
+    } catch (_) {
+      // 关联是附加物，写不进去不该打断聊天。
+    }
+  }
+
   Future<void> _append(List<ChatHistoryRecord> records) async {
     if (records.isEmpty) return;
     try {
@@ -91,6 +177,11 @@ class JsonlChatHistoryStore implements ChatHistoryStore {
   Future<void> clear() => _pending = _pending.then((_) => _clear());
 
   Future<void> _clear() async {
+    // 关联文件随相应历史同范围清空：清掉历史却留下编号，重开后会指向
+    // 不存在的消息，比没有编号更糟。
+    try {
+      if (_linkFile.existsSync()) await _linkFile.delete();
+    } catch (_) {}
     try {
       if (_file.existsSync()) await _file.delete();
     } catch (_) {}

@@ -9,6 +9,7 @@ class MemoryChatHistoryStore implements ChatHistoryStore {
     : _records = List<ChatHistoryRecord>.of(seed ?? const []);
 
   final List<ChatHistoryRecord> _records;
+  final List<ChatKernelLink> _links = <ChatKernelLink>[];
 
   @override
   Future<ChatHistoryLoad> load() async =>
@@ -20,7 +21,19 @@ class MemoryChatHistoryStore implements ChatHistoryStore {
   }
 
   @override
-  Future<void> clear() async => _records.clear();
+  Future<void> clear() async {
+    _records.clear();
+    _links.clear();
+  }
+
+  @override
+  Future<ChatKernelLinkLoad> loadKernelLinks() async =>
+      ChatKernelLinkLoad(links: List<ChatKernelLink>.of(_links));
+
+  @override
+  Future<void> appendKernelLinks(List<ChatKernelLink> links) async {
+    _links.addAll(links);
+  }
 }
 
 /// 浏览器：只在内存。调用方拿到的是同一个接口，行为上只是「关掉就没了」。

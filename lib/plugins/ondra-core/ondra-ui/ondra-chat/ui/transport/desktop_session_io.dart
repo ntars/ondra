@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../chat_history.dart';
+import '../chat_history_io.dart';
 import 'desktop_records_io.dart';
 
 /// 续聊位置和气泡历史用同一个角色 ID。主动消息仍读取当前连接的指针。
@@ -69,6 +70,12 @@ class DesktopSession {
               FileSystemEntityType.file) {
             target.pointer.parent.createSync(recursive: true);
             file.copySync(target.historyPath);
+            // 编号旁挂跟着正文一起搬：只搬正文会让旧角色首轮就丢掉编号。
+            final sidecar = File(chatHistoryLinkPath(file.path));
+            if (FileSystemEntity.typeSync(sidecar.path, followLinks: false) ==
+                FileSystemEntityType.file) {
+              sidecar.copySync(chatHistoryLinkPath(target.historyPath));
+            }
           }
         }
         staging.renameSync(directory.path);

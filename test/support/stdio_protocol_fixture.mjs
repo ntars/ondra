@@ -29,9 +29,14 @@ function fail(id, message, code = -32000) {
 function event(sessionId, type, data = {}, time = '2026-01-01T00:00:00Z') {
   write({ method: 'session.event', params: { sessionId, event: { type, time, data } } });
 }
+let messageSeq = 0;
 function message(sessionId, text, usage) {
+  // 发行内核给每条消息一个 `randomUUID`，助手编号在 `data.message.id`。
+  // fixture 用递增的稳定号取代随机号，让离线用例能断言编号归属。
+  // `no-message-id` 场景模拟不给编号的旧内核：这一轮不写助手关联。
+  const id = scenario === 'no-message-id' ? undefined : 'amsg-' + (++messageSeq);
   event(sessionId, 'assistant/message', {
-    message: { content: [{ type: 'reasoning', text: 'private reasoning' }, { type: 'text', text }], usage },
+    message: { id, content: [{ type: 'reasoning', text: 'private reasoning' }, { type: 'text', text }], usage },
   }, '2026-01-01T00:00:02Z');
 }
 function sessions() {
@@ -196,10 +201,32 @@ lines.on('line', line => {
   }
   if (text === 'chat-bubbles') {
     message(sessionId, '先看看。');
-    event(sessionId, 'assistant/message', { message: { content: [
+    event(sessionId, 'assistant/message', { message: { id: 'amsg-' + (++messageSeq), content: [
       { type: 'reasoning', text: 'private reasoning' },
       { type: 'text', text: '找到了。' },
       { type: 'text', text: '\n就在窗台上。' },
+    ] } });
+    event(sessionId, 'turn/end', { messageId: 'msg-' + history.length, reason: { kind: 'completed' } });
+    return;
+  }
+  if (text === 'msg69-white-compensate') {
+    // B3：第一条助手消息含一个纯空白正文块（显示与编号都应丢弃它），第二条
+    // 助手消息不给编号（旧/混合内核）。若编号侧仍把空白块算一段、又只按整轮
+    // 总数折叠，就会把第二条的气泡认到第一条的分段上（误绑）。
+    event(sessionId, 'assistant/message', { message: { id: 'amsg-A', content: [
+      { type: 'text', text: 'X1' },
+      { type: 'text', text: '  ' },
+    ] } });
+    event(sessionId, 'assistant/message', { message: { content: [{ type: 'text', text: 'Y1' }] } });
+    event(sessionId, 'turn/end', { messageId: 'msg-' + history.length, reason: { kind: 'completed' } });
+    return;
+  }
+  if (text === 'msg69-white-solo') {
+    // B4：只有一条含空白块的助手消息。空白块在显示与编号两侧同样被丢弃，
+    // 真实块 X1 仍应领到编号，不再整轮静默丢失。
+    event(sessionId, 'assistant/message', { message: { id: 'amsg-A', content: [
+      { type: 'text', text: 'X1' },
+      { type: 'text', text: '  ' },
     ] } });
     event(sessionId, 'turn/end', { messageId: 'msg-' + history.length, reason: { kind: 'completed' } });
     return;
