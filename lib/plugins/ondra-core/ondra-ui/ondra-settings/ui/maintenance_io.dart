@@ -85,6 +85,9 @@ class OndraMaintenance {
     // 不能留到下一位使用者仍然看到旧缓存。
     'cache',
     'tmp',
+    // 角色外观副本（封面、聊天背景与卡色）只存本机，换机后要重新选择；
+    // 「清空全部数据」也应把它带走，否则下一位使用者回来还能看到旧封面。
+    'appearance',
   ];
 
   static const List<String> _wipeFiles = ['prefs.json'];

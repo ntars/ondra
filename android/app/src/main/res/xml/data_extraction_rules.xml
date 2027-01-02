@@ -2,8 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="app_flutter/.ondra/dsh/.credentials.yaml" />
+        <exclude domain="root" path="app_flutter/.ondra/appearance" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="root" path="app_flutter/.ondra/dsh/.credentials.yaml" />
+        <exclude domain="root" path="app_flutter/.ondra/appearance" />
     </device-transfer>
 </data-extraction-rules>

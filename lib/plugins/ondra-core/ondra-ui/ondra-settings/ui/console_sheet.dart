@@ -63,6 +63,20 @@ class ConsoleSheet extends StatefulWidget {
   /// 用壳层的 [ShellPane] 而不是自己的枚举：壳层不该 import 面板的私有类型。
   final ShellPane? initialPane;
 
+  /// 资料卡与外观编辑共用的可编辑判定：只有当前已激活、已绑定聊天记录、
+  /// 且没有切换 / 重连 / 锁定进行中的角色才能改动外观。
+  static bool canEditProfile(OndraPersona owner) =>
+      owner.id == personaClient.active.id &&
+      !personaClient.selecting &&
+      (!ondraIsAndroid ||
+          (owner != OndraPersona.unknown &&
+              owner.id == personaClient.chatPersona.id &&
+              !personaClient.loading &&
+              !personaClient.pendingPackChange &&
+              !androidPersonaSwitch.pending &&
+              !dataMaintenance.locked &&
+              !mobileStartupPending.value));
+
   @override
   State<ConsoleSheet> createState() => _ConsoleSheetState();
 }

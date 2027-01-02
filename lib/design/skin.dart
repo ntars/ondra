@@ -106,6 +106,22 @@ class OndraSkin {
   /// 8% 按压。
   final Color fillSelected;
 
+  /// 安卓底栏当前项和可点操作。选中图标与文字共用一个中性灰色值。
+  Color get androidAction =>
+      dark ? const Color(0xFFC2C2C2) : const Color(0xFF555555);
+
+  /// 桌面左栏、角色切换和筛选的当前项，使用中性灰底。
+  Color get navigationSelection => dark
+      ? const Color(0x26FFFFFF)
+      : const Color(0x1F000000);
+
+  /// 安卓中性实底与字：长按菜单与外观编辑页的系统操作、选中和焦点。
+  /// 浅色主题用深灰，深色主题用浅灰，独立于气泡和自选卡色。
+  Color get androidSurface =>
+      dark ? const Color(0xFFD5D5D5) : const Color(0xFF3A3A3A);
+  Color get androidSurfaceInk =>
+      dark ? const Color(0xFF1D1D1D) : const Color(0xFFF5F5F5);
+
   /// 4% 最浅一档：设备卡底、列表 hover。
   final Color fillFaint;
 

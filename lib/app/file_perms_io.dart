@@ -65,3 +65,29 @@ bool tightenFilePermissions(File file) => _tighten(file, 0x180);
 
 /// 把 [dir] 的权限收紧到 `700`（仅属主可进入）。
 bool tightenDirPermissions(Directory dir) => _tighten(dir, 0x1c0);
+
+/// 先在同卷的私有目录中完整写入再替换，避免保存中断时截断凭据或连接清单。
+void replacePrivateText(File file, String text) {
+  if (FileSystemEntity.isLinkSync(file.path)) {
+    throw const FileSystemException('私有配置不能是符号链接');
+  }
+  file.parent.createSync(recursive: true);
+  final stage = file.parent.createTempSync('.ondra-write-');
+  try {
+    if (!tightenDirPermissions(stage)) {
+      throw const FileSystemException('不能保护临时目录');
+    }
+    final next = File('${stage.path}/next')..createSync(exclusive: true);
+    if (!tightenFilePermissions(next)) {
+      throw const FileSystemException('不能保护私有配置');
+    }
+    next.writeAsStringSync(text, flush: true);
+    next.renameSync(file.path);
+  } finally {
+    try {
+      stage.deleteSync(recursive: true);
+    } on FileSystemException {
+      // 文件已替换时，临时目录的清理错误不能被当作提交失败。
+    }
+  }
+}

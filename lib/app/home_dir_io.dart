@@ -24,6 +24,9 @@ Future<void> initMobileHome() async {
   }
 }
 
+/// 仅返回 path_provider 确认的文档目录，不能用于需要临时回落的场景。
+String? get mobileDocumentsHome => _mobileOverride;
+
 String get ondraUserHome {
   final env = Platform.environment;
   if (Platform.isAndroid || Platform.isIOS) {

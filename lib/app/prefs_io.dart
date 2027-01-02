@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'home_dir.dart';
+import 'home_dir_io.dart';
 import 'file_perms_io.dart';
 
 /// 偏好文件：`~/.ondra/prefs.json`。
@@ -32,6 +32,13 @@ File get _resolved {
   if (home == null) return _file;
   return File('$home/.ondra/prefs.json');
 }
+
+/// 外观副本与偏好共用同一个私有数据根，包括测试重定向。
+String get preferencesDirectory => _resolved.parent.path;
+
+/// 安卓只能使用已初始化的私有文档目录。其他平台仅供重定向测试。
+String? get confirmedPreferenceHome =>
+    Platform.isAndroid ? mobileDocumentsHome : _overrideHome;
 
 Map<String, String> get _data {
   // 备份恢复、导入与清空都可能在此模块之外替换文件。每次重读这份小文件，
