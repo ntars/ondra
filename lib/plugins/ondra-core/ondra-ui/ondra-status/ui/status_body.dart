@@ -11,6 +11,7 @@ import '../../ondra-chat/ui/relationship_builder.dart';
 import '../../ondra-chat/ui/relationship_reading.dart';
 import '../../ondra-developer/ui/inspection_views.dart';
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
+import 'desktop_emotion_chart.dart';
 import 'status_source.dart';
 import 'status_types.dart';
 
@@ -90,7 +91,16 @@ class StatusBody extends StatelessWidget {
               ? const _Pending(label: '正在读数')
               : snap.emotion == null
               ? const _NoEmotion()
-              : _EmotionBody(reading: snap.emotion!),
+              // 六维雷达图放在六轴读数之上：图给形状，`_EmotionBody` 仍逐项给原值，
+              // 两者读的是同一份 [EmotionReading]，不存在第二次取数。
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DesktopEmotionChart(reading: snap.emotion!),
+                    const SizedBox(height: 12),
+                    _EmotionBody(reading: snap.emotion!),
+                  ],
+                ),
         ),
         SizedBox(height: gap),
         StatusInspection(snapshot: snap, gap: gap),

@@ -165,4 +165,60 @@ void main() {
     expect(find.textContaining('56'), findsWidgets);
     expect(find.textContaining('0.07'), findsOneWidget);
   });
+
+  testWidgets('六维情绪图把当前读数收成一张雷达图', (tester) async {
+    relationshipLoader = () async => null;
+    final snap = StatusSnapshot(
+      facts: 4,
+      raws: 296,
+      links: 3,
+      archived: 0,
+      rawsLastDay: 2,
+      sessions: 1,
+      plugins: 79,
+      dbBytes: 1024,
+      backupCount: 1,
+      backupBytes: 2048,
+      sources: const [],
+      metrics: const [MetricReading(label: '记忆', hint: '测试', value: '4 件')],
+      emotion: EmotionReading(
+        label: '平静',
+        pleasure: 0.5,
+        arousal: 0.45,
+        dominance: 0.5,
+        mood: 0.476,
+        energy: 56,
+        tension: 0.072,
+        at: DateTime(2026, 12, 2, 13, 11),
+      ),
+    );
+
+    // 宽版与窄版（右栏常驻 280）都要有这张图。
+    for (final narrow in [false, true]) {
+      await tester.pumpWidget(host(snap, narrow: narrow));
+      await tester.pumpAndSettle();
+
+      // 图上的轴名。「掌控感」「激动」对应六轴读数里的「支配」「唤醒」，
+      // 图不改读数，只是换一组更贴近当下的名字摆在六个顶点上。
+      for (final label in ['掌控感', '激动', '心情', '精力', '紧张', '愉悦']) {
+        expect(
+          find.textContaining(label),
+          findsWidgets,
+          reason: '缺了雷达图上的「$label」',
+        );
+      }
+      // 图上的比例是百分比，六轴读数里则是原值小数，两者都要在场。
+      expect(find.textContaining('48%'), findsOneWidget);
+      expect(find.textContaining('45%'), findsOneWidget);
+      expect(find.textContaining('56%'), findsOneWidget);
+      expect(find.textContaining('0.48'), findsOneWidget);
+    }
+
+    // 空值：还没有第一份情绪读数时，面板保持官方的「还没有落定」，
+    // 不画一张空图，也不冒出图上的轴名。
+    await tester.pumpWidget(host(StatusSnapshot.empty));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('情绪还没有第一次落定'), findsOneWidget);
+    expect(find.textContaining('掌控感'), findsNothing);
+  });
 }
