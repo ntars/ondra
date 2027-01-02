@@ -148,6 +148,10 @@ bool isSafePersonaSlug(String slug) =>
     !slug.contains('..') &&
     !slug.endsWith('.');
 
+/// 已归一化的角色 ID 用作会话目录名，不能按人设包文件名放宽。
+final _personaId = RegExp(r'^[a-z][a-z0-9_-]{1,63}$');
+bool isValidPersonaId(String id) => _personaId.hasMatch(id);
+
 /// 与内核 loader/lib/meta.js resolveId / toIdCandidate 保持一致。
 String? resolvePersonaId(Map<String, dynamic> meta, String archiveStem) {
   var fallback = archiveStem

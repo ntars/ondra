@@ -101,8 +101,26 @@ class _AndroidPersonaWheelState extends State<_AndroidPersonaWheel> {
     if (!TickerMode.valuesOf(context).enabled) return;
     FocusManager.instance.primaryFocus?.unfocus();
     if (index == _currentIndex) {
-      if (androidPersonaSwitch.waitingForHistory) return;
-      ShellScope.of(context).selectAndroidTab(AndroidTab.status);
+      // 只允许打开已停稳、已绑定到聊天记录的角色。预览和切换中的名字不可编辑。
+      final owner = widget.current;
+      if (_dragged ||
+          _pages.position.isScrollingNotifier.value ||
+          androidPersonaSwitch.pending ||
+          personaClient.chatPersona.id != owner.id ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      if (owner == OndraPersona.unknown) {
+        OndraToast.show(context, '角色资料还没准备好，请稍后再试。', ok: false);
+        return;
+      }
+      final settings = await showAndroidProfileCard(context);
+      if (settings == true &&
+          mounted &&
+          !androidPersonaSwitch.pending &&
+          personaClient.chatPersona.id == owner.id) {
+        _openMobileSettings(context, ShellPane.persona);
+      }
       return;
     }
     final target = widget.packs[index];
@@ -170,13 +188,12 @@ class _AndroidPersonaWheelState extends State<_AndroidPersonaWheel> {
   }
 
   Widget _avatar(BuildContext context, int index) {
-    final s = OndraSkin.of(context);
     final pack = widget.packs[index];
     final selected = pack.id == widget.current.id;
     final canOpen = !selected || !androidPersonaSwitch.waitingForHistory;
     final label = OndraI18nScope.translate(
       context,
-      selected && canOpen ? '查看{name}的状态面板' : '切换到{name}',
+      selected && canOpen ? '查看{name}的资料' : '切换到{name}',
       {'name': pack.name},
     );
     void tap() => _choose(index);
@@ -196,7 +213,18 @@ class _AndroidPersonaWheelState extends State<_AndroidPersonaWheel> {
           tint: false,
           child: AnimatedBuilder(
             animation: _pages,
-            child: MobilePersonaAvatar(persona: pack, size: 38),
+            child: ListenableBuilder(
+              listenable: mobileAppearances,
+              child: MobilePersonaAvatar(persona: pack, size: 38),
+              builder: (context, avatar) {
+                final skin = OndraSkin.of(context);
+                final ring = mobileAppearances.ring(pack.id);
+                return PersonaToneRing(
+                  color: ring ?? (selected ? skin.ink45 : null),
+                  child: avatar!,
+                );
+              },
+            ),
             builder: (context, avatar) {
               final distance = (_page - index).abs().clamp(0.0, 1.0);
               return Center(
@@ -204,17 +232,7 @@ class _AndroidPersonaWheelState extends State<_AndroidPersonaWheel> {
                   scale: 1 - .24 * distance,
                   child: Opacity(
                     opacity: 1 - .38 * distance,
-                    child: Container(
-                      padding: const EdgeInsets.all(2),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          width: 1.5,
-                          color: s.ink.withValues(alpha: 1 - distance),
-                        ),
-                      ),
-                      child: avatar,
-                    ),
+                    child: avatar,
                   ),
                 ),
               );

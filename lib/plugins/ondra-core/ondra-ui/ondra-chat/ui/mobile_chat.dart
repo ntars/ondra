@@ -89,17 +89,30 @@ class _MobileChatHeader extends StatelessWidget {
 
 /// 选中头像后立即更换草稿。气泡、附件、状态等在历史绑定完成后才能展示。
 class _BoundChatContent extends StatelessWidget {
-  const _BoundChatContent({required this.child});
+  const _BoundChatContent({required this.child, this.background = false});
+  final bool background;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
     if (!ondraIsAndroid) return child;
     return ListenableBuilder(
-      listenable: Listenable.merge([androidPersonaSwitch, personaClient]),
-      builder: (context, _) => androidPersonaSwitch.waitingForHistory
-          ? const SizedBox.shrink()
-          : child,
+      listenable: Listenable.merge([
+        androidPersonaSwitch,
+        personaClient,
+        if (background) mobileAppearances,
+      ]),
+      child: child,
+      builder: (context, content) {
+        if (androidPersonaSwitch.waitingForHistory) {
+          return const SizedBox.shrink();
+        }
+        if (!background) return content!;
+        return ChatBackground(
+          layer: mobileAppearances.forRole(personaClient.chatPersona.id).chat,
+          child: content!,
+        );
+      },
     );
   }
 }
@@ -479,7 +492,7 @@ class _MobileConnectionState extends State<_MobileConnection> {
                         label: '模型连接',
                         color: s.ink60,
                         fontSize: OndraType.body,
-                        onTap: () => _openModelSettings(context),
+                        onTap: () => _openMobileSettings(context, ShellPane.modelApi),
                       ),
                     ],
                   ],
@@ -490,12 +503,12 @@ class _MobileConnectionState extends State<_MobileConnection> {
   }
 }
 
-void _openModelSettings(BuildContext context) {
+void _openMobileSettings(BuildContext context, ShellPane pane) {
   FocusManager.instance.primaryFocus?.unfocus();
   final shell = ShellScope.of(context);
-  // 直接进入模型页会替换原来的设置栈，同时退出其中的网页白名单。
+  // 直接进入目标页会替换原来的设置栈，同时退出其中的网页白名单。
   if (ondraIsAndroid && browserClient.visible) browserClient.close();
-  shell.settingsPane = ShellPane.modelApi;
+  shell.settingsPane = pane;
   shell.settingsOpen = true;
 }
 
@@ -547,7 +560,7 @@ class _MobileEmptyChat extends StatelessWidget {
                   horizontal: 10,
                   vertical: 10,
                 ),
-                onTap: () => _openModelSettings(context),
+                onTap: () => _openMobileSettings(context, ShellPane.modelApi),
               ),
             const _ModelWarmupStatus(),
           ],

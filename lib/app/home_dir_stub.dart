@@ -13,3 +13,6 @@ String get ondraUserDataRoot => '$ondraUserHome/.ondra';
 
 /// Web 没有 path_provider，也没有应用私有目录。
 Future<void> initMobileHome() async {}
+
+/// 浏览器没有 path_provider：没有可确认的私有文档目录。
+String? get mobileDocumentsHome => null;

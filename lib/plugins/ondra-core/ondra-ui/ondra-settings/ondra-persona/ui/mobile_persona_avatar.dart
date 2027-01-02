@@ -6,6 +6,38 @@ import '../../../../../../design/text_i18n.dart';
 import '../../../../../../design/tokens.dart';
 import '../../../contracts/persona_model.dart';
 
+/// 角色卡色外圈：外圈与头像之间留一圈表面色，照片、默认图和首字都适用。
+class PersonaToneRing extends StatelessWidget {
+  const PersonaToneRing({
+    super.key,
+    required this.color,
+    required this.child,
+    this.thickness = 3,
+    this.gap = 2,
+  });
+
+  final Color? color;
+  final Widget child;
+  final double thickness;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = color;
+    if (ring == null) return child;
+    final s = OndraSkin.of(context);
+    return Container(
+      padding: EdgeInsets.all(thickness + gap),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: s.surface,
+        border: Border.all(color: ring, width: thickness),
+      ),
+      child: child,
+    );
+  }
+}
+
 /// 内置角色沿用可编辑头像，导入的人设在聊天与设置中都以名字首字标识。
 class MobilePersonaAvatar extends StatelessWidget {
   const MobilePersonaAvatar({super.key, required this.persona, this.size = 32});

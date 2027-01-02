@@ -136,7 +136,7 @@ void main() {
     expect(find.text('正在准备对话，可以先写草稿'), findsOneWidget);
     final input = find.byType(TextField);
     expect(find.byTooltip('打开导航'), findsNothing);
-    final avatar = find.byTooltip('查看$ondraPersonaName的状态面板');
+    final avatar = find.byTooltip('查看$ondraPersonaName的资料');
     final send = find.byTooltip('发送');
     expect(tester.getRect(avatar).top, greaterThanOrEqualTo(32));
     expect(tester.getSize(avatar).width, greaterThanOrEqualTo(48));
@@ -178,7 +178,8 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding();
     tester.view.padding = const FakeViewPadding(top: 32, bottom: 20);
     await tester.pump();
-    await tester.tap(avatar);
+    // 转盘点当前角色改为打开资料卡（未加载人设时只提示）；状态面板由底栏到达。
+    await tester.tap(destination('状态'));
     await tester.pumpAndSettle();
     expect(shell.androidTab, AndroidTab.status);
     expect(tester.widget<NavigationBar>(bar).selectedIndex, 1);
@@ -256,7 +257,7 @@ void main() {
     await tester.pumpAndSettle();
     final position = tester.getRect(last);
     await back(tester);
-    await tester.tap(find.byTooltip('查看$ondraPersonaName的状态面板'));
+    await tester.tap(destination('状态'));
     await tester.pumpAndSettle();
     expect(reads, hasLength(1));
     expect(tester.getRect(last), position);
@@ -1332,7 +1333,7 @@ void main() {
     await back(tester);
     final input = find.byType(TextField);
     String draft() => tester.widget<TextField>(input).controller!.text;
-    Finder active(String id) => find.byTooltip('查看${names[id]}的状态面板');
+    Finder active(String id) => find.byTooltip('查看${names[id]}的资料');
     void expectCentered(String id) {
       final avatar = tester.getRect(active(id));
       final label = tester.getRect(find.text(names[id]!));
@@ -1367,7 +1368,14 @@ void main() {
     expect(tester.getCenter(find.byTooltip('切换到第一位角色的长名字')).dx, lessThan(160));
     expect(tester.getCenter(find.byTooltip('切换到第三位')).dx, greaterThan(160));
     expect(draft(), isEmpty);
+    // 点当前角色改为打开资料卡，关闭后再从底栏进入状态。
     await tester.tap(active('second'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('android-profile-card')), findsOneWidget);
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('android-profile-card')), findsNothing);
+    await tester.tap(destination('状态'));
     await tester.pumpAndSettle();
     expect(find.text('正在读数'), findsWidgets);
     secondStatus.complete(StatusSnapshot.empty);

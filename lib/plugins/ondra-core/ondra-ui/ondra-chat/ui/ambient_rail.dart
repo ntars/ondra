@@ -40,7 +40,10 @@ import './relationship_reading.dart';
 import './neuron_backdrop.dart';
 import './withdrawal_source_error.dart';
 import '../../ondra-browser/ui/browser_client.dart';
+import '../../ondra-settings/ondra-persona/ui/mobile_appearance.dart';
 import '../../ondra-settings/ondra-persona/ui/mobile_persona_avatar.dart';
+import '../../ondra-settings/ondra-persona/ui/mobile_profile_card.dart'
+    show showAndroidProfileCard;
 import '../../ondra-settings/ondra-persona/ui/persona_client.dart';
 import '../../contracts/persona_model.dart';
 import '../../ondra-settings/ui/settings_client.dart';
@@ -190,7 +193,10 @@ class _RailBody extends StatelessWidget {
                     Expanded(
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: inset),
-                        child: const _BoundChatContent(child: _Conversation()),
+                        child: const _BoundChatContent(
+                          background: true,
+                          child: _Conversation(),
+                        ),
                       ),
                     ),
                     if (mobile)
