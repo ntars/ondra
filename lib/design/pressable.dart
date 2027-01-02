@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:material_ui/material_ui.dart' hide Text;
 
+import 'form_factor.dart';
 import 'motion.dart';
 import 'skin.dart';
 import 'tokens.dart';
@@ -26,6 +27,7 @@ class OndraPressable extends StatefulWidget {
     this.radius = OndraRadius.md,
     this.scale = true,
     this.tint = true,
+    this.keyboard = false,
   });
 
   final Widget child;
@@ -39,12 +41,16 @@ class OndraPressable extends StatefulWidget {
   final bool scale;
   final bool tint;
 
+  /// 是否接受键盘焦点：手机上的按钮无法悬停，需要 Tab 走到并回车触发。
+  final bool keyboard;
+
   @override
   State<OndraPressable> createState() => _OndraPressableState();
 }
 
 class _OndraPressableState extends State<OndraPressable> {
   bool _down = false;
+  bool _focused = false;
 
   void _set(bool v) {
     if (_down != v) setState(() => _down = v);
@@ -54,7 +60,7 @@ class _OndraPressableState extends State<OndraPressable> {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final enabled = widget.onTap != null;
-    return MouseRegion(
+    final body = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       child: Listener(
         // 用 Listener 而不是 GestureDetector 的 onTapDown：鼠标按下后拖出
@@ -86,6 +92,33 @@ class _OndraPressableState extends State<OndraPressable> {
               child: widget.child,
             ),
           ),
+        ),
+      ),
+    );
+    if (!ondraIsAndroid || !widget.keyboard) return body;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap?.call();
+              return null;
+            },
+          ),
+        },
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(widget.radius),
+            border: _focused
+                ? Border.all(color: OndraColor.sendBlue, width: 2)
+                : null,
+          ),
+          child: body,
         ),
       ),
     );

@@ -13,6 +13,7 @@ import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-chat/ui/chat_client.dart
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_client.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-plugins/ui/plugins_page.dart';
 import 'package:ondra/plugins/ondra-core/ondra-ui/ondra-settings/ui/profile_config_io.dart';
+import 'package:ondra/plugins/ondra-extensions/ondra-daily-life/ui/daily_life_pane.dart';
 
 class _ExtensionsFixture extends PluginsClient {
   _ExtensionsFixture(this.description, {this.withProactive = false});
@@ -628,4 +629,118 @@ void main() {
       TargetPlatform.windows,
     }),
   );
+
+  testWidgets('安卓周表大字刻度完整，键盘可打开日记并在退出后直接重开', (tester) async {
+    final previous = chatClient;
+    final life = _LifeFixture()..isLegacy = false;
+    final client = ChatClient(
+      transport: life,
+      desktopScope: (
+        id: life.personaId,
+        database: '',
+        emotionDatabase: '',
+        original: false,
+        sessions: () => <String>{},
+      ),
+    );
+    foregroundChat.value = client;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(() {
+      foregroundChat.value = previous;
+      client.dispose();
+      tester.view.reset();
+      tester.platformDispatcher.clearTextScaleFactorTestValue();
+    });
+    final path = Platform.environment['ONDRA_LIFE_TEST_SNAPSHOT'];
+    var family = 'Ahem';
+    if (path != null && Platform.isWindows) {
+      final font = File('C:/Windows/Fonts/msyh.ttc');
+      if (font.existsSync()) {
+        family = 'ChinesePreview';
+        await tester.runAsync(() async {
+          final loader = FontLoader(family)
+            ..addFont(font.readAsBytes().then(ByteData.sublistView));
+          await loader.load();
+        });
+      }
+    }
+    final capture = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(fontFamily: family),
+        home: Scaffold(
+          body: RepaintBoundary(
+            key: capture,
+            child: const DailyLifePane(desktopSettings: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    if (path != null) {
+      await tester.runAsync(() async {
+        final boundary =
+            capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+        final image = await boundary.toImage();
+        final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+        await File(path).writeAsBytes(bytes.buffer.asUint8List());
+        image.dispose();
+      });
+    }
+    final monday = tester.getRect(find.byKey(const ValueKey('2026-12-07')));
+    for (var hour = 8; hour < 20; hour++) {
+      final tick = find.text('${hour.toString().padLeft(2, '0')}:00');
+      final label = tester.renderObject<RenderParagraph>(tick);
+      expect(
+        label.getMaxIntrinsicWidth(double.infinity),
+        lessThanOrEqualTo(label.size.width),
+      );
+      expect(tester.getRect(tick).right, lessThanOrEqualTo(monday.left));
+    }
+
+    Future<void> press(LogicalKeyboardKey key) async {
+      await tester.sendKeyEvent(key);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reach(Finder target) async {
+      for (var i = 0; i < 10; i++) {
+        await press(LogicalKeyboardKey.tab);
+        final data = tester.getSemantics(target).getSemanticsData();
+        if (data.flagsCollection.isFocused.toBoolOrNull() == true) {
+          expect(data.flagsCollection.isButton, true);
+          expect(data.flagsCollection.isHidden, false);
+          expect(target.hitTestable(), findsOneWidget);
+          return;
+        }
+      }
+      fail('键盘未到达 $target');
+    }
+
+    final options = find.text('生活选项');
+    await reach(options);
+    await press(LogicalKeyboardKey.enter);
+    await reach(find.text('日记'));
+    await press(LogicalKeyboardKey.enter);
+    expect(find.text('2026-12-09'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(
+      Focus.of(tester.element(options.hitTestable())).hasPrimaryFocus,
+      true,
+    );
+    await press(LogicalKeyboardKey.enter);
+    await tester.tap(find.text('日记'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(
+      Focus.of(tester.element(options.hitTestable())).hasPrimaryFocus,
+      true,
+    );
+    expect(life.requests.map((r) => r['action']), ['week', 'view', 'view']);
+    expect(life.requests.last['date'], '2026-12-09');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

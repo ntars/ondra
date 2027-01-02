@@ -570,6 +570,7 @@ class _OndraDialogButtonBodyState extends State<_OndraDialogButtonBody> {
       onExit: enabled ? (_) => setState(() => _hover = false) : null,
       child: OndraPressable(
         radius: OndraRadius.pill,
+        keyboard: true,
         onTap: enabled ? widget.onTap : null,
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
