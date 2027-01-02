@@ -75,20 +75,8 @@ class _StarPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // 辉光：压在画面中心偏下，是「此刻」那一份窗口的光。
-    final glowCenter = Offset(size.width * 0.56, size.height * 0.62);
-    final glowRadius = size.shortestSide * (dim ? 0.5 : 0.72);
-    canvas.drawCircle(
-      glowCenter,
-      glowRadius,
-      Paint()
-        ..shader = RadialGradient(
-          colors: [
-            TimelinePalette.glow.withValues(alpha: dim ? 0.10 : 0.17),
-            TimelinePalette.glow.withValues(alpha: 0.0),
-          ],
-        ).createShader(Rect.fromCircle(center: glowCenter, radius: glowRadius)),
-    );
+    // 不再叠径向辉光：星点与窗口的层次已经由明度交代，多一层彩色光晕
+    // 会和整套单色界面打架。
 
     _paintStars(canvas, size);
   }

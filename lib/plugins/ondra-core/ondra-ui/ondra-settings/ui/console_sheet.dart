@@ -290,14 +290,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                       decoration: BoxDecoration(
                         color: s.surface,
                         borderRadius: BorderRadius.circular(OndraRadius.modal),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x2E000000), spreadRadius: 1),
-                          BoxShadow(
-                            color: Color(0x59000000),
-                            blurRadius: 48,
-                            offset: Offset(0, 16),
-                          ),
-                        ],
+                        boxShadow: OndraShadows.modal,
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(OndraRadius.modal),
@@ -457,36 +450,36 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         return OndraReveal(
           key: ValueKey(_pane),
           child: _stack([
-          if (settingsClient.applicationErrors.isNotEmpty)
-            _Section(
-              children: [
-                _Row(
-                  title: '${settingsClient.applicationErrors.length} 项设置尚未应用',
-                  desc: '查看逐项原因；保存失败不会显示为已经生效',
-                  action: _LinkText(label: '详情', onTap: _showSettingErrors),
-                  showDivider: false,
-                ),
-              ],
-            ),
-          if (_needsRestart)
-            _Section(
-              children: [
-                _Row(
-                  title: '有配置待内核重载',
-                  desc: personaClient.pendingPackChange
-                      ? '重连后切换到所选角色的对话，切回时可继续原来的聊天'
-                      : '重连后生效，已保存的记忆和互动进展会保留',
-                  action: ondraCapabilities.localSubprocess
-                      ? _LinkText(label: '重连内核', onTap: _restartKernel)
-                      : null,
-                  descMaxLines: 2,
-                  showDivider: false,
-                ),
-              ],
-            ),
-          if (_preparing)
-            Text('正在准备本机资料，完成后即可保存。', style: ondraText(14, color: s.ink60)),
-          pane,
+            if (settingsClient.applicationErrors.isNotEmpty)
+              _Section(
+                children: [
+                  _Row(
+                    title: '${settingsClient.applicationErrors.length} 项设置尚未应用',
+                    desc: '查看逐项原因；保存失败不会显示为已经生效',
+                    action: _LinkText(label: '详情', onTap: _showSettingErrors),
+                    showDivider: false,
+                  ),
+                ],
+              ),
+            if (_needsRestart)
+              _Section(
+                children: [
+                  _Row(
+                    title: '有配置待内核重载',
+                    desc: personaClient.pendingPackChange
+                        ? '重连后切换到所选角色的对话，切回时可继续原来的聊天'
+                        : '重连后生效，已保存的记忆和互动进展会保留',
+                    action: ondraCapabilities.localSubprocess
+                        ? _LinkText(label: '重连内核', onTap: _restartKernel)
+                        : null,
+                    descMaxLines: 2,
+                    showDivider: false,
+                  ),
+                ],
+              ),
+            if (_preparing)
+              Text('正在准备本机资料，完成后即可保存。', style: ondraText(14, color: s.ink60)),
+            pane,
           ]),
         );
       },
@@ -593,7 +586,8 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     final spec = ondraSettingSpec(key);
     final text = spec.textFor(mobile: ondraIsMobile);
     final desc = _wiringNote(key, text.description);
-    final diagnostic = settingsClient.developerMode && key != 'about.developerMode'
+    final diagnostic =
+        settingsClient.developerMode && key != 'about.developerMode'
         ? settingDiagnostic(key)
         : null;
     void update(Object value) =>
@@ -604,7 +598,6 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
     // 完全不相干的话」，极难查。一处翻译、一处渲染，边界才清楚。
     switch (spec.kind) {
       case OndraSettingKind.toggle:
-        final skin = OndraSkin.of(context);
         return _Row(
           title: text.label,
           desc: desc,
@@ -612,20 +605,12 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           onTap: ondraIsMobile
               ? () => update(!settingsClient.boolean(key))
               : null,
-          action: ondraIsAndroid
-              ? Switch(
-                  value: settingsClient.boolean(key),
-                  onChanged: update,
-                  activeTrackColor: skin.ink,
-                  activeThumbColor: skin.surface,
-                  inactiveTrackColor: skin.fill,
-                  inactiveThumbColor: skin.ink60,
-                  trackOutlineColor: WidgetStatePropertyAll(skin.line),
-                )
-              : OndraSwitch(
-                  value: settingsClient.boolean(key),
-                  onChanged: update,
-                ),
+          // 全平台统一用设计层开关：同一操作不再有 Material Switch 与
+          // OndraSwitch 两套尺寸/命中区。
+          action: OndraSwitch(
+            value: settingsClient.boolean(key),
+            onChanged: update,
+          ),
           showDivider: showDivider,
         );
       case OndraSettingKind.choice:
@@ -945,19 +930,24 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         if (!ondraIsAndroid) const SizedBox(height: 20),
         _Section(
           title: '人设包',
-          trailing: locked ? null : Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (personaClient.roleLimit case final limit?) ...[
-                Text(
-                  '${personaClient.packs.length} / $limit',
-                  style: ondraText(12, color: s.ink60),
+          trailing: locked
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (personaClient.roleLimit case final limit?) ...[
+                      Text(
+                        '${personaClient.packs.length} / $limit',
+                        style: ondraText(12, color: s.ink60),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
+                    _LinkText(
+                      label: '刷新列表',
+                      onTap: () => personaClient.reload(),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-              ],
-              _LinkText(label: '刷新列表', onTap: () => personaClient.reload()),
-            ],
-          ),
           children: [
             for (final pack in personaClient.packs)
               _Row(
@@ -986,10 +976,12 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
               _Row(
                 title: pack.name,
                 desc: '人设包已保留，空出名额后可用',
-                action: pack.builtIn ? null : _LinkText(
-                  label: '导出',
-                  onTap: () => _exportPersona(pack.id),
-                ),
+                action: pack.builtIn
+                    ? null
+                    : _LinkText(
+                        label: '导出',
+                        onTap: () => _exportPersona(pack.id),
+                      ),
               ),
             if (personaClient.error != null)
               _Row(title: '人设操作未完成', desc: personaClient.error),
@@ -1059,10 +1051,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
                 value: !roleInbox[active.id].muted,
                 onChanged: (enabled) async {
                   try {
-                    await roleInbox.pauseBackground?.call(
-                      active.id,
-                      !enabled,
-                    );
+                    await roleInbox.pauseBackground?.call(active.id, !enabled);
                   } on Object catch (error) {
                     if (context.mounted) {
                       OndraToast.show(context, '后台设置未保存。$error', ok: false);
@@ -1409,6 +1398,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
         _TextPromptDialog(
           title: '角色是我的…',
           hint: '例如老师、青梅竹马，最多 16 个字',
+          saveLabel: '保存关系',
           validate: (text) => PersonaRelation('custom', text.trim()).valid
               ? null
               : '请输入 1 到 16 个字的关系名称，只写身份。',
@@ -1430,6 +1420,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       _TextPromptDialog(
         title: '我的界面昵称',
         hint: '留空表示不指定',
+        saveLabel: '保存昵称',
         initialValue: _nickname,
         maxLength: 16,
       ),
@@ -1624,8 +1615,9 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
 
   Widget _permissionRow(PermissionStatus p, {required bool last}) {
     final s = OndraSkin.of(context);
+    // 已授权是正常状态，用普通文字色；只有未授权（需要处理）才用语义红。
     final (String label, Color color) = switch (p.granted) {
-      true => ('已授权', const Color(0xFF16A34A)),
+      true => ('已授权', s.ink60),
       false => ('未授权', OndraColor.danger),
       null => ('未知', s.ink45),
     };
@@ -1645,7 +1637,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
               children: [
                 Text(
                   p.name,
-                  style: ondraText(12.5, color: s.ink80, height: 18 / 12.5),
+                  style: ondraText(13, color: s.ink80, height: 18 / 13),
                 ),
                 const SizedBox(height: 1),
                 Text(
@@ -1659,10 +1651,10 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
           Text(
             label,
             style: ondraText(
-              11.5,
+              OndraType.meta,
               weight: 500,
               color: color,
-              height: 18 / 11.5,
+              height: 18 / 12,
             ),
           ),
         ],
@@ -1764,6 +1756,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
       _TextPromptDialog(
         title: '建议详情',
         hint: '具体说说你遇到的情况：做了什么、看到什么、期望什么',
+        saveLabel: '保存详情',
         initialValue: _feedbackBody,
         maxLength: 200,
         minLines: 4,
@@ -1915,7 +1908,7 @@ class _ConsoleSheetState extends State<ConsoleSheet> {
   Widget _licenseItem(OndraSkin s, String title, String body) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Text(title, style: ondraText(11.5, weight: 600, color: s.ink60)),
+      Text(title, style: ondraText(12, weight: 600, color: s.ink60)),
       const SizedBox(height: 3),
       Text(
         body,
@@ -2448,7 +2441,10 @@ class _Row extends StatelessWidget {
             ),
           ],
           if (diagnostic != null)
-            Text(diagnostic!, style: ondraText(12, color: s.ink60, height: 1.4)),
+            Text(
+              diagnostic!,
+              style: ondraText(12, color: s.ink60, height: 1.4),
+            ),
           if (value != null && value!.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(value!, style: ondraText(14, color: s.ink80, height: 1.5)),
@@ -2738,21 +2734,7 @@ class _LinkText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ondraIsMobile) return _mobileAction(context, label, onTap);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Text(
-          label,
-          style: ondraText(
-            13,
-            weight: 500,
-            color: OndraSkin.of(context).ink,
-            height: 18 / 13,
-          ),
-        ),
-      ),
-    );
+    return OndraLinkButton(label: label, fontSize: 13, onTap: onTap);
   }
 }
 
@@ -2766,27 +2748,12 @@ class _SmallPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ondraIsMobile) return _mobileAction(context, label, onTap);
-    return GestureDetector(
+    return OndraSmallButton(
+      label: label,
+      height: 28,
+      fontSize: 13,
+      filled: false,
       onTap: onTap,
-      // 不用 alignment：带 alignment 的 Container 在松约束（Align / Center 之下）
-      // 会把自己撑到父级宽度，一个胶囊按钮就会变成一条通栏黑条。
-      // 高度改由行高 + 上下内距自然得出，宽度随文字自适应。
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          color: const Color(0x0F000000),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Text(
-          label,
-          style: ondraText(
-            13,
-            weight: 500,
-            color: OndraColor.ink,
-            height: 16 / 13,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -2800,24 +2767,12 @@ class _PrimaryPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (ondraIsMobile) return _mobileAction(context, label, onTap);
-    return GestureDetector(
+    return OndraSmallButton(
+      label: label,
+      height: 36,
+      fontSize: 13,
+      filled: true,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(
-          color: OndraColor.accent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          label,
-          style: ondraText(
-            13,
-            weight: 500,
-            color: Colors.white,
-            height: 16 / 13,
-          ),
-        ),
-      ),
     );
   }
 }
@@ -2939,11 +2894,13 @@ class _TextPromptDialog extends StatefulWidget {
     this.maxLength = 200,
     this.minLines = 1,
     this.maxLines = 1,
+    this.saveLabel = '保存',
   });
 
   final String title;
   final String hint;
   final String initialValue;
+  final String saveLabel;
   final String? Function(String)? validate;
   final int maxLength;
   final int minLines;
@@ -3008,7 +2965,7 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
     if (ondraIsAndroid) {
       return AndroidSettingsForm(
         title: widget.title,
-        submitLabel: '保存',
+        submitLabel: widget.saveLabel,
         onSubmit: over || error != null
             ? null
             : () => Navigator.pop(context, input),
@@ -3022,7 +2979,7 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
       actions: [
         const OndraDialogButton(label: '取消'),
         OndraDialogButton(
-          label: '保存',
+          label: widget.saveLabel,
           filled: true,
           // 称呼可以留空，自定义身份沿用保存时的有效性检查。
           closeAfter: !over && error == null,
@@ -3156,38 +3113,22 @@ class _AvatarEditorState extends State<_AvatarEditor> {
 
 /// 头像下面那行小字：默认 45% 墨，hover 到 85%——没有下划线、没有按钮底，
 /// 它是一条说明里的动词，不是一颗按钮。
-class _AvatarLink extends StatefulWidget {
+class _AvatarLink extends StatelessWidget {
   const _AvatarLink({required this.label, required this.onTap});
 
   final String label;
   final VoidCallback onTap;
 
   @override
-  State<_AvatarLink> createState() => _AvatarLinkState();
-}
-
-class _AvatarLinkState extends State<_AvatarLink> {
-  bool _hover = false;
-
-  @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Text(
-          widget.label,
-          style: ondraText(
-            11,
-            weight: _hover ? OndraWeight.control : OndraWeight.body,
-            color: _hover ? s.ink85 : s.ink45,
-            height: 1,
-          ),
-        ),
-      ),
+    return OndraLinkButton(
+      label: label,
+      fontSize: 11,
+      fontWeight: OndraWeight.body,
+      color: s.ink45,
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      onTap: onTap,
     );
   }
 }
@@ -3405,9 +3346,7 @@ class _ModelSourceDialogState extends State<_ModelSourceDialog> {
                 probeMessage!,
                 style: ondraText(
                   ondraIsMobile ? 13 : 12,
-                  color: probeOk == true
-                      ? const Color(0xFF16A34A)
-                      : OndraColor.danger,
+                  color: probeOk == true ? s.ink60 : OndraColor.danger,
                   height: 1.5,
                 ),
               ),

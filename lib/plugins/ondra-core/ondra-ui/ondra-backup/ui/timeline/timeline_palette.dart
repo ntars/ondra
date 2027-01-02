@@ -6,9 +6,8 @@ import 'package:material_ui/material_ui.dart' hide Text;
 /// 这个应用的「一页」，它是一个**空间**——整窗接管，换成一片星场，让窗口
 /// 悬在时间里。要的是这件事，不是把浅色页面调暗。
 ///
-/// 颜色仍然只用一套：焦点辉光取 [OndraColor.sendBlue] 同一支蓝（#2F7BFF），
-/// 这是全应用唯一的彩色，用它标记「此刻选中的那一份」，含义与发送键一致——
-/// 一个不可轻率的动作。
+/// 颜色仍然只用中性深浅：焦点靠前景白底与描边区分，不再叠蓝色辉光。
+/// 应用里唯一的彩色留给发送键，时间线也不另起一套发光语言。
 class TimelinePalette {
   const TimelinePalette._();
 
@@ -23,9 +22,6 @@ class TimelinePalette {
   static const inkSoft = Color(0xB3E9EEF8);
   static const inkDim = Color(0x73E9EEF8);
   static const inkFaint = Color(0x40E9EEF8);
-
-  /// 焦点辉光。
-  static const glow = Color(0xFF2F7BFF);
 
   /// 前景窗口（被选中的那一份）。时间线里它是白的——它代表「真实存在过的
   /// 那一刻」，不该和周围的剪影一个亮度。

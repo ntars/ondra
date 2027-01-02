@@ -468,12 +468,16 @@ class _MobileConnectionState extends State<_MobileConnection> {
                         ),
                       ),
                     ),
-                    TextButton(onPressed: _retry, child: const Text('重连')),
-                    if (ondraCapabilities.modelApi)
-                      TextButton(
-                        onPressed: () => _openModelSettings(context),
-                        child: const Text('模型连接'),
+                    OndraSmallButton(label: '重连', onTap: _retry),
+                    if (ondraCapabilities.modelApi) ...[
+                      const SizedBox(width: 6),
+                      OndraLinkButton(
+                        label: '模型连接',
+                        color: s.ink60,
+                        fontSize: 13,
+                        onTap: () => _openModelSettings(context),
                       ),
+                    ],
                   ],
                 ),
         );
@@ -522,12 +526,15 @@ class _MobileEmptyChat extends StatelessWidget {
               style: ondraText(16, color: s.ink60, height: 1.6),
             ),
             if (ondraCapabilities.modelApi)
-              TextButton(
-                onPressed: () => _openModelSettings(context),
-                child: Text(
-                  '模型连接',
-                  style: ondraText(14, weight: 500, color: s.ink80),
+              OndraLinkButton(
+                label: '模型连接',
+                color: s.ink80,
+                fontSize: 14,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 10,
                 ),
+                onTap: () => _openModelSettings(context),
               ),
             const _ModelWarmupStatus(),
           ],

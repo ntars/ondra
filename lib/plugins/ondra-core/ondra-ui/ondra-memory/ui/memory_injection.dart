@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/dialog.dart';
+import '../../../../../design/format.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
@@ -47,6 +48,9 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
   bool _loading = true;
   bool _expandedInitialised = false;
   final Set<int> _expanded = <int>{};
+
+  /// 当前在同一层对话框里查看链路的事实；null 表示还在时间线列表。
+  MemoryRecord? _chain;
   String? _sessionId;
   int _request = 0;
 
@@ -114,20 +118,35 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
   }
 
   void _openChain(MemoryRecord fact) {
-    OndraDialog.show<void>(
-      context,
-      MemoryChainDialog(
-        snapshot: widget.snapshot,
-        initialId: fact.id,
-        persona: widget.persona,
-      ),
-    );
+    // 不叠第二层弹窗：同一条对话框内切到链路，左上角的返回回到时间线。
+    setState(() => _chain = fact);
   }
 
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final meta = ondraText(11, color: s.ink60, height: 1.5);
+    final chain = _chain;
+    if (chain != null) {
+      return OndraDialog(
+        title: '记忆链路',
+        width: 560,
+        content: MemoryChainDialog(
+          inline: true,
+          snapshot: widget.snapshot,
+          initialId: chain.id,
+          persona: widget.persona,
+        ),
+        actions: [
+          OndraDialogButton(
+            label: '返回时间线',
+            closeAfter: false,
+            onTap: () => setState(() => _chain = null),
+          ),
+          const OndraDialogButton(label: '关闭'),
+        ],
+      );
+    }
     final timeline = _timeline;
     final view = timeline == null
         ? null
@@ -195,8 +214,7 @@ class _MemoryInjectionDialogState extends State<MemoryInjectionDialog> {
         '已隐藏 ${view.hiddenOtherSession} 轮属于同角色其他会话的注入记录。',
       if (view.hiddenTurns > 0)
         '已隐藏 ${view.hiddenTurns} 轮旧格式记录（无法对应当前角色的可见记忆）。',
-      if (view.sessionUnfiltered)
-        '当前会话尚未就绪：以下只按角色归属，未按会话收窄。',
+      if (view.sessionUnfiltered) '当前会话尚未就绪：以下只按角色归属，未按会话收窄。',
       if (view.truncated) '日志只读了尾部，且最多显示最近 50 次注入。',
     ];
     return Column(
@@ -413,10 +431,10 @@ class _SelectedRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      12.5,
+                      13,
                       weight: 500,
                       color: s.ink,
-                      height: 18 / 12.5,
+                      height: 18 / 13,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -437,10 +455,8 @@ class _SelectedRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              '链路 →',
-              style: ondraText(11, color: s.ink45, height: 1.5),
-            ),
+            Text('链路', style: ondraText(11, color: s.ink45, height: 1.5)),
+            Glyph(Glyphs.chevronRight, size: 12, color: s.ink25),
           ],
         ),
       ),
@@ -473,10 +489,10 @@ class _DroppedRow extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      12.5,
+                      13,
                       weight: 500,
                       color: s.ink,
-                      height: 18 / 12.5,
+                      height: 18 / 13,
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -496,10 +512,8 @@ class _DroppedRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Text(
-              '链路 →',
-              style: ondraText(11, color: s.ink45, height: 1.5),
-            ),
+            Text('链路', style: ondraText(11, color: s.ink45, height: 1.5)),
+            Glyph(Glyphs.chevronRight, size: 12, color: s.ink25),
           ],
         ),
       ),
@@ -507,9 +521,5 @@ class _DroppedRow extends StatelessWidget {
   }
 }
 
-String _stamp(DateTime? at) {
-  if (at == null) return '时间未记录';
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${at.year}-${two(at.month)}-${two(at.day)}  '
-      '${two(at.hour)}:${two(at.minute)}:${two(at.second)}';
-}
+String _stamp(DateTime? at) =>
+    at == null ? '时间未记录' : ondraTimestamp(at, seconds: true);

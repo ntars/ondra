@@ -72,9 +72,9 @@ class TimelineRail extends StatelessWidget {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: ondraText(
-                                  9.5,
+                                  10,
                                   color: TimelinePalette.inkDim,
-                                  height: 12 / 9.5,
+                                  height: 12 / 10,
                                   spacing: 0.4,
                                 ),
                               ),
@@ -237,7 +237,7 @@ class _HoverTickState extends State<_HoverTick> {
                   widget.label,
                   style:
                       ondraText(
-                        widget.selected ? 11.5 : 11,
+                        widget.selected ? 12 : 11,
                         weight: widget.selected ? 500 : 330,
                         color: active
                             ? TimelinePalette.ink
@@ -279,16 +279,6 @@ class _HoverTickState extends State<_HoverTick> {
                               alpha: _hover ? 0.65 : 0.30,
                             ),
                       shape: BoxShape.circle,
-                      boxShadow: widget.selected
-                          ? [
-                              BoxShadow(
-                                color: TimelinePalette.glow.withValues(
-                                  alpha: 0.9,
-                                ),
-                                blurRadius: 8,
-                              ),
-                            ]
-                          : null,
                     ),
                   ),
                 ),
@@ -301,12 +291,12 @@ class _HoverTickState extends State<_HoverTick> {
                   overflow: TextOverflow.ellipsis,
                   style:
                       ondraText(
-                        widget.selected ? 11.5 : 11,
+                        widget.selected ? 12 : 11,
                         weight: widget.selected ? 500 : 330,
                         color: active
                             ? TimelinePalette.ink
                             : TimelinePalette.inkSoft,
-                        height: 15 / 11.5,
+                        height: 16 / 12,
                       ).copyWith(
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),

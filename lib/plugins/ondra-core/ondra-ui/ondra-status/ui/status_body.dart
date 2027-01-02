@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/text_i18n.dart';
 
+import '../../../../../design/format.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../app/i18n.dart';
 import '../../../../../design/skin.dart';
@@ -110,36 +111,36 @@ class StatusBody extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(height: gap),
-        OndraPanel(
-          title: '内核装配',
-          meta: snap == null
-              ? ''
-              : snap.bootClean
-              ? '干净'
-              : '${snap.bootErrors} 错误 · ${snap.bootWarnings} 警告',
-          padding: pad,
-          child: snap == null
-              ? const _Pending(label: '正在读数')
-              : snap.bootClean
-              ? const _Pending(label: '本次启动没有降级项')
-              : Column(
-                  children: [
-                    for (var i = 0; i < snap.bootIssues.length; i++)
-                      _IssueRow(
-                        issue: snap.bootIssues[i],
-                        last: i == snap.bootIssues.length - 1,
-                      ),
-                  ],
-                ),
-        ),
+        // 启动干净时不单独留一块「没有问题」的面板：与当前操作无关的
+        // 常驻模块只会稀释真正要看的读数；有降级项才出现。
+        if (snap == null || !snap.bootClean) ...[
+          SizedBox(height: gap),
+          OndraPanel(
+            title: '内核装配',
+            meta: snap == null
+                ? ''
+                : '${snap.bootErrors} 错误 · ${snap.bootWarnings} 警告',
+            padding: pad,
+            child: snap == null
+                ? const _Pending(label: '正在读数')
+                : Column(
+                    children: [
+                      for (var i = 0; i < snap.bootIssues.length; i++)
+                        _IssueRow(
+                          issue: snap.bootIssues[i],
+                          last: i == snap.bootIssues.length - 1,
+                        ),
+                    ],
+                  ),
+          ),
+        ],
         SizedBox(height: gap),
         Text(
           narrow
               ? '读数来自本机记忆库、会话目录、日志与备份。'
               : '读数来自本机记忆库、会话目录、日志与备份；'
                     '接入状态跟随对话内核，与所选模型提供商无关。',
-          style: ondraText(10.5, color: s.ink25, height: 15 / 10.5),
+          style: ondraText(OndraType.caption, color: s.ink25, height: 16 / 11),
         ),
       ],
     );
@@ -151,8 +152,7 @@ class StatusBody extends StatelessWidget {
 /// 宽版与窄版都要用它，所以它是自由函数，不挂在任何一个 State 上——
 /// 挂在 State 上就等于「只有那一栏能读情绪副标题」。
 String _emotionMeta(EmotionReading e) {
-  String two(int v) => v.toString().padLeft(2, '0');
-  final clock = '${two(e.at.hour)}:${two(e.at.minute)}';
+  final clock = ondraTime(e.at);
   return e.label.isEmpty ? clock : '${e.label} · $clock';
 }
 
@@ -175,14 +175,19 @@ class StatusLivePill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
+    // 只有离线（需要处理）才用带边框的胶囊提醒；在线是常态，直接一行
+    // 状态字，不再长期占一个「醒目标签」。
     return Container(
+      key: const ValueKey('status.live.pill'),
       height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      decoration: BoxDecoration(
-        color: s.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: s.lineCard),
-      ),
+      padding: EdgeInsets.symmetric(horizontal: online ? 0 : 10),
+      decoration: online
+          ? null
+          : BoxDecoration(
+              color: s.surface,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: s.lineCard),
+            ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -190,7 +195,10 @@ class StatusLivePill extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             online ? '已接入' : '未接入',
-            style: ondraText(11, color: online ? s.ink60 : s.ink45),
+            style: ondraText(
+              OndraType.caption,
+              color: online ? s.ink60 : s.ink45,
+            ),
           ),
         ],
       ),
@@ -307,7 +315,11 @@ class _Num extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: ondraText(10.5, color: s.ink30, height: 14 / 10.5),
+            style: ondraText(
+              OndraType.caption,
+              color: s.ink30,
+              height: 14 / 11,
+            ),
           ),
         ],
       ),
@@ -355,7 +367,7 @@ class _MetricRow extends StatelessWidget {
       reading.hint,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: ondraText(narrow ? 11.5 : 12, color: s.ink40, height: 16 / 12),
+      style: ondraText(OndraType.meta, color: s.ink40, height: 16 / 12),
     );
 
     return Padding(
@@ -486,10 +498,11 @@ class _NoEmotion extends StatelessWidget {
     return Container(
       height: 96,
       alignment: Alignment.center,
+      // 外层 OndraPanel 已经有卡片描边；这里只是面板里的一块浅底提示，
+      // 再套一圈边框就是两层框。
       decoration: BoxDecoration(
         color: s.canvasTint,
         borderRadius: BorderRadius.circular(OndraRadius.md),
-        border: Border.all(color: s.lineFaint),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -755,10 +768,10 @@ class _IssueRow extends StatelessWidget {
                     Text(
                       issue.scope,
                       style: ondraText(
-                        12.5,
+                        13,
                         weight: 500,
                         color: s.ink,
-                        height: 17 / 12.5,
+                        height: 18 / 13,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -778,7 +791,11 @@ class _IssueRow extends StatelessWidget {
                 child: Text(
                   issue.isError ? '错误' : '降级',
                   textAlign: TextAlign.right,
-                  style: ondraText(10.5, color: s.ink30, height: 15 / 10.5),
+                  style: ondraText(
+                    OndraType.caption,
+                    color: s.ink30,
+                    height: 16 / 11,
+                  ),
                 ),
               ),
             ],
@@ -804,7 +821,7 @@ class _SourceRow extends StatelessWidget {
     final value = source.count == 0
         ? '—'
         : source.unit == 'B'
-        ? _bytes(source.count)
+        ? ondraBytes(source.count)
         : '${source.count}${source.unit}';
 
     return Column(
@@ -830,7 +847,7 @@ class _SourceRow extends StatelessWidget {
                     Text(
                       source.lastAt == null
                           ? source.detail
-                          : '${source.detail} · 最近 ${_ago(source.lastAt!)}',
+                          : '${source.detail} · 最近 ${ondraRelative(source.lastAt!)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ondraText(11, color: s.ink40, height: 15 / 11),
@@ -846,21 +863,6 @@ class _SourceRow extends StatelessWidget {
         if (!last) Divider(height: 1, thickness: 1, color: s.lineFaint),
       ],
     );
-  }
-
-  String _ago(DateTime at) {
-    final diff = DateTime.now().difference(at);
-    if (diff.inMinutes < 1) return '刚刚';
-    if (diff.inMinutes < 60) return '${diff.inMinutes} 分钟前';
-    if (diff.inHours < 24) return '${diff.inHours} 小时前';
-    return '${diff.inDays} 天前';
-  }
-
-  String _bytes(int bytes) {
-    if (bytes < 1024) return '$bytes B';
-    final kb = bytes / 1024;
-    if (kb < 1024) return '${kb.toStringAsFixed(0)} KB';
-    return '${(kb / 1024).toStringAsFixed(1)} MB';
   }
 }
 

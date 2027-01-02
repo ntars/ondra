@@ -183,7 +183,7 @@ class OndraSection extends StatelessWidget {
 
 /// 设置行：标题 13/18、描述 12/16、右侧值 12/18。
 ///
-/// 骨架阶段已把描述从 11 抬到 12：11px 不适合承载「决定要不要动手」的说明。
+/// 描述用 [OndraType.meta]（12）：11px 不适合承载「决定要不要动手」的说明。
 class OndraSettingRow extends StatelessWidget {
   const OndraSettingRow({
     super.key,
@@ -255,9 +255,9 @@ class OndraSettingRow extends StatelessWidget {
                     maxLines: phone ? null : 2,
                     overflow: TextOverflow.ellipsis,
                     style: ondraText(
-                      phone ? 13 : 11,
+                      phone ? OndraType.body : OndraType.meta,
                       color: disabled ? s.ink25 : (phone ? s.ink60 : s.ink45),
-                      height: 14 / 11,
+                      height: phone ? 18 / 13 : 16 / 12,
                     ),
                   ),
                 ],
@@ -542,6 +542,176 @@ class OndraSmallButton extends StatelessWidget {
   }
 }
 
+/// 文字动作：列表行里的「详情 / 重连 / 查看原因」等只有一个动词的操作。
+///
+/// 之前各页各写一份 `GestureDetector + Text`：命中区大小、hover 字色、
+/// 禁用态的光标各不相同，有的还漏了 `Semantics(button: true)`。这里收口成
+/// 一个组件，桌面最小 32 高、手机由调用方传 [minHeight] 提到 44/48。
+class OndraLinkButton extends StatefulWidget {
+  const OndraLinkButton({
+    super.key,
+    required this.label,
+    this.onTap,
+    this.leading,
+    this.color,
+    this.fontSize = OndraType.body,
+    this.fontWeight = OndraWeight.control,
+    this.padding = const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+    this.minHeight = 0,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final Widget? leading;
+  final Color? color;
+  final double fontSize;
+  final int fontWeight;
+  final EdgeInsets padding;
+  final double minHeight;
+
+  @override
+  State<OndraLinkButton> createState() => _OndraLinkButtonState();
+}
+
+class _OndraLinkButtonState extends State<OndraLinkButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    final enabled = widget.onTap != null;
+    final base = widget.color ?? (enabled ? s.ink : s.ink25);
+    final fg = !enabled ? s.ink25 : (_hover ? s.ink : base);
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+      onExit: enabled ? (_) => setState(() => _hover = false) : null,
+      child: Semantics(
+        button: true,
+        enabled: enabled,
+        child: OndraPressable(
+          onTap: widget.onTap,
+          radius: OndraRadius.sm,
+          scale: false,
+          tint: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: widget.minHeight),
+            child: Padding(
+              padding: widget.padding,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.leading != null) ...[
+                    widget.leading!,
+                    const SizedBox(width: 3),
+                  ],
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ondraText(
+                        widget.fontSize,
+                        weight: widget.fontWeight,
+                        color: fg,
+                        height: 18 / widget.fontSize,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 骨架块：加载中占位，颜色取 6% 面层，不用渐变或闪烁。
+///
+/// 全应用只有这一种骨架样式。页面按加载后的真实结构摆这一块，而不是先
+/// 显示「还没有数据」再跳成内容——后者会让人误以为数据丢了。
+class OndraSkeleton extends StatelessWidget {
+  const OndraSkeleton({
+    super.key,
+    this.width,
+    this.height = 12,
+    this.radius = 6,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: s.fill,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+  }
+}
+
+/// 列表骨架：行高、行距与列表行一致，加载完成后不会整页跳动。
+class OndraSkeletonList extends StatelessWidget {
+  const OndraSkeletonList({
+    super.key,
+    this.rows = 4,
+    this.rowHeight = 52,
+    this.label = '正在读取…',
+  });
+
+  final int rows;
+  final double rowHeight;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: label,
+      liveRegion: true,
+      child: ExcludeSemantics(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < rows; i++) ...[
+              if (i > 0) const SizedBox(height: 1),
+              SizedBox(
+                height: rowHeight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 10,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const OndraSkeleton(height: 13),
+                      const SizedBox(height: 6),
+                      FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: i.isEven ? 0.64 : 0.48,
+                        child: const OndraSkeleton(height: 11),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 筛选标签：圆角 10，内距 12，选中淡蓝底 + 强调色字。
 class OndraTag extends StatelessWidget {
   const OndraTag({
@@ -710,7 +880,10 @@ class OndraField extends StatelessWidget {
   }
 }
 
-/// 无回弹、可横向滚动的滚动容器。
+/// 无回弹、可滚动的滚动容器。
+///
+/// 滚动条是叠在内容上的（Flutter `Scrollbar` 不占布局宽度），所以出现/
+/// 消失滚动条不会挤动正文或右侧按钮；页面宽度在 `showBar` 开关前后保持一致。
 class OndraScroll extends StatefulWidget {
   const OndraScroll({
     super.key,
@@ -951,14 +1124,7 @@ class OndraEmptyState extends StatelessWidget {
               width: iconSize,
               height: iconSize,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    OndraColor.accentWash,
-                    OndraColor.accent.withValues(alpha: 0.02),
-                  ],
-                ),
+                color: OndraColor.accentWash,
                 borderRadius: BorderRadius.circular(iconSize / 2),
               ),
               child: Icon(

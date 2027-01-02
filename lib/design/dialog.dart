@@ -157,8 +157,10 @@ class _ToastLayerState extends State<_ToastLayer> {
                     height: 6,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
+                      // 绿点只标真实在线状态：成功提示用中性浅色，
+                      // 失败才是语义红。
                       color: widget.ok
-                          ? const Color(0xFF4ADE80)
+                          ? const Color(0xB3FFFFFF)
                           : OndraColor.danger,
                     ),
                   ),
@@ -275,7 +277,8 @@ class OndraDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     if (ondraIsMobile) {
-      // 极矮的横屏输入法下，操作栏也必须能滚入视野。
+      // 内容区可滚，动作栏固定在底部：长日志 / 长说明不能把「关闭」
+      // 顶出屏幕；极矮的横屏下动作栏仍留在可视范围内。
       return Container(
         width: width,
         clipBehavior: Clip.antiAlias,
@@ -283,35 +286,50 @@ class OndraDialog extends StatelessWidget {
           color: s.surface,
           borderRadius: BorderRadius.circular(24),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  title,
-                  style: ondraText(19, weight: 600, color: s.ink),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: ondraText(19, weight: 600, color: s.ink),
+                      ),
+                    ),
+                    if (body != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        body!,
+                        style: ondraText(15, color: s.ink80, height: 1.55),
+                      ),
+                    ],
+                    if (content != null) ...[
+                      const SizedBox(height: 16),
+                      content!,
+                    ],
+                  ],
                 ),
               ),
-              if (body != null) ...[
-                const SizedBox(height: 10),
-                Text(body!, style: ondraText(15, color: s.ink80, height: 1.55)),
-              ],
-              if (content != null) ...[const SizedBox(height: 16), content!],
-              if (actions.isNotEmpty) ...[
-                const SizedBox(height: 20),
-                Wrap(
+            ),
+            if (actions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Wrap(
                   alignment: WrapAlignment.end,
                   spacing: 8,
                   runSpacing: 8,
                   children: actions,
                 ),
-              ],
-            ],
-          ),
+              ),
+          ],
         ),
       );
     }
@@ -321,14 +339,7 @@ class OndraDialog extends StatelessWidget {
       decoration: BoxDecoration(
         color: s.surface,
         borderRadius: BorderRadius.circular(OndraRadius.panel),
-        boxShadow: const [
-          BoxShadow(color: Color(0x2E000000), spreadRadius: 1),
-          BoxShadow(
-            color: Color(0x59000000),
-            blurRadius: 48,
-            offset: Offset(0, 16),
-          ),
-        ],
+        boxShadow: OndraShadows.modal,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -467,6 +478,7 @@ class OndraDialogButton extends StatelessWidget {
     this.danger = false,
     this.value,
     this.closeAfter = true,
+    this.enabled = true,
   });
 
   final String label;
@@ -482,13 +494,18 @@ class OndraDialogButton extends StatelessWidget {
   /// 按下后是否关闭对话框。少数按钮（如「重试」）要留在原地。
   final bool closeAfter;
 
+  /// 是否可点。禁用时保留位置与文字，但不关闭对话框、不触发回调。
+  final bool enabled;
+
   @override
   Widget build(BuildContext context) {
     return _OndraDialogButtonBody(
       label: label,
       filled: filled,
       danger: danger,
+      enabled: enabled,
       onTap: () {
+        if (!enabled) return;
         onTap?.call();
         if (closeAfter) OndraDialog.close(context, value);
       },
@@ -502,12 +519,14 @@ class _OndraDialogButtonBody extends StatefulWidget {
     required this.onTap,
     required this.filled,
     required this.danger,
+    required this.enabled,
   });
 
   final String label;
   final VoidCallback onTap;
   final bool filled;
   final bool danger;
+  final bool enabled;
 
   @override
   State<_OndraDialogButtonBody> createState() => _OndraDialogButtonBodyState();
@@ -519,21 +538,26 @@ class _OndraDialogButtonBodyState extends State<_OndraDialogButtonBody> {
   @override
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
-    final bg = widget.filled
+    final enabled = widget.enabled;
+    final bg = !enabled
+        ? s.fill
+        : widget.filled
         ? (widget.danger
               ? OndraColor.danger
               : (ondraIsMobile ? s.inverse : OndraColor.accent))
         : (_hover ? s.fillHover : Colors.transparent);
-    final fg = widget.filled
+    final fg = !enabled
+        ? s.ink25
+        : widget.filled
         ? (ondraIsMobile && !widget.danger ? s.surface : Colors.white)
         : (widget.danger ? OndraColor.danger : s.ink80);
     return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+      onExit: enabled ? (_) => setState(() => _hover = false) : null,
       child: OndraPressable(
         radius: OndraRadius.pill,
-        onTap: widget.onTap,
+        onTap: enabled ? widget.onTap : null,
         child: AnimatedContainer(
           duration: OndraMotion.durationOf(context, OndraMotion.snap),
           curve: OndraMotion.curveOf(context, OndraMotion.expo),

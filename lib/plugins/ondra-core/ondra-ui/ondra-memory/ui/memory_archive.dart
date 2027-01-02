@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/dialog.dart';
+import '../../../../../design/format.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
@@ -226,24 +227,24 @@ class _ArchiveRow extends StatelessWidget {
     final s = OndraSkin.of(context);
     final date = row.date;
     final meta = ondraText(11, color: s.ink60, height: 1.5);
-    return Column(
+    final canRestore = row.version != null && row.locked == null;
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             Expanded(
-              child: Text(
-                '${row.label}  ·  ${date.year} 年 ${date.month} 月 ${date.day} 日',
-                style: meta,
-              ),
+              child: Text('${row.label}  ·  ${ondraDate(date)}', style: meta),
             ),
-            if (row.version != null && row.locked == null)
-              OndraSmallButton(
-                label: '恢复',
-                height: 27,
-                fontSize: 12,
-                filled: false,
-                onTap: onRestore,
+            if (canRestore)
+              Text(
+                '恢复',
+                style: ondraText(
+                  12,
+                  weight: 500,
+                  color: OndraColor.accent,
+                  height: 18 / 12,
+                ),
               ),
           ],
         ),
@@ -257,6 +258,16 @@ class _ArchiveRow extends StatelessWidget {
           ),
         ],
       ],
+    );
+    // 一条归档只有一个动作（恢复）：整行可点，不再只让右侧小按钮响应。
+    if (!canRestore) return body;
+    return OndraPressable(
+      onTap: onRestore,
+      radius: OndraRadius.md,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: body,
+      ),
     );
   }
 }

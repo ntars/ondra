@@ -385,30 +385,35 @@ class _DesktopExtensions extends StatelessWidget {
     }
     if (count == 0) {
       items.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 48),
-          child: Column(
-            children: [
-              Text(
-                !plugins.loaded && entries.isEmpty
-                    ? '正在读取插件…'
-                    : searching
-                    ? '没有匹配的插件'
-                    : '暂无可用插件',
-                style: ondraText(14, weight: 500, color: s.ink80),
-              ),
-              const SizedBox(height: 8),
-              if (searching)
-                Text('试试其他关键词', style: ondraText(13, color: s.ink60))
-              else if (plugins.loaded)
-                OndraSmallButton(
-                  label: '重新加载',
-                  filled: false,
-                  onTap: plugins.load,
+        !plugins.loaded && entries.isEmpty
+            ? const Padding(
+                padding: EdgeInsets.symmetric(vertical: 4),
+                child: OndraSkeletonList(
+                  rows: 4,
+                  rowHeight: 58,
+                  label: '正在读取插件…',
                 ),
-            ],
-          ),
-        ),
+              )
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Column(
+                  children: [
+                    Text(
+                      searching ? '没有匹配的插件' : '暂无可用插件',
+                      style: ondraText(14, weight: 500, color: s.ink80),
+                    ),
+                    const SizedBox(height: 8),
+                    if (searching)
+                      Text('试试其他关键词', style: ondraText(13, color: s.ink60))
+                    else
+                      OndraSmallButton(
+                        label: '重新加载',
+                        filled: false,
+                        onTap: plugins.load,
+                      ),
+                  ],
+                ),
+              ),
       );
     }
 
@@ -433,10 +438,13 @@ class _DesktopExtensions extends StatelessWidget {
                   onChanged: onQuery,
                 ),
                 if (searching)
-                  IconButton(
-                    icon: Icon(Icons.cancel, size: 16, color: s.ink45),
+                  GlyphButton(
+                    glyph: Glyphs.close,
                     tooltip: OndraI18nScope.translate(context, '清除搜索'),
-                    onPressed: _clear,
+                    size: 30,
+                    glyphSize: 16,
+                    color: s.ink45,
+                    onTap: _clear,
                   ),
               ],
             ),
@@ -695,8 +703,6 @@ class _DesktopExtensionRow extends StatelessWidget {
                           label: t('配置{name}', {'name': title}),
                           child: OndraSmallButton(
                             label: '配置',
-                            height: 29,
-                            fontSize: 12,
                             filled: false,
                             onTap: configure,
                           ),
@@ -894,8 +900,8 @@ class _ExtensionNotice extends StatelessWidget {
       color: s.fill,
       child: Row(
         children: [
-          Icon(
-            error == null ? Icons.check_circle_outline : Icons.info_outline,
+          Glyph(
+            error == null ? Glyphs.check : Glyphs.info,
             size: 16,
             color: s.ink80,
           ),
@@ -909,14 +915,18 @@ class _ExtensionNotice extends StatelessWidget {
             ),
           ),
           if (error == null)
-            IconButton(
+            GlyphButton(
+              glyph: Glyphs.close,
               tooltip: t('关闭'),
-              icon: Icon(Icons.close, size: 16, color: s.ink60),
-              onPressed: plugins.dismissNotice,
+              size: 28,
+              glyphSize: 16,
+              color: s.ink60,
+              onTap: plugins.dismissNotice,
             )
           else
-            TextButton(
-              onPressed: () => OndraDialog.show<void>(
+            OndraLinkButton(
+              label: '详情',
+              onTap: () => OndraDialog.show<void>(
                 context,
                 OndraDialog(
                   title: '错误详情',
@@ -927,11 +937,16 @@ class _ExtensionNotice extends StatelessWidget {
                   actions: const [OndraDialogButton(label: '关闭')],
                 ),
               ),
-              child: const Text('详情'),
             ),
           if (error != null &&
               (error.contains('读取失败') || error.contains('已被其他操作修改')))
-            TextButton(onPressed: plugins.load, child: const Text('重新加载')),
+            OndraSmallButton(
+              label: '重新加载',
+              height: 28,
+              fontSize: 12,
+              filled: true,
+              onTap: plugins.load,
+            ),
         ],
       ),
     );

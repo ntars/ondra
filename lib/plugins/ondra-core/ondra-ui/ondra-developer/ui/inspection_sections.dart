@@ -56,10 +56,7 @@ class StatusInspection extends StatelessWidget {
             ),
             if (snapshot case final snap?) ...[
               _Readout('本机会话', '${snap.sessions} 个'),
-              _Readout(
-                '记忆库占用',
-                '${(snap.dbBytes / 1048576).toStringAsFixed(2)} MB',
-              ),
+              _Readout('记忆库占用', ondraBytes(snap.dbBytes)),
               if (snap.note.isEmpty)
                 _Fold(
                   title: '本机记忆库',
@@ -76,7 +73,7 @@ class StatusInspection extends StatelessWidget {
                 ),
               _Readout(
                 '备份',
-                '${snap.backupCount} 份 · ${(snap.backupBytes / 1048576).toStringAsFixed(2)} MB',
+                '${snap.backupCount} 份 · ${ondraBytes(snap.backupBytes)}',
               ),
               if (snap.bootIssues.isNotEmpty)
                 const _Hint('内核装配按最新日志往前约 5 分钟统计，重复记录合并展示，最多列出 6 项。'),
@@ -114,7 +111,7 @@ List<Widget> _runtimeValues(Map<String, dynamic> runtime) => [
       '${seconds ~/ 3600} 时 ${seconds ~/ 60 % 60} 分 ${seconds % 60} 秒',
     ),
   if (runtime['memory'] case final num bytes)
-    _Readout('内核常驻内存', '${(bytes / 1048576).toStringAsFixed(1)} MB'),
+    _Readout('内核常驻内存', ondraBytes(bytes.round())),
   if (runtime['life'] case final Map life)
     _Group(
       title: '生活与作息',

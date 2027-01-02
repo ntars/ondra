@@ -411,13 +411,21 @@ class _GroupHeader extends StatelessWidget {
               group.path,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: ondraText(10, color: s.ink25, height: 14 / 10),
+              style: ondraText(
+                OndraType.caption,
+                color: s.ink25,
+                height: 14 / 11,
+              ),
             ),
           ),
           const SizedBox(width: 6),
           Text(
             '$count 项',
-            style: ondraText(10, color: s.ink25, height: 14 / 10),
+            style: ondraText(
+              OndraType.caption,
+              color: s.ink25,
+              height: 14 / 11,
+            ),
           ),
         ],
       ),
@@ -497,7 +505,10 @@ class _MobilePluginRow extends StatelessWidget {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [description, PluginInspection(plugin: entry)],
+                    children: [
+                      description,
+                      PluginInspection(plugin: entry),
+                    ],
                   )
                 : description,
           ),
@@ -568,7 +579,7 @@ class _MobilePluginRow extends StatelessWidget {
               ],
             ),
             if (onConfigure != null)
-              TextButton(onPressed: onConfigure, child: const Text('配置')),
+              OndraLinkButton(label: '配置', onTap: onConfigure, fontSize: 13),
           ],
         ),
       ),

@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/text_i18n.dart';
@@ -181,14 +183,15 @@ class _TransferPageState extends State<TransferPage> {
           ),
           actions: [
             const OndraDialogButton(label: '取消'),
-            TextButton(
-              onPressed: selected.isEmpty
-                  ? null
-                  : () => OndraDialog.close(
-                      context,
-                      choices.where(selected.contains).toList(),
-                    ),
-              child: Text('分享所选（${selected.length}）'),
+            OndraDialogButton(
+              label: '分享所选（${selected.length}）',
+              filled: true,
+              enabled: selected.isNotEmpty,
+              closeAfter: false,
+              onTap: () => OndraDialog.close(
+                context,
+                choices.where(selected.contains).toList(),
+              ),
             ),
           ],
         ),
@@ -367,9 +370,11 @@ class _TransferPageState extends State<TransferPage> {
                       '导入会写进本机记忆库，所以动手前先存一份备份——这台机器上的东西，'
                       '应该由你决定它去哪。',
             style: ondraText(
-              ondraCapabilities.androidDocuments ? 13 : 10.5,
+              ondraCapabilities.androidDocuments
+                  ? OndraType.body
+                  : OndraType.caption,
               color: ondraCapabilities.androidDocuments ? s.ink60 : s.ink25,
-              height: 15 / 10.5,
+              height: ondraCapabilities.androidDocuments ? 19 / 13 : 16 / 11,
             ),
           ),
         ],
@@ -408,7 +413,7 @@ class _Inventory extends StatelessWidget {
               Text(
                 '本机现在有',
                 style: ondraText(
-                  11,
+                  OndraType.caption,
                   weight: 600,
                   color: s.ink40,
                   height: 14 / 11,
@@ -416,9 +421,15 @@ class _Inventory extends StatelessWidget {
               ),
               const Spacer(),
               if (busy)
-                Text('处理中…', style: ondraText(11, color: s.ink30))
+                Text(
+                  '处理中…',
+                  style: ondraText(OndraType.caption, color: s.ink30),
+                )
               else if (snap != null && snap.note.isNotEmpty)
-                Text('部分读不到', style: ondraText(11, color: s.ink30)),
+                Text(
+                  '部分读不到',
+                  style: ondraText(OndraType.caption, color: s.ink30),
+                ),
             ],
           ),
           const SizedBox(height: 12),
@@ -442,7 +453,11 @@ class _Inventory extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               snap.note,
-              style: ondraText(10.5, color: s.ink30, height: 15 / 10.5),
+              style: ondraText(
+                OndraType.caption,
+                color: s.ink30,
+                height: 16 / 11,
+              ),
             ),
           ],
         ],
@@ -479,7 +494,11 @@ class _Num extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            style: ondraText(10.5, color: s.ink30, height: 14 / 10.5),
+            style: ondraText(
+              OndraType.caption,
+              color: s.ink30,
+              height: 14 / 11,
+            ),
           ),
         ],
       ),
@@ -520,12 +539,19 @@ class _ResultStrip extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              OndraStatusDot(color: ok ? OndraColor.accent : s.ink45, size: 6),
+              OndraStatusDot(
+                color: ok ? OndraColor.accent : OndraColor.danger,
+                size: 6,
+              ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   text,
-                  style: ondraText(11.5, color: s.ink60, height: 17 / 11.5),
+                  style: ondraText(
+                    OndraType.meta,
+                    color: ok ? s.ink60 : OndraColor.danger,
+                    height: 17 / 12,
+                  ),
                 ),
               ),
             ],
@@ -539,16 +565,21 @@ class _ResultStrip extends StatelessWidget {
                     _shortPath(path!),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(10.5, color: s.ink30, height: 15 / 10.5),
+                    style: ondraText(
+                      OndraType.caption,
+                      color: s.ink30,
+                      height: 16 / 11,
+                    ),
                   ),
                 ),
                 if (onReveal != null)
-                  PredicateTap(
+                  OndraLinkButton(
+                    label: defaultTargetPlatform == TargetPlatform.macOS
+                        ? '在访达中显示'
+                        : '在文件夹中显示',
+                    fontSize: OndraType.caption,
+                    color: s.ink45,
                     onTap: onReveal!,
-                    child: Text(
-                      '在访达中显示',
-                      style: ondraText(10.5, color: s.ink45, height: 15 / 10.5),
-                    ),
                   ),
               ],
             ),
@@ -563,26 +594,5 @@ class _ResultStrip extends StatelessWidget {
     final parts = path.split('/').where((e) => e.isNotEmpty).toList();
     if (parts.length <= 3) return path;
     return '…/${parts.sublist(parts.length - 3).join('/')}';
-  }
-}
-
-/// 一个只有命中区的可点文字。抽出来是因为本页要用它两三次，
-/// 而 `GestureDetector` 包文字时最容易漏掉 `behavior: opaque`（点空隙不响应）。
-class PredicateTap extends StatelessWidget {
-  const PredicateTap({super.key, required this.onTap, required this.child});
-
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: child,
-      ),
-    );
   }
 }

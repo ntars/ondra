@@ -932,6 +932,39 @@ $_attributedLog'''
       expect(tester.takeException(), isNull);
     }, variant: desktopFormFactor);
 
+    testWidgets('召回时间线里跳记忆链路不叠第二层弹窗，并可返回时间线', (tester) async {
+      memoryHistoryLoader = (_) async => const [];
+      memoryEventLoader = ({
+        required List<String> visibleIds,
+        String? personaId,
+        String? dbPath,
+        bool? eventAnnotationsEnabled,
+      }) async => const MemoryEventSnapshot.empty();
+      await pumpDialog(
+        tester,
+        snapshot: _visibleSnapshot,
+        timeline: parseInjectionLogLines(_attributedLog.split('\n')),
+        persona: 'p1',
+        sessionId: 'ondra-1',
+      );
+      expect(find.byType(OndraDialog), findsOneWidget);
+      await tester.ensureVisible(inDialog(find.text('外婆的生日改到周六在宁波过。')));
+      await tester.pump();
+      await tester.tap(inDialog(find.text('外婆的生日改到周六在宁波过。')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(MemoryChainDialog), findsOneWidget);
+      // 仍然只有一层 OndraDialog：链路内容嵌在同一个弹窗里。
+      expect(find.byType(OndraDialog), findsOneWidget);
+      expect(find.text('返回时间线'), findsOneWidget);
+      await tester.tap(find.text('返回时间线'));
+      await tester.pump();
+      expect(find.byType(MemoryChainDialog), findsNothing);
+      expect(find.text('返回时间线'), findsNothing);
+      expect(inDialog(find.text('外婆的生日改到周六在宁波过。')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }, variant: desktopFormFactor);
+
     testWidgets('读取失败时给出降级说明', (tester) async {
       memoryInjectionLoader = () async => throw StateError('log read failed');
       await pumpPage(tester);

@@ -181,6 +181,41 @@ FontWeight ondraWeight(int w) {
   return FontWeight.w700;
 }
 
+/// 字号阶梯：同类信息共用同一档，不在页面里散落 10.5 / 11.5 这类半档。
+///
+/// caption（时间、标签、辅助读数）11、meta（说明、对话框正文）12、
+/// body（列表标题、正文）13、control（行标题、控件）14、
+/// title（面板/页面内标题）16、pageTitle（页标题）20。
+class OndraType {
+  const OndraType._();
+
+  static const double caption = 11;
+  static const double meta = 12;
+  static const double body = 13;
+  static const double control = 14;
+  static const double title = 16;
+  static const double pageTitle = 20;
+}
+
+/// 阴影只保留承载层级的两种中性投影：
+/// - [modal]：独立弹窗 / 浮层，两层中性黑，不带色相；
+/// - [paper]：纸片贴着窗口边缘的一层极淡投影。
+///
+/// 发光（带色相的彩色 shadow / glow）不进这里——它属于别的品牌语言，
+/// 「你现在看到的是哪一份」用边框和明度交代，不靠光晕。
+class OndraShadows {
+  const OndraShadows._();
+
+  static const modal = <BoxShadow>[
+    BoxShadow(color: Color(0x2E000000), spreadRadius: 1),
+    BoxShadow(color: Color(0x59000000), blurRadius: 48, offset: Offset(0, 16)),
+  ];
+
+  static const paper = <BoxShadow>[
+    BoxShadow(color: Color(0x0F000000), blurRadius: 10, offset: Offset(0, 1)),
+  ];
+}
+
 /// 字重阶梯，按语义取用，不写裸数字。
 ///
 /// 正文 330、副标/说明 380、页面标题 450、控件与列表项 500、强调 600。

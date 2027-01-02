@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../../../../design/format.dart';
 import 'memory_model.dart';
 import 'memory_types.dart';
 
@@ -96,14 +97,5 @@ String _shorten(String text) {
   return '${clean.substring(0, _labelMaxChars)}…';
 }
 
-/// 相对时间。只到「天」为止：再精确对这条记忆没有意义。
-String _recalledAt(DateTime? at) {
-  if (at == null) return '未回想';
-  final delta = DateTime.now().difference(at);
-  if (delta.inMinutes < 1) return '刚刚';
-  if (delta.inMinutes < 60) return '${delta.inMinutes} 分钟前';
-  if (delta.inHours < 24) return '${delta.inHours} 小时前';
-  if (delta.inDays < 30) return '${delta.inDays} 天前';
-  if (delta.inDays < 365) return '${delta.inDays ~/ 30} 个月前';
-  return '${delta.inDays ~/ 365} 年前';
-}
+/// 相对时间：统一走 [ondraRelative]，不在星图里另写一套时间换算。
+String _recalledAt(DateTime? at) => at == null ? '未回想' : ondraRelative(at);

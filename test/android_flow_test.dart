@@ -194,9 +194,11 @@ void main() {
     expect(usage.hitTestable(), findsNothing);
     expect(inPanel('人设管理'), findsNothing);
     expect(inPanel('模型连接'), findsNothing);
-    await tester.ensureVisible(inPanel('内核装配'));
+    // 启动干净时不再常驻「内核装配」空面板（只有降级项才显示）。
+    expect(inPanel('内核装配'), findsNothing);
+    await tester.ensureVisible(inPanel('监测源'));
     await tester.pumpAndSettle();
-    expect(inPanel('内核装配').hitTestable(), findsOneWidget);
+    expect(inPanel('监测源').hitTestable(), findsOneWidget);
     final lastReading = find.descendant(
       of: rail,
       matching: find.textContaining('缓存命中'),
@@ -823,7 +825,7 @@ void main() {
     await tester.tap(destination('设置'));
     await tester.pumpAndSettle();
     expect(shell.activeId, 'log-system');
-    expect(find.text('刷新').hitTestable(), findsOneWidget);
+    expect(find.text('刷新日志').hitTestable(), findsOneWidget);
     await select(AndroidTab.settings);
     expect(shell.settingsSection, isNull);
     expect(find.text('系统日志'), findsNothing);
@@ -1008,9 +1010,9 @@ void main() {
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       note,
     );
-    await tester.ensureVisible(find.text('保存'));
+    await tester.ensureVisible(find.text('保存详情'));
     await tester.pumpAndSettle();
-    await tap(find.text('保存'));
+    await tap(find.text('保存详情'));
     expect(find.text('界面问题'), findsOneWidget);
     expect(find.text('修改'), findsOneWidget);
     expect(find.text('保存反馈'), findsOneWidget);

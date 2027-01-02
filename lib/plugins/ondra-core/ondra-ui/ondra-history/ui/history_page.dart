@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../app/i18n.dart';
 import '../../../../../design/form_factor.dart';
+import '../../../../../design/format.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../ondra-settings/ui/settings_client.dart';
 import '../../ondra-chat/ui/message_bubble.dart';
@@ -67,14 +68,7 @@ class _HistoryOverlay extends StatelessWidget {
           decoration: BoxDecoration(
             color: s.surface,
             borderRadius: BorderRadius.circular(OndraRadius.modal),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x2E000000),
-                blurRadius: 48,
-                offset: Offset(0, 16),
-              ),
-              BoxShadow(color: Color(0x2E000000), spreadRadius: 1),
-            ],
+            boxShadow: OndraShadows.modal,
           ),
           child: Column(
             children: [
@@ -87,9 +81,12 @@ class _HistoryOverlay extends StatelessWidget {
                       style: ondraText(15, weight: 500, color: s.ink),
                     ),
                     const Spacer(),
-                    OndraIconButton(
-                      icon: Icons.close,
+                    GlyphButton(
+                      glyph: Glyphs.close,
                       tooltip: '关闭',
+                      size: 28,
+                      glyphSize: 16,
+                      color: s.ink40,
                       onTap: () => Navigator.of(context).maybePop(),
                     ),
                   ],
@@ -167,13 +164,17 @@ class _HistoryListState extends State<_RoleHistory> {
                 filled: true,
                 fillColor: s.fillFaint,
                 isDense: true,
-                prefixIcon: Icon(Icons.search, color: s.ink60),
+                prefixIcon: Glyph(Glyphs.search, size: 18, color: s.ink60),
                 suffixIcon: _search.text.isEmpty
                     ? null
-                    : IconButton(
-                        icon: const Icon(Icons.close),
+                    : GlyphButton(
+                        glyph: Glyphs.close,
                         tooltip: t('清除搜索'),
-                        onPressed: () => setState(_search.clear),
+                        size: 28,
+                        hitSize: 44,
+                        glyphSize: 18,
+                        color: s.ink60,
+                        onTap: () => setState(_search.clear),
                       ),
                 border: OutlineInputBorder(
                   borderSide: BorderSide.none,
@@ -194,15 +195,23 @@ class _HistoryListState extends State<_RoleHistory> {
               itemCount: matches.isEmpty ? 1 : matches.length,
               itemBuilder: (context, i) {
                 if (matches.isEmpty) {
+                  if (_loading) {
+                    return const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 10),
+                      child: OndraSkeletonList(
+                        rows: 5,
+                        rowHeight: 64,
+                        label: '正在读会话库',
+                      ),
+                    );
+                  }
                   return Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 56,
                     ),
                     child: Text(
-                      _loading
-                          ? '正在读会话库'
-                          : query.isNotEmpty
+                      query.isNotEmpty
                           ? '没有匹配的对话'
                           : '还没有对话记录。发出第一条消息后，可以在这里回看。',
                       textAlign: TextAlign.center,
@@ -287,22 +296,28 @@ class _HistoryListState extends State<_RoleHistory> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(
-                children: [
-                  Text(
-                    _loading ? '正在读会话库' : '还没有对话记录',
-                    style: ondraText(13, color: s.ink40),
+            _loading
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: OndraSkeletonList(
+                      rows: 5,
+                      rowHeight: 54,
+                      label: '正在读会话库',
+                    ),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 48),
+                    child: Column(
+                      children: [
+                        Text('还没有对话记录', style: ondraText(13, color: s.ink40)),
+                        const SizedBox(height: 4),
+                        Text(
+                          '在中栏说第一句话，会话就会出现在这里。',
+                          style: ondraText(11, color: s.ink25, height: 16 / 11),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _loading ? '~/.ondra/dsh/sessions' : '在中栏说第一句话，会话就会出现在这里。',
-                    style: ondraText(11, color: s.ink25, height: 16 / 11),
-                  ),
-                ],
-              ),
-            ),
           for (var i = 0; i < _items.length; i++) ...[
             if (i > 0) OndraHairline(color: s.lineFaint),
             MouseRegion(
@@ -407,18 +422,8 @@ class _HistoryListState extends State<_RoleHistory> {
     return parts.join(' · ');
   }
 
-  /// 今天 / 昨天给出时刻，更早给出日期：列表里最常看的是「刚刚那次」。
-  static String _when(DateTime t) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(t.year, t.month, t.day);
-    final hm =
-        '${t.hour.toString().padLeft(2, '0')}:'
-        '${t.minute.toString().padLeft(2, '0')}';
-    if (day == today) return '今天 $hm';
-    if (today.difference(day).inDays == 1) return '昨天 $hm';
-    return '${t.month} 月 ${t.day} 日';
-  }
+  /// 今天 / 昨天给出时刻，更早给出统一日期：统一走 [ondraWhen]。
+  static String _when(DateTime t) => ondraWhen(t);
 }
 
 /// 一份会话的只读详情：520 宽的卡片，里面是按时间排的消息流。
@@ -497,14 +502,7 @@ class _SessionDetailOverlay extends StatelessWidget {
           decoration: BoxDecoration(
             color: s.surface,
             borderRadius: BorderRadius.circular(OndraRadius.modal),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x2E000000),
-                blurRadius: 48,
-                offset: Offset(0, 16),
-              ),
-              BoxShadow(color: Color(0x2E000000), spreadRadius: 1),
-            ],
+            boxShadow: OndraShadows.modal,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -539,13 +537,13 @@ class _SessionDetailOverlay extends StatelessWidget {
                         ],
                       ),
                     ),
-                    OndraPressable(
-                      radius: OndraRadius.pill,
+                    GlyphButton(
+                      glyph: Glyphs.close,
+                      tooltip: t('关闭'),
+                      size: 28,
+                      glyphSize: 16,
+                      color: s.ink40,
                       onTap: () => Navigator.of(context).maybePop(),
-                      child: Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: Glyph(Glyphs.close, size: 16, color: s.ink40),
-                      ),
                     ),
                   ],
                 ),
@@ -609,7 +607,7 @@ class _EntryBubble extends StatelessWidget {
             ),
             child: Text(
               e.displayText,
-              style: ondraText(12.5, color: s.ink85, height: 19 / 12.5),
+              style: ondraText(13, color: s.ink85, height: 19 / 13),
             ),
           ),
         ],

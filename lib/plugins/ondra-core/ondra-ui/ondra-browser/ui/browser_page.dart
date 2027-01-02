@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart' hide Text;
+
 import '../../../../../design/text_i18n.dart';
 
 import '../../../../../design/glyph.dart';
@@ -78,7 +79,17 @@ class _BrowserPageState extends State<BrowserPage> {
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
-                      _Link(label: '‹ 返回白名单', onTap: browserClient.backToList),
+                      OndraLinkButton(
+                        label: '返回白名单',
+                        leading: Glyph(
+                          Glyphs.chevronLeft,
+                          size: 14,
+                          color: s.ink60,
+                        ),
+                        color: s.ink60,
+                        fontSize: 12,
+                        onTap: browserClient.backToList,
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -164,7 +175,7 @@ class _BrowserPageState extends State<BrowserPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    _Link(label: '加入白名单', onTap: _add),
+                    OndraLinkButton(label: '加入白名单', fontSize: 12, onTap: _add),
                   ],
                 ),
               ),
@@ -297,34 +308,14 @@ class _SiteRowState extends State<_SiteRow> {
                 ),
               ),
               const SizedBox(width: 8),
-              _Link(
+              OndraLinkButton(
                 label: '移除',
+                fontSize: 12,
+                color: s.ink60,
                 onTap: () => browserClient.remove(widget.site),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Link extends StatelessWidget {
-  const _Link({required this.label, required this.onTap});
-
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Text(
-          label,
-          style: ondraText(12, weight: 500, color: s.ink60, height: 18 / 12),
         ),
       ),
     );

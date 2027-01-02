@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/dialog.dart';
+import '../../../../../design/format.dart';
+import '../../../../../design/glyph.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
@@ -36,11 +38,16 @@ class MemoryChainDialog extends StatefulWidget {
     required this.persona,
     this.historyLoader,
     this.eventsLoader,
+    this.inline = false,
   });
 
   final MemorySnapshot snapshot;
   final String initialId;
   final String? persona;
+
+  /// 嵌入其他对话框时只画正文，不再套第二层 [OndraDialog]。
+  /// 召回时间线从条目跳到链路就是在同一个弹窗里切换内容。
+  final bool inline;
 
   /// 测试可注入；默认读本机只读版本/原话查询。
   final Future<List<MemoryVersion>> Function(String id)? historyLoader;
@@ -114,20 +121,55 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
         break;
       }
     }
-    if (record == null) {
+    Widget shell({
+      required Widget content,
+      required List<Widget> actions,
+      String? body,
+    }) {
+      if (widget.inline) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (body != null) ...[
+              Text(body, style: meta),
+              const SizedBox(height: 12),
+            ],
+            content,
+            if (_trail.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: OndraLinkButton(
+                  label: '返回上一条',
+                  minHeight: 32,
+                  onTap: _back,
+                ),
+              ),
+            ],
+          ],
+        );
+      }
       return OndraDialog(
         title: '记忆链路',
         width: 520,
+        body: body,
+        content: content,
+        actions: actions,
+      );
+    }
+
+    if (record == null) {
+      return shell(
         content: Text('这条记忆已不可见。', style: meta),
         actions: const [OndraDialogButton(label: '关闭')],
       );
     }
     final current = record;
     final links = memoryChainLinks(widget.snapshot, current.id);
-    return OndraDialog(
-      title: '记忆链路',
-      width: 520,
-      body: '按本机只读视图展示：来源原话 → 当前记忆 → 事件阶段 / 关联记忆 → 回想状态。'
+    return shell(
+      body:
+          '按本机只读视图展示：来源原话 → 当前记忆 → 事件阶段 / 关联记忆 → 回想状态。'
           '关联表示两件事会一起被想起的强弱，不等同因果。',
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -183,11 +225,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
       ),
       actions: [
         if (_trail.isNotEmpty)
-          OndraDialogButton(
-            label: '返回上一条',
-            closeAfter: false,
-            onTap: _back,
-          ),
+          OndraDialogButton(label: '返回上一条', closeAfter: false, onTap: _back),
         const OndraDialogButton(label: '关闭'),
       ],
     );
@@ -312,7 +350,9 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
           const SizedBox(height: 8),
         ],
         Text(
-          label == null ? '事件 ${member.eventId}' : '$label · 事件 ${member.eventId}',
+          label == null
+              ? '事件 ${member.eventId}'
+              : '$label · 事件 ${member.eventId}',
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: ondraText(11, weight: 500, color: s.ink80, height: 1.5),
@@ -343,10 +383,7 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
         ],
         if (hidden > 0) ...[
           const SizedBox(height: 6),
-          Text(
-            '同事件另有 $hidden 条成员不在当前可见记忆（已归档、删除或超出星图 64 条），不展开。',
-            style: meta,
-          ),
+          Text('同事件另有 $hidden 条成员不在当前可见记忆（已归档、删除或超出星图 64 条），不展开。', style: meta),
         ],
         if (showVisibilityNote) ...[
           const SizedBox(height: 6),
@@ -375,24 +412,19 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
     final latest = versions.first;
     final sources = latest.sources;
     if (sources.isEmpty) {
-      return Text(
-        '当前版本没有可核对的原话（共 ${versions.length} 个版本）。',
-        style: meta,
-      );
+      return Text('当前版本没有可核对的原话（共 ${versions.length} 个版本）。', style: meta);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          '当前第 ${latest.version} 版 · ${sources.length} 条可核对原话',
-          style: meta,
-        ),
+        Text('当前第 ${latest.version} 版 · ${sources.length} 条可核对原话', style: meta),
         for (final source in sources)
           Container(
             margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.only(left: 10),
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: s.line, width: 2)),
+              color: s.fillFaint,
+              borderRadius: BorderRadius.circular(OndraRadius.md),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -401,14 +433,13 @@ class _MemoryChainDialogState extends State<MemoryChainDialog> {
                   spacing: 8,
                   children: [
                     Text(_roleLabel(source.role), style: meta),
-                    if (source.at != null)
-                      Text(_stamp(source.at), style: meta),
+                    if (source.at != null) Text(_stamp(source.at), style: meta),
                   ],
                 ),
                 const SizedBox(height: 3),
                 Text(
                   '“${source.quote}”',
-                  style: ondraText(12.5, color: s.ink80, height: 1.55),
+                  style: ondraText(13, color: s.ink80, height: 1.55),
                 ),
               ],
             ),
@@ -461,7 +492,7 @@ class _EventMemberRow extends StatelessWidget {
               ),
               if (current) Text('当前', style: meta),
               if (member.at != null)
-                Text(_stamp(member.at), style: ondraText(10.5, color: s.ink40)),
+                Text(_stamp(member.at), style: ondraText(11, color: s.ink40)),
             ],
           ),
           const SizedBox(height: 3),
@@ -474,16 +505,19 @@ class _EventMemberRow extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    12.5,
+                    13,
                     weight: current ? 500 : 400,
                     color: s.ink,
-                    height: 18 / 12.5,
+                    height: 18 / 13,
                   ),
                 ),
               ),
               if (!current) ...[
                 const SizedBox(width: 8),
-                Text('→', style: ondraText(13, color: s.ink30, height: 1.2)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Glyph(Glyphs.chevronRight, size: 14, color: s.ink30),
+                ),
               ],
             ],
           ),
@@ -509,7 +543,7 @@ class _ChainStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final style = ondraText(11, weight: 500, color: s.ink80, height: 1.5);
-    final arrow = ondraText(11, color: s.ink25, height: 1.5);
+    Widget arrow() => Glyph(Glyphs.chevronRight, size: 12, color: s.ink25);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
@@ -523,11 +557,11 @@ class _ChainStrip extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text('起点 · 来源原话', style: style),
-          Text('→', style: arrow),
+          arrow(),
           Text('当前记忆', style: style),
-          Text('→', style: arrow),
+          arrow(),
           Text('关联 $linkCount 条', style: style),
-          Text('→', style: arrow),
+          arrow(),
           Text('回想 $hits 次', style: style),
         ],
       ),
@@ -570,10 +604,7 @@ class _FactBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          record.text,
-          style: ondraText(13.5, color: s.ink, height: 1.55),
-        ),
+        Text(record.text, style: ondraText(13.5, color: s.ink, height: 1.55)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 10,
@@ -581,7 +612,8 @@ class _FactBody extends StatelessWidget {
           children: [
             Text('类别 ${memoryKindOf(record.category).label}', style: meta),
             Text('显著度 ${record.salience.round()}', style: meta),
-            if (record.revisions > 0) Text('修订 ${record.revisions} 次', style: meta),
+            if (record.revisions > 0)
+              Text('修订 ${record.revisions} 次', style: meta),
             if (record.by.isNotEmpty)
               Text('最初署名 ${_byLabel(record.by)}', style: meta),
             if (record.createdAt != null)
@@ -648,10 +680,7 @@ class _ChainLinkRow extends StatelessWidget {
             const SizedBox(width: 8),
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                '→',
-                style: ondraText(13, color: s.ink30, height: 1.2),
-              ),
+              child: Glyph(Glyphs.chevronRight, size: 14, color: s.ink30),
             ),
           ],
         ),
@@ -674,9 +703,7 @@ class _RecallBody extends StatelessWidget {
       runSpacing: 5,
       children: [
         Text(
-          record.lastHitAt == null
-              ? '未回想'
-              : '最近回想 ${_stamp(record.lastHitAt)}',
+          record.lastHitAt == null ? '未回想' : '最近回想 ${_stamp(record.lastHitAt)}',
           style: meta,
         ),
         Text('命中 ${record.hits} 次', style: meta),
@@ -701,8 +728,4 @@ String _byLabel(String by) => switch (by) {
   _ => by,
 };
 
-String _stamp(DateTime? at) {
-  if (at == null) return '—';
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${at.year}-${two(at.month)}-${two(at.day)}  ${two(at.hour)}:${two(at.minute)}';
-}
+String _stamp(DateTime? at) => at == null ? '—' : ondraTimestamp(at);

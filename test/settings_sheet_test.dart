@@ -143,7 +143,7 @@ void main() {
     expect(inSettings('含原话'), findsNothing);
     await tester.tap(inSettings('我的界面昵称'));
     await tester.pumpAndSettle();
-    expect(find.text('保存'), findsOneWidget);
+    expect(find.text('保存昵称'), findsOneWidget);
     expect(tester.takeException(), isNull);
   }, variant: desktopFormFactor);
 }

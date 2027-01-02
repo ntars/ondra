@@ -239,13 +239,14 @@ lib/
 │  ├─ window_geometry_desktop.dart  macOS/Windows/Linux 原生侧已设好尺寸，这里只留调用点
 │  └─ version.dart               应用名、版本号、窗口基线尺寸、调试端口
 ├─ design/                       设计层：页面不写死色值与字号
-│  ├─ tokens.dart                颜色 / 圆角 / 间距 / 字重轴值
+│  ├─ tokens.dart                颜色 / 圆角 / 间距 / 字重轴值 / 字号阶梯 / 中性投影
+│  ├─ format.dart                日期时间与字节数格式（唯一实现）
 │  ├─ skin.dart                  角色名（content / shell / rail / ink / line）浅深两套
 │  ├─ theme.dart                 ThemeData：无涟漪、MiSans + 系统回退
 │  ├─ page_frame.dart            统一页框：拖拽条 + 标题行 + 滚动正文 + 白面板
 │  ├─ glyph.dart                 图标：lucide 一套 + 插件统一图标（plugin.svg）
 │  ├─ brand.dart                 品牌标记：着色 + 视觉归位
-│  ├─ primitives.dart            基元：开关 / 分段 / 设置行 / 标签 / 三圆点
+│  ├─ primitives.dart            基元：开关 / 分段 / 设置行 / 标签 / 文字动作 / 骨架 / 三圆点
 │  └─ window_frame.dart          「浮层当独立窗口」的路由封装
 └─ plugins/                      **一切能力都是 Cordis 插件**
    ├─ cordis/                    框架本体（@deepseek-ai/cordis 4.1.0，原样引入）
@@ -498,8 +499,9 @@ Stack 顶层），换成一片星场：前方那扇白窗是选中的那一刻�
 
 **第四种空：内核装配的降级。** 内核有三十多个插件，每个都可以「取不到依赖就
 转不可用」——这是刻意的设计（宁可降级也不 PENDING），代价是失败只写日志，
-界面上一点痕迹都没有。状态面板因此多了一块「内核装配」：从 `ondra-code.log`
-尾部取最近一次启动的日志窗口，把降级项摆出来（同因合并、错误在前）。
+界面上一点痕迹都没有。状态面板因此多了一块「内核装配」（仅当启动确实有降级项时显示）：从
+`ondra-code.log` 尾部取最近一次启动的日志窗口，把降级项摆出来（同因合并、
+错误在前）；启动干净时不再常驻一块「没有问题」的空面板。
 
 **本机当时读到的现象**：`memory-pool` / `snapshot` / `memory-graph`
 等十几个插件都报「存储端口缺席」，而 `store-sqlite` 自己显示「存储就绪」——
@@ -697,6 +699,33 @@ Notifier.probe = NotifierProbe();        // 系统通知
 - **空态**：一句说明「这里将来会出现什么、由谁写入」，不摆示例数据。
 - 字号：正文 12–14、说明 11、页面标题 20/600；左栏表头 48、菜单项 32/圆角 8/左内距 8、分组标题 11/700/40%。
 
+### UI 体验约定（20 条清单落地）
+
+- **列表行**：去掉左侧装饰色条（来源原话块改用浅底圆角）；单操作行整行可点
+  （日志、记忆归档、时间线入口），不再只让右侧小按钮响应。
+- **弹窗单层**：召回时间线跳到记忆链路时在同一个 `OndraDialog` 内切换内容，
+  不再叠第二层弹窗；手机端动作栏固定在底部，长正文单独滚动。
+- **文案与按钮**：按钮写清点击后的动作（保存设置 / 刷新日志 / 保存昵称），
+  去掉与标题重复的按钮文字；中英词条同步（`assets/locales/en.json`）。
+- **状态色**：绿色只标真实在线状态；已授权、保存成功、在线用中性色，
+  红 / 橙只留给异常与待处理；离线时状态胶囊才加边框提醒。
+- **发光与渐变**：空态图标底板、星图节点、发送键、时间线入口/焦点/主按钮
+  不再叠彩色辉光；投影统一走 `OndraShadows.modal` / `OndraShadows.paper`。
+- **组件复用**：`OndraLinkButton`（文字动作）、`OndraSkeleton` /
+  `OndraSkeletonList`（唯一骨架样式）、`OndraType`（字号阶梯）、
+  `OndraShadows`、`lib/design/format.dart`（`ondraTimestamp` /
+  `ondraWhen` / `ondraRelative` / `ondraBytes`）。备份、状态、记忆、历史
+  的日期与字节数全部共用这一处实现。
+- **字号**：同类信息同档（caption 11 / meta 12 / body 13 / control 14 /
+  title 16 / pageTitle 20），不在页面里散落 10.5 / 11.5 半档。
+- **骨架屏**：加载中按加载后的结构摆同一套骨架块（记忆星图、日志、历史、
+  备份、插件列表），不再先闪「还没有数据」再跳成内容。
+- **滚动条**：`OndraScroll` 的滚动条是叠加层，出现前后正文宽度不变，
+  不挤动右侧按钮；测试锁住宽度与左缘。
+- **图片**：头像与桌宠分层画布在图片加载前就占固定尺寸，加载失败也只换
+  内容不换布局。
+- **真实内容**：`?demo=1` 仅 Web 截图演示，默认关闭；空态不摆示例数据。
+
 ### 细节层：动效、光学与浮层
 
 这一层不改变布局与配色，只管「用起来是否像一件成品」：
@@ -766,7 +795,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 | 记忆星图 | 完成；读 `~/.ondra/user/ondra.db` 的 `v_memory_active` / `v_link_all` 等只读视图（走 `sqlite3 -json`，不引原生包），坐标按 id 哈希确定性排布；「记忆链路」只读串起来源原话（`v_memory_versions` / `v_memory_sources`）→ 事实（`v_fact_all` 统计）→ 关联依据（`v_link_all` 关系/权重/命中）→ 回想，并支持点开相邻事实追踪；「事件阶段」读 `v_event_members` / `v_event_member_annotations` 只读视图，展示主事件与其他事件归属（一条事实可属于多个事件，主键 `(fact_id, event_id)` + `is_primary`）、各事件阶段、可见成员顺序与可选标注，旧单主键 SQLite 库由内核 ensure 事务迁移，开关关闭/旧库缺表缺列/旧视图缺 `is_primary` 时说明降级；「召回时间线」读 `~/.ondra/logs/ondra-code.log` 的 `inject.budget/seg/src/drop` 记账；新格式预算行带 `session/persona`，按当前角色/会话严格归属，旧格式明确标注并按可见事实降级，展示每轮选入/未装入原因并可跳回记忆链路；群聊回看与窗口 scope 已接读写两侧、通道桥接与群窗口通道一致性（读取侧：会话元数据 → prompt-inject `scope` → memory-recall `loadCorpus` / 索引缓存键带 scope，群窗口可见本群 + 默认三档，隐藏有计数与降级说明；写入侧：intake 解析会话元数据并把 scope/groupId 传给 extract，extract 在 `allowGroup=true` 时写 `scope='group'` + `scopeGroup`，默认 `group-chatter` 拒绝，缺失/非法群 id 拒绝写入，判重/承诺/待办继承 scope；通道桥接：bot-core/ondra-dialogue 通道回合经 prompt-inject `request.context` scope 注入并入 `tail`，注入账写新格式 session/persona，成功收尾后 fire-and-forget 交 memory-intake（带真实 threadKey 元数据、同轮去重、群聊受 allowGroup 红线），失败/中止不写；群窗口通道：向量 `vector_doc` 带 scope 列并按窗口过滤检索、recognition 按窗口分键建索引、humanlike 固定回忆/勾起/联想按窗口过滤，旧数据保守降级；承诺/待办表补 `scope`/`scope_group` 列，提醒与待办读取按窗口隔离、桌面默认与唤醒视图排除群约定；成员级权限、`private` 档内按会话区分、通道会话召回时间线视角与群窗口语境因子粗档比较待扩展）；定义与剩余项见 `docs/memory-chain.md` |
 | 三类日志 | 完成；对话→`transport.log`、插件→`ondra-code.log`、系统→`window.log`，从尾部倒读 200 行，UTF-8 解码 |
 | 备份还原 | **完成**：内容寻址对象库（`~/.ondra/backups`），本机实测 32 个文件 / 437 KB：第二份快照与第一份内容全同，新增 0 字节；恢复前自动存底、只覆盖不删除；超额裁剪 + 孤儿对象回收 | 
-| 时间线（备份回看） | 完成：整窗接管的纵深界面，星场 + 快照窗堆叠 + 右侧时间轴，滚轮 / ↑↓ 穿梭、`⏎` 恢复、`esc` 退出。**不叫「时间机器」**，避免与 Apple 的商标撞名 |
+| 时间线（备份回看） | 完成：整窗接管的纵深界面，星场 + 快照窗堆叠 + 右侧时间轴，滚轮 / 上下键穿梭、回车恢复、Esc 退出。**不叫「时间机器」**，避免与 Apple 的商标撞名 |
 | 导入导出 | **完成**：记忆导出 Markdown / JSON（真读 `memory_fact` + `memory_link`）、人设与偏好导出成目录、整包导出复用备份引擎；导入会**真写库**，写前自动存底，id + 文本双重去重（本机实测：10 条记忆 / 55 条原文，导出 JSON 3.7 KB；原样导回两次都是 0 新增、10 条跳过，库里仍是 10 条） |
 | 状态面板 | **完成**：记忆 / 活跃 / 沉淀三条体征、情绪两条轴、三份日志作监测源、网关 `127.0.0.1:3425` 探活，外加「内核装配」体检（读最近一次启动日志里的降级项，同因合并、错误在前）。零数据时说的是「情绪还没有第一次落定」，不是「等待数据源接入」 |
 | 插件（TS 源码） | `plugin-profile/` 固化当前插件包；`initialize` 实测通过；`tool/typecheck_plugins.sh` 做类型自检 |
@@ -778,7 +807,7 @@ Notifier.probe = NotifierProbe();        // 系统通知
 
 ```sh
 flutter analyze
-flutter test                    # 1049 通过 / 64 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
+flutter test                    # 1067 通过 / 64 跳过，含 dsh 子进程集成测试、备份引擎与导入导出真目录读写、状态读数、时间线键盘导航、光学补偿、渐隐梯度、右栏动画与装配层开关
 tool/typecheck_plugins.sh       # 插件源码类型自检（stub 版 cordis 声明）
 node tool/benchmark.mjs         # Dart 侧无头启动/切页帧耗时基线（见 docs/performance.md）
 node tool/boot_settle_probe.mjs # 启动时序补丁的最小验证（慢存储 → 重启 → 拿到依赖）

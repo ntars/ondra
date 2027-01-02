@@ -9,6 +9,7 @@ import '../../../../../design/dialog.dart';
 import '../../../../../design/primitives.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
+import '../../../../../design/tokens.dart';
 import '../../ondra-settings/ui/profile_config.dart';
 import '../../contracts/plugin_config_catalog.dart';
 import 'plugin_config_files.dart';
@@ -239,13 +240,17 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
                   _row(field),
             ],
           ],
-          if (_error != null) Text(_error!, style: TextStyle(color: skin.ink)),
+          if (_error != null)
+            Text(
+              _error!,
+              style: const TextStyle(color: OndraColor.danger, height: 1.4),
+            ),
         ],
       ),
       actions: [
         const OndraDialogButton(label: '取消'),
         OndraDialogButton(
-          label: _saving ? '保存中…' : '保存',
+          label: _saving ? '保存中…' : '保存设置',
           filled: true,
           closeAfter: false,
           onTap: _save,
@@ -286,7 +291,7 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
     }
     if (field.kind == PluginValueKind.choice) {
       // 桌面弹窗在根 Overlay 中，Navigator 的下拉菜单可能被它遮挡。
-      // 选项直接在当前弹窗里按可用宽度换行，选中后仍由「保存」统一提交。
+      // 选项直接在当前弹窗里按可用宽度换行，选中后仍由「保存设置」统一提交。
       final skin = OndraSkin.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -355,7 +360,9 @@ class _PluginConfigDialogState extends State<PluginConfigDialog> {
         suffixIcon: picker
             ? TextButton(
                 onPressed: _saving ? null : () => _pick(field),
-                child: const Text('选择'),
+                child: Text(
+                  field.kind == PluginValueKind.directory ? '选择文件夹' : '选择文件',
+                ),
               )
             : secret && _hasCredential(field.key)
             ? TextButton(

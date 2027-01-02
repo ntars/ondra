@@ -77,12 +77,12 @@ void main() {
     await choose(tester, '慢');
     await choose(tester, '高级设置');
     await tester.enterText(size, '9');
-    await choose(tester, '保存');
+    await choose(tester, '保存设置');
     expect(find.textContaining('10–120'), findsOneWidget);
     expect(ReplyWait.read(), ReplyWait.brief);
     expect(readPluginConfigField('ondra-rhythm', 'maxCharsPerMessage'), '40');
     await tester.enterText(size, '24');
-    await choose(tester, '保存');
+    await choose(tester, '保存设置');
     expect(ReplyWait.read(), ReplyWait.patient);
     expect(readPluginConfigField('ondra-rhythm', 'maxMessages'), '2');
     expect(readPluginConfigField('ondra-rhythm', 'max-messages'), isNull);
@@ -105,7 +105,7 @@ void main() {
     await choose(tester, '3 条');
     expect(selected(tester, '适中'), isTrue);
     await choose(tester, '立即');
-    await choose(tester, '保存');
+    await choose(tester, '保存设置');
     expect(ReplyWait.read(), ReplyWait.immediate);
     expect(readPluginConfigField('ondra-rhythm', 'enable'), 'true');
     expect(readPluginConfigField('ondra-rhythm', 'maxMessages'), '3');
@@ -123,7 +123,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(night, findsNothing);
     await choose(tester, '整条');
-    await choose(tester, '保存');
+    await choose(tester, '保存设置');
     expect(readPluginConfigField('ondra-rhythm', 'enable'), 'false');
     expect(readPluginConfigField('ondra-rhythm', 'maxMessages'), '1');
     expect(ReplyWait.read(), ReplyWait.brief);
@@ -139,7 +139,7 @@ void main() {
     expect(selected(tester, '4 条'), isTrue);
     await choose(tester, '耐心等 5 秒');
     await choose(tester, '整条');
-    await choose(tester, '保存');
+    await choose(tester, '保存设置');
     expect(replyMessageLimit, 1);
 
     expect(setReplySplitting(true).ok, isTrue);
@@ -174,7 +174,7 @@ void main() {
     expect(tester.widget<TextField>(interval).controller!.text, '30');
     await tester.tap(find.text('1 次'));
     await tester.enterText(interval, '120');
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.text('保存设置'));
     await tester.pumpAndSettle();
     expect(readPluginConfigField(id, 'profile'), 'slow');
     expect(readPluginConfigField(id, 'minIntervalMinutes'), '120');
@@ -225,14 +225,14 @@ void main() {
       expect(profile.readAsStringSync(), before);
       await open();
       await tap('明显时才表现');
-      await tap('保存');
+      await tap('保存设置');
       expect(find.byType(PluginConfigDialog), findsNothing);
       expect(readPluginConfigField('ondra-emotion', 'expressLevel'), 'open');
       expect(readPluginConfigField('ondra-emotion', 'breath'), 'true');
       await open();
       expect(selected('明显时才表现'), isTrue);
       await tap('有起伏就表现');
-      await tap('保存');
+      await tap('保存设置');
       expect(readPluginConfigField('ondra-emotion', 'expressLevel'), 'subtle');
     },
     variant: const TargetPlatformVariant({
@@ -260,7 +260,7 @@ void main() {
       find.widgetWithText(TextField, '桥接令牌'),
       'fixture-only-token',
     );
-    await tester.tap(find.text('保存'));
+    await tester.tap(find.text('保存设置'));
     await tester.pumpAndSettle();
 
     final ref = readPluginConfigField('bot-wechat-claw', 'tokenRef');

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../design/dialog.dart';
+import '../../../../../design/format.dart';
 import '../../../../../design/skin.dart';
 import '../../../../../design/text_i18n.dart';
 import '../../../../../design/tokens.dart';
@@ -68,7 +69,9 @@ class _MemoryHistoryDialogState extends State<MemoryHistoryDialog> {
             return Text('暂时读不到变更记录。', style: ondraText(12, color: s.ink60));
           }
           final versions = snapshot.data ?? const [];
-          if (versions.isEmpty || widget.persona != currentMemoryPersona || _sessionId != currentMemorySessionId) {
+          if (versions.isEmpty ||
+              widget.persona != currentMemoryPersona ||
+              _sessionId != currentMemorySessionId) {
             return Text('这条记忆已不可见。', style: ondraText(12, color: s.ink60));
           }
           return Column(
@@ -138,9 +141,10 @@ class _VersionDetail extends StatelessWidget {
         for (final source in version.sources)
           Container(
             margin: const EdgeInsets.only(top: 10),
-            padding: const EdgeInsets.only(left: 10),
+            padding: const EdgeInsets.fromLTRB(10, 0, 10, 0),
             decoration: BoxDecoration(
-              border: Border(left: BorderSide(color: s.line, width: 2)),
+              color: s.fillFaint,
+              borderRadius: BorderRadius.circular(OndraRadius.md),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -161,7 +165,7 @@ class _VersionDetail extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '“${source.quote}”',
-                  style: ondraText(12.5, color: s.ink80, height: 1.55),
+                  style: ondraText(13, color: s.ink80, height: 1.55),
                 ),
               ],
             ),
@@ -171,7 +175,4 @@ class _VersionDetail extends StatelessWidget {
   }
 }
 
-String _stamp(DateTime at) {
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${at.year}-${two(at.month)}-${two(at.day)}  ${two(at.hour)}:${two(at.minute)}';
-}
+String _stamp(DateTime at) => ondraTimestamp(at);

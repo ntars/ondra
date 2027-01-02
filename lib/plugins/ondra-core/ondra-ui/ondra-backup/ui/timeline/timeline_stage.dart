@@ -323,9 +323,9 @@ class _TimelineStageState extends State<TimelineStage> {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: ondraText(
-                    10.5,
+                    11,
                     color: TimelinePalette.inkDim,
-                    height: 14 / 10.5,
+                    height: 14 / 11,
                   ),
                 ),
               ],
@@ -462,7 +462,7 @@ class _TimelineStageState extends State<TimelineStage> {
                     height: 5,
                     decoration: BoxDecoration(
                       color: _messageOk
-                          ? TimelinePalette.glow
+                          ? TimelinePalette.inkSoft
                           : OndraColor.warning,
                       shape: BoxShape.circle,
                     ),
@@ -473,11 +473,11 @@ class _TimelineStageState extends State<TimelineStage> {
                       _message,
                       maxLines: 2,
                       style: ondraText(
-                        11.5,
+                        12,
                         color: _messageOk
                             ? TimelinePalette.inkSoft
                             : OndraColor.warning,
-                        height: 16 / 11.5,
+                        height: 16 / 12,
                       ),
                     ),
                   ),
@@ -514,7 +514,7 @@ class _TimelineStageState extends State<TimelineStage> {
                 ),
                 const SizedBox(width: 12),
                 Text(
-                  '↑↓ 或滚轮切换 · ⏎ 恢复 · esc 退出',
+                  '上下键或滚轮切换 · 回车恢复 · Esc 退出',
                   style: ondraText(
                     10,
                     color: TimelinePalette.inkFaint,
@@ -686,15 +686,7 @@ class _PrimaryActionState extends State<_PrimaryAction> {
                 ? (_hover ? Colors.white : const Color(0xFFEDF1F8))
                 : Colors.white.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(OndraRadius.md),
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: TimelinePalette.glow.withValues(alpha: 0.35),
-                      blurRadius: 18,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
+            // 主按钮不发光：深色场景靠白底与字重就能突出。
           ),
           child: Text(
             widget.label,

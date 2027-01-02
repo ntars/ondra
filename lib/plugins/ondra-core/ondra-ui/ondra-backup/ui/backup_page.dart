@@ -335,7 +335,7 @@ class _BackupPageState extends State<BackupPage> {
           Text(
             '备份包括人设、记忆、对话和偏好，不含插件代码与密钥。恢复时会暂停对话，先备份当前资料，再写入所选快照。快照之外的文件会保留。',
             style: ondraText(
-              ondraCapabilities.androidDocuments ? 13 : 10.5,
+              ondraCapabilities.androidDocuments ? 13 : 11,
               color: s.ink60,
               height: 1.5,
             ),
@@ -348,12 +348,10 @@ class _BackupPageState extends State<BackupPage> {
   List<Widget> _records(BackupOverview? overview) {
     final s = OndraSkin.of(context);
     if (overview == null) {
-      return [
+      return const [
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 32),
-          child: Center(
-            child: Text('正在读取快照…', style: ondraText(12, color: s.ink30)),
-          ),
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: OndraSkeletonList(rows: 3, rowHeight: 54, label: '正在读取快照…'),
         ),
       ];
     }
@@ -401,8 +399,9 @@ class _BackupPageState extends State<BackupPage> {
 
 /// 进时间线的入口卡：一片小星空 + 三张退远的窗口。
 ///
-/// 它先把「里面长什么样」交代清楚，再让人点进去——一个纯文字的「进入时间线」
-/// 按钮不会让人期待一个星场。
+/// 整张卡就是入口（悬停变色、可点击），不再在卡里重复写一个
+/// 「进入时间线」按钮：标题已经说明它是什么，右下角用同一套 chevron 图标
+/// 交代「还可以进去」。
 class _TimelineEntry extends StatefulWidget {
   const _TimelineEntry({
     required this.count,
@@ -437,15 +436,6 @@ class _TimelineEntryState extends State<_TimelineEntry> {
           decoration: BoxDecoration(
             color: TimelinePalette.voidTop,
             borderRadius: BorderRadius.circular(OndraRadius.xl),
-            boxShadow: [
-              BoxShadow(
-                color: TimelinePalette.glow.withValues(
-                  alpha: _hover ? 0.30 : 0.16,
-                ),
-                blurRadius: _hover ? 22 : 14,
-                offset: const Offset(0, 4),
-              ),
-            ],
           ),
           child: Stack(
             children: [
@@ -489,9 +479,9 @@ class _TimelineEntryState extends State<_TimelineEntry> {
                             ? '还没有过去可看，先存一份'
                             : '${widget.count} 个时刻 · 最近 ${backupWhen(widget.last ?? DateTime.now())}',
                         style: ondraText(
-                          10.5,
+                          OndraType.caption,
                           color: TimelinePalette.inkDim,
-                          height: 15 / 10.5,
+                          height: 15 / 11,
                         ),
                       ),
                     ),
@@ -501,36 +491,27 @@ class _TimelineEntryState extends State<_TimelineEntry> {
               Positioned(
                 left: 16,
                 bottom: 16,
-                child: Container(
-                  height: 26,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: _hover ? 0.18 : 0.10),
-                    borderRadius: BorderRadius.circular(OndraRadius.md),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.16),
+                child: Semantics(
+                  button: true,
+                  label: '进入时间线',
+                  child: Container(
+                    width: 28,
+                    height: 28,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(
+                        alpha: _hover ? 0.20 : 0.10,
+                      ),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
                     ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '进入时间线',
-                        style: ondraText(
-                          11,
-                          weight: 500,
-                          color: TimelinePalette.ink,
-                          height: 15 / 11,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Glyph(
-                        Glyphs.chevronRight,
-                        size: 12,
-                        color: TimelinePalette.ink,
-                      ),
-                    ],
+                    child: const Glyph(
+                      Glyphs.chevronRight,
+                      size: 14,
+                      color: TimelinePalette.ink,
+                    ),
                   ),
                 ),
               ),
@@ -578,14 +559,7 @@ class _MiniWindow extends StatelessWidget {
                     ? const Color(0x99FFFFFF)
                     : Colors.white.withValues(alpha: 0.24),
               ),
-              boxShadow: front
-                  ? [
-                      BoxShadow(
-                        color: TimelinePalette.glow.withValues(alpha: 0.40),
-                        blurRadius: 16,
-                      ),
-                    ]
-                  : null,
+              // 预览窗只用描边分层，不加发光。
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -791,9 +765,9 @@ class _MessageStrip extends StatelessWidget {
             child: Text(
               text,
               style: ondraText(
-                11.5,
+                OndraType.meta,
                 color: ok ? s.ink60 : OndraColor.danger,
-                height: 16 / 11.5,
+                height: 16 / 12,
               ),
             ),
           ),
@@ -858,7 +832,11 @@ class _SnapshotRowState extends State<_SnapshotRow> {
               ),
               child: Text(
                 b.trigger.label,
-                style: ondraText(10, color: s.ink45, height: 16 / 10),
+                style: ondraText(
+                  OndraType.caption,
+                  color: s.ink45,
+                  height: 16 / 11,
+                ),
               ),
             ),
           ],
@@ -952,31 +930,13 @@ class _RowAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = OndraSkin.of(context);
     final compact = _compactBackup(context);
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: enabled ? onTap : null,
-        behavior: HitTestBehavior.opaque,
-        child: Container(
-          constraints: compact ? const BoxConstraints(minHeight: 48) : null,
-          alignment: compact ? Alignment.center : null,
-          padding: EdgeInsets.symmetric(
-            horizontal: compact ? 10 : 5,
-            vertical: 4,
-          ),
-          child: Text(
-            label,
-            style: ondraText(
-              compact ? 14 : 12,
-              color: !enabled
-                  ? s.ink20
-                  : primary
-                  ? OndraColor.accent
-                  : s.ink45,
-            ),
-          ),
-        ),
-      ),
+    return OndraLinkButton(
+      label: label,
+      onTap: enabled ? onTap : null,
+      fontSize: compact ? OndraType.control : OndraType.meta,
+      color: primary ? OndraColor.accent : s.ink45,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 5, vertical: 4),
+      minHeight: compact ? 48 : 0,
     );
   }
 }

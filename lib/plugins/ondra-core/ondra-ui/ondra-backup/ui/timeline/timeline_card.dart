@@ -52,15 +52,9 @@ class TimelineCard extends StatelessWidget {
                 ? (_isNow ? TimelinePalette.nowEdge : const Color(0x99FFFFFF))
                 : TimelinePalette.ghostLine,
           ),
+          // 只保留中性投影承载前后层次；去掉蓝色辉光，焦点靠白底与描边区分。
           boxShadow: focused
               ? [
-                  // 辉光不是装饰：它标出「你现在看到的是哪一份」，
-                  // 而身后的影子再暗也不会被误认成焦点。
-                  BoxShadow(
-                    color: TimelinePalette.glow.withValues(alpha: 0.34),
-                    blurRadius: 34,
-                    spreadRadius: 1,
-                  ),
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.45),
                     blurRadius: 26,
@@ -306,9 +300,9 @@ class _FrontBody extends StatelessWidget {
                             child: Text(
                               '文件',
                               style: ondraText(
-                                9.5,
+                                10,
                                 color: const Color(0x66000000),
-                                height: 13 / 9.5,
+                                height: 13 / 10,
                                 spacing: 0.4,
                               ),
                             ),
@@ -329,9 +323,9 @@ class _FrontBody extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: ondraText(
-              10.5,
+              11,
               color: const Color(0x8A000000),
-              height: 14 / 10.5,
+              height: 14 / 11,
             ),
           ),
         ),
@@ -360,8 +354,8 @@ class _NowHint extends StatelessWidget {
         style: TextStyle(
           fontFamily: ondraFontFamily,
           fontFamilyFallback: ondraFontFallback,
-          fontSize: 11.5,
-          height: 19 / 11.5,
+          fontSize: 12,
+          height: 19 / 12,
           color: const Color(0x73000000),
         ),
       ),
@@ -382,18 +376,12 @@ class _Tag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: isNow
-            ? const Color(0x0F000000)
-            : TimelinePalette.glow.withValues(alpha: 0.12),
+        color: isNow ? const Color(0x0F000000) : const Color(0x14000000),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         label,
-        style: ondraText(
-          10,
-          color: isNow ? const Color(0x73000000) : const Color(0xFF1F5FD0),
-          height: 14 / 10,
-        ),
+        style: ondraText(10, color: const Color(0x99000000), height: 14 / 10),
       ),
     );
   }
@@ -452,9 +440,9 @@ class _FileRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ondraText(
-                10.5,
+                11,
                 color: const Color(0x8A000000),
-                height: 14 / 10.5,
+                height: 14 / 11,
               ),
             ),
           ),
@@ -466,9 +454,9 @@ class _FileRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                10.5,
+                11,
                 color: const Color(0x66000000),
-                height: 14 / 10.5,
+                height: 14 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
@@ -498,9 +486,9 @@ class _GroupRow extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ondraText(
-                11.5,
+                12,
                 color: const Color(0xC7000000),
-                height: 16 / 11.5,
+                height: 16 / 12,
               ),
             ),
           ),
@@ -527,9 +515,9 @@ class _GroupRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                10.5,
+                11,
                 color: const Color(0x73000000),
-                height: 16 / 10.5,
+                height: 16 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),
@@ -540,9 +528,9 @@ class _GroupRow extends StatelessWidget {
               textAlign: TextAlign.right,
               maxLines: 1,
               style: ondraText(
-                10.5,
+                11,
                 color: const Color(0x73000000),
-                height: 16 / 10.5,
+                height: 16 / 11,
               ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ),

@@ -531,13 +531,7 @@ class _Paper extends StatelessWidget {
         // 投影画在裁剪之外，否则会被自己的圆角切掉，纸看起来就不浮了。
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, 1),
-            ),
-          ],
+          boxShadow: OndraShadows.paper,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius),

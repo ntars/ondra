@@ -6,6 +6,7 @@ import '../../ondra-settings/ui/settings_client.dart';
 import '../../ondra-developer/ui/inspection_views.dart';
 import 'log_source.dart';
 import 'log_types.dart';
+import '../../../../../design/dialog.dart';
 import '../../../../../design/motion.dart';
 import '../../../../../design/page_frame.dart';
 import '../../../../../design/primitives.dart';
@@ -150,7 +151,8 @@ class _LogPageState extends State<LogPage> {
       title: widget.kind.title,
       subtitle: widget.kind.subtitle,
       actions: [
-        if (!_advanced) TextButton(onPressed: _load, child: const Text('刷新')),
+        if (!_advanced)
+          OndraSmallButton(label: '刷新日志', filled: false, onTap: _load),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -193,22 +195,28 @@ class _LogPageState extends State<LogPage> {
             if (_error != null)
               Text(_error!, style: ondraText(12, color: OndraColor.danger)),
             if (entries.isEmpty && _error == null)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 48),
-                child: Column(
-                  children: [
-                    Text(
-                      _loaded ? '没有匹配的日志' : '正在读取…',
-                      style: ondraText(13, color: s.ink40),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      widget.kind.emptyHint,
-                      style: ondraText(11, color: s.ink25),
-                    ),
-                  ],
-                ),
-              )
+              _loaded
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 48),
+                      child: Column(
+                        children: [
+                          Text('没有匹配的日志', style: ondraText(13, color: s.ink40)),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.kind.emptyHint,
+                            style: ondraText(11, color: s.ink25),
+                          ),
+                        ],
+                      ),
+                    )
+                  : const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: OndraSkeletonList(
+                        rows: 4,
+                        rowHeight: 58,
+                        label: '正在读取日志…',
+                      ),
+                    )
             else
               for (var i = 0; i < entries.length; i++) ...[
                 if (i > 0) OndraHairline(color: s.lineFaint),
@@ -243,104 +251,111 @@ class _LogRowState extends State<_LogRow> {
     final e = widget.entry;
 
     return MouseRegion(
-      cursor: SystemMouseCursors.basic,
+      cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
-      child: AnimatedContainer(
-        duration: OndraMotion.durationOf(context, OndraMotion.snap),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        decoration: BoxDecoration(
-          color: _hover ? s.fillHover : Colors.transparent,
-          borderRadius: BorderRadius.circular(OndraRadius.md),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox(
-              // 58 是「10:24:31」在 11 号等宽数字下不折行的最小宽度；
-              // 50 会让最后一位被挤到第二行。
-              width: 58,
-              child: Text(
-                e.time,
-                maxLines: 1,
-                softWrap: false,
-                // 等宽数字：时间列不抖，扫读时才顺。
-                style: ondraText(
-                  11,
-                  color: s.ink40,
-                  height: 18 / 11,
-                ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      if (e.level != LogLevel.info) ...[
-                        OndraStatusDot(color: e.level.color, size: 5),
-                        const SizedBox(width: 6),
-                      ],
-                      Flexible(
-                        child: Text(
-                          e.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: ondraText(
-                            13,
-                            weight: e.level == LogLevel.error ? 600 : 500,
-                            color: s.ink,
-                            height: 18 / 13,
-                          ),
-                        ),
+      child: OndraPressable(
+        radius: OndraRadius.md,
+        onTap: () => _showFull(context),
+        child: AnimatedContainer(
+          duration: OndraMotion.durationOf(context, OndraMotion.snap),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          decoration: BoxDecoration(
+            color: _hover ? s.fillHover : Colors.transparent,
+            borderRadius: BorderRadius.circular(OndraRadius.md),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                // 58 是「10:24:31」在 11 号等宽数字下不折行的最小宽度；
+                // 50 会让最后一位被挤到第二行。
+                width: 58,
+                child: Text(
+                  e.time,
+                  maxLines: 1,
+                  softWrap: false,
+                  // 等宽数字：时间列不抖，扫读时才顺。
+                  style: ondraText(11, color: s.ink40, height: 18 / 11)
+                      .copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      if (e.tag != null) ...[
-                        const SizedBox(width: 6),
-                        _Tag(label: e.tag!),
-                      ],
-                    ],
-                  ),
-                  if (e.detail.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      e.detail,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: ondraText(12, color: s.ink60, height: 17 / 12),
-                    ),
-                  ],
-                  TextButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('日志全文'),
-                        content: SizedBox(
-                          width: 560,
-                          child: SingleChildScrollView(
-                            child: SelectableText(
-                              '${e.time} · ${e.level.label}'
-                              '${e.tag == null ? '' : ' · ${e.tag}'}\n\n'
-                              '${e.title}${e.detail.isEmpty ? '' : '\n${e.detail}'}',
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (e.level != LogLevel.info) ...[
+                          OndraStatusDot(color: e.level.color, size: 5),
+                          const SizedBox(width: 6),
+                        ],
+                        Flexible(
+                          child: Text(
+                            e.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ondraText(
+                              13,
+                              weight: e.level == LogLevel.error ? 600 : 500,
+                              color: s.ink,
+                              height: 18 / 13,
                             ),
                           ),
                         ),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            child: const Text('关闭'),
-                          ),
+                        if (e.tag != null) ...[
+                          const SizedBox(width: 6),
+                          _Tag(label: e.tag!),
                         ],
+                      ],
+                    ),
+                    if (e.detail.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        e.detail,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ondraText(12, color: s.ink60, height: 17 / 12),
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '查看全文',
+                      style: ondraText(
+                        11,
+                        weight: 500,
+                        color: s.ink45,
+                        height: 15 / 11,
                       ),
                     ),
-                    child: const Text('查看全文'),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  void _showFull(BuildContext context) {
+    final e = widget.entry;
+    OndraDialog.show<void>(
+      context,
+      OndraDialog(
+        title: '日志全文',
+        width: 560,
+        // 外层 OndraDialog 已经负责滚动，这里不再套第二层 ScrollView，
+        // 否则长日志会把底部动作条顶出屏幕。
+        content: SelectableText(
+          '${e.time} · ${e.level.label}'
+          '${e.tag == null ? '' : ' · ${e.tag}'}\n\n'
+          '${e.title}${e.detail.isEmpty ? '' : '\n${e.detail}'}',
+        ),
+        actions: const [OndraDialogButton(label: '关闭')],
       ),
     );
   }
@@ -413,8 +428,10 @@ class _UsageBar extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              _UsageSegmented(
-                value: index < 0 ? 1 : index,
+              OndraSegmented(
+                width: 132,
+                height: 28,
+                index: index < 0 ? 1 : index,
                 items: [for (final o in spec.options) o.label],
                 onChanged: (i) =>
                     settings.set('logs.usageDetail', spec.options[i].value),
@@ -423,66 +440,6 @@ class _UsageBar extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// 28 高的两档分段：轨道 6% 黑，选中项白底浮起（与全局分段控件同一手法）。
-class _UsageSegmented extends StatelessWidget {
-  const _UsageSegmented({
-    required this.value,
-    required this.items,
-    required this.onChanged,
-  });
-
-  final int value;
-  final List<String> items;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = OndraSkin.of(context);
-    return Container(
-      height: 28,
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: s.fill,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (var i = 0; i < items.length; i++)
-            MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: GestureDetector(
-                onTap: () => onChanged(i),
-                child: Container(
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: i == value ? s.surface : Colors.transparent,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: i == value ? s.line : Colors.transparent,
-                      width: 0.5,
-                    ),
-                  ),
-                  child: Text(
-                    items[i],
-                    style: ondraText(
-                      11,
-                      weight: i == value ? 500 : 400,
-                      color: i == value ? s.ink : s.ink60,
-                      height: 15 / 11,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

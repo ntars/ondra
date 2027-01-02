@@ -74,6 +74,10 @@ class _MemoryPageState extends State<MemoryPage>
   StatusRevision? _revision;
   bool _foreground = true;
   bool _loading = false;
+
+  /// 首次读取是否已经回过话。没有这句时，加载中的第一帧会先显示
+  /// 「还没有记忆点」的空态，数据到了再跳成星图，看起来像记忆丢了。
+  bool _loaded = false;
   bool _dirty = false;
 
   /// 记忆点：从内核的 `memory_fact` / `memory_link` 读出来再排版，
@@ -166,6 +170,7 @@ class _MemoryPageState extends State<MemoryPage>
       _selected = 0;
       _hovered = null;
       _note = null;
+      _loaded = false;
     });
     _request++;
     _load();
@@ -187,6 +192,7 @@ class _MemoryPageState extends State<MemoryPage>
         _points = layoutMemoryPoints(snapshot);
         _snapshot = snapshot;
         _note = snapshot.note;
+        _loaded = true;
         _hovered = null;
         _selected = math.max(
           0,
@@ -195,6 +201,9 @@ class _MemoryPageState extends State<MemoryPage>
       });
     } finally {
       _loading = false;
+      if (mounted && request == _request && !_loaded) {
+        setState(() => _loaded = true);
+      }
       if (mounted && _foreground && _dirty) _load();
     }
   }
@@ -240,27 +249,23 @@ class _MemoryPageState extends State<MemoryPage>
         );
     final timeline = OndraSmallButton(
       label: '召回时间线',
-      height: 27,
-      fontSize: 12,
       filled: false,
       onTap: () => OndraDialog.show<void>(
         context,
-        MemoryInjectionDialog(
-          snapshot: snapshot,
-          persona: _persona,
-        ),
+        MemoryInjectionDialog(snapshot: snapshot, persona: _persona),
       ),
     );
     final archive = OndraSmallButton(
       label: '归档',
-      height: 27,
-      fontSize: 12,
       filled: false,
       onTap: () => OndraDialog.show<void>(
         context,
         MemoryArchiveDialog(persona: _persona, onRestored: _load),
       ),
     );
+    if (_points.isEmpty && !_loaded) {
+      return _LoadingMemory(actions: [timeline, archive]);
+    }
     if (_points.isEmpty) {
       return _EmptyMemory(note: _note, actions: [timeline, archive]);
     }
@@ -477,16 +482,12 @@ class _MemoryDetail extends StatelessWidget {
             children: [
               OndraSmallButton(
                 label: '记忆链路',
-                height: 29,
-                fontSize: 12,
                 filled: false,
                 onTap: onOpenChain,
               ),
               const SizedBox(width: 8),
               OndraSmallButton(
                 label: '来源与变更',
-                height: 29,
-                fontSize: 12,
                 filled: false,
                 onTap: () => OndraDialog.show<void>(
                   context,
@@ -585,18 +586,8 @@ class _NeuronPainter extends CustomPainter {
       final alpha = dim ? 0.25 : 1.0;
       final radius = 3.4 + p.strength * 3.4;
 
-      canvas.drawCircle(
-        center,
-        radius * 3.2,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              p.kind.color.withValues(alpha: 0.18 * alpha),
-              p.kind.color.withValues(alpha: 0),
-            ],
-          ).createShader(Rect.fromCircle(center: center, radius: radius * 3.2)),
-      );
-
+      // 不再给节点叠径向辉光：发光属于别的品牌语言，而且 480 宽的
+      // 星图里一圈光晕会让相邻节点糊在一起。选中态用描边环表达就够。
       if (i == selected || i == hovered) {
         canvas.drawCircle(
           center,
@@ -676,6 +667,71 @@ class _NeuronPainter extends CustomPainter {
       oldDelegate.hovered != hovered ||
       oldDelegate.selected != selected ||
       oldDelegate.phase != phase;
+}
+
+/// 首次读取时的骨架：与加载后的星图页同结构（画布 + 图例 + 详情卡），
+/// 这样数据到达时页面不会重排或跳动。
+class _LoadingMemory extends StatelessWidget {
+  const _LoadingMemory({required this.actions});
+
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = OndraSkin.of(context);
+    return OndraPage(
+      tone: OndraPageTone.canvas,
+      title: '记忆星图',
+      subtitle: '以神经元呈现的记忆点',
+      scroll: false,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actions: actions,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: s.surface,
+                borderRadius: BorderRadius.circular(OndraRadius.xl),
+                border: Border.all(color: s.lineFaint),
+              ),
+              alignment: Alignment.center,
+              child: const OndraSkeleton(width: 72, height: 72, radius: 36),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Row(
+            children: [
+              OndraSkeleton(width: 54, height: 10),
+              SizedBox(width: 14),
+              OndraSkeleton(width: 54, height: 10),
+              SizedBox(width: 14),
+              OndraSkeleton(width: 54, height: 10),
+              SizedBox(width: 14),
+              OndraSkeleton(width: 54, height: 10),
+            ],
+          ),
+          const SizedBox(height: 12),
+          const OndraPanel(
+            padding: EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                OndraSkeleton(height: 14),
+                SizedBox(height: 8),
+                FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: .56,
+                  child: OndraSkeleton(height: 11),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 还没有记忆点时的空态。

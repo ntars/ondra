@@ -65,10 +65,7 @@ part 'android_persona_wheel.dart';
 /// 同一颗按钮触发的动作，物理规律却不一样。现在四条路径共用同一个连续量
 /// [focusAmount] 与同一个宽度值，中间态永远存在、且可被中途打断。
 class OndraAmbientRail extends StatelessWidget {
-  const OndraAmbientRail({
-    super.key,
-    this.focusAmount = 0,
-  });
+  const OndraAmbientRail({super.key, this.focusAmount = 0});
 
   /// 0 = 常驻第三栏，1 = 沉浸（右栏即整页）。
   ///
@@ -100,9 +97,7 @@ class OndraAmbientRail extends StatelessWidget {
       valueListenable: foregroundChat,
       builder: (context, client, _) => KeyedSubtree(
         key: ObjectKey(client),
-        child: _RailBody(
-          focusAmount: focusAmount,
-        ),
+        child: _RailBody(focusAmount: focusAmount),
       ),
     );
   }
@@ -203,7 +198,9 @@ class _RailBody extends StatelessWidget {
                         constraints: BoxConstraints(
                           maxHeight: compact
                               ? 0
-                              : (box.maxHeight - (ondraIsAndroid ? headerHeight : 0)) * .25,
+                              : (box.maxHeight -
+                                        (ondraIsAndroid ? headerHeight : 0)) *
+                                    .25,
                         ),
                         child: const SingleChildScrollView(
                           primary: false,
@@ -1108,7 +1105,7 @@ class _ModelWarmupStatus extends StatelessWidget {
             text,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: ondraText(11.5, color: s.ink40, height: 16 / 11.5),
+            style: ondraText(12, color: s.ink40, height: 16 / 12),
           ),
         );
       },
@@ -1151,7 +1148,7 @@ class _OfflineBanner extends StatelessWidget {
                     reason,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: ondraText(11.5, color: s.ink60, height: 16 / 11.5),
+                    style: ondraText(12, color: s.ink60, height: 16 / 12),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1169,7 +1166,7 @@ class _OfflineBanner extends StatelessWidget {
                     ),
                     child: Text(
                       '重连',
-                      style: ondraText(11.5, weight: 500, color: s.ink),
+                      style: ondraText(12, weight: 500, color: s.ink),
                     ),
                   ),
                 ),
@@ -1257,9 +1254,9 @@ class _WithdrawalRecoveryState extends State<_WithdrawalRecovery> {
                     style: ondraText(12, color: skin.ink85),
                   ),
                 if (!active && IndependentChat.supported)
-                  TextButton(
-                    onPressed: _opening ? null : () => _open(exists),
-                    child: const Text('打开独立聊天'),
+                  OndraLinkButton(
+                    label: '打开独立聊天',
+                    onTap: _opening ? null : () => _open(exists),
                   ),
               ],
             ),
@@ -1271,10 +1268,7 @@ class _WithdrawalRecoveryState extends State<_WithdrawalRecovery> {
 }
 
 class _RailComposer extends StatefulWidget {
-  const _RailComposer({
-    required this.hint,
-    required this.availableHeight,
-  });
+  const _RailComposer({required this.hint, required this.availableHeight});
 
   final String hint;
   final double availableHeight;
@@ -1285,7 +1279,9 @@ class _RailComposer extends StatefulWidget {
 
 class _RailComposerState extends State<_RailComposer> {
   final ChatClient _client = chatClient;
-  late final _controller = TextEditingController(text: ondraIsMobile ? '' : _client.composerDraft);
+  late final _controller = TextEditingController(
+    text: ondraIsMobile ? '' : _client.composerDraft,
+  );
   final _focus = FocusNode();
   final _drafts = <String, TextEditingValue>{};
   String? _draftOwner;
@@ -1304,7 +1300,8 @@ class _RailComposerState extends State<_RailComposer> {
     // 发送键的可用性取决于附件（只带图也能发），所以要跟着 _client 刷新；
     // 不监听的话，挂上附件后那颗键还是灰的，用户只能先打一个字。
     _restoreFailedDraft();
-    _hasText = _controller.text.trim().isNotEmpty || _client.attachments.isNotEmpty;
+    _hasText =
+        _controller.text.trim().isNotEmpty || _client.attachments.isNotEmpty;
     _client.addListener(_onChatChanged);
     _controller.addListener(_updateSendMode);
     if (ondraIsMobile) {
@@ -1328,7 +1325,8 @@ class _RailComposerState extends State<_RailComposer> {
   // 发出消息的输入框可能已经随切换销毁，只有当前角色的输入框能领回它。
   void _restoreFailedDraft() {
     if (!identical(_client, chatClient) ||
-        _controller.text.isNotEmpty || _client.attachments.isNotEmpty) {
+        _controller.text.isNotEmpty ||
+        _client.attachments.isNotEmpty) {
       return;
     }
     final failed = _client.takeFailedDraft();
@@ -1537,7 +1535,10 @@ class _RailComposerState extends State<_RailComposer> {
         if (_client.hasPausedSubmissions)
           Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Text('补发的消息将在下次发送时一起处理。', style: ondraText(12, color: s.ink60)),
+            child: Text(
+              '补发的消息将在下次发送时一起处理。',
+              style: ondraText(12, color: s.ink60),
+            ),
           ),
       ],
     );
@@ -1631,16 +1632,12 @@ class _RailComposerState extends State<_RailComposer> {
               // 没有绑定，等于说了没做。
               bindings: <ShortcutActivator, VoidCallback>{
                 const SingleActivator(LogicalKeyboardKey.escape): _handleEscape,
-                const SingleActivator(
-                  LogicalKeyboardKey.enter,
-                  meta: true,
-                ): _submit,
+                const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                    _submit,
                 // Windows/Linux 的键盘没有 ⌘；设置文案写的是 Cmd/Ctrl，
                 // 绑定却只认 meta，于是关掉回车发送后 Ctrl+Enter 什么都不做。
-                const SingleActivator(
-                  LogicalKeyboardKey.enter,
-                  control: true,
-                ): _submit,
+                const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                    _submit,
                 if (_enterSend) ...{
                   const SingleActivator(LogicalKeyboardKey.enter, shift: true):
                       _insertNewline,
@@ -1873,7 +1870,7 @@ class _InputIconButtonState extends State<_InputIconButton> {
   }
 }
 
-/// 发送键：36 圆。有内容时蓝底白箭头并带一层蓝投影，空内容时 6% 灰底淡箭头。
+/// 发送键：36 圆。有内容时蓝底白箭头，空内容时 6% 灰底淡箭头。
 ///
 /// 36 圆，与输入盒内其余辅助键同尺寸；更大就会撑出右下角、和左侧不齐。
 class _SendButton extends StatelessWidget {
@@ -1897,15 +1894,7 @@ class _SendButton extends StatelessWidget {
           decoration: BoxDecoration(
             color: enabled ? OndraColor.sendBlue : s.fill,
             shape: BoxShape.circle,
-            boxShadow: enabled
-                ? [
-                    BoxShadow(
-                      color: OndraColor.sendBlue.withValues(alpha: 0.28),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                : null,
+            // 发送键是全应用唯一的彩色，靠颜色本身就能被认出；不再加发光。
           ),
           child: Glyph(
             Glyphs.arrowUp,
@@ -1988,7 +1977,7 @@ class _UsageDock extends StatelessWidget {
                           Text(
                             roomy ? ' · 缓存命中 ' : ' · 命中 ',
                             maxLines: 1,
-                            style: ondraText(10.5, color: s.ink25, height: 1),
+                            style: ondraText(11, color: s.ink25, height: 1),
                           ),
                           _Stat(value: hit, unit: '%', skin: s),
                         ],
@@ -2008,7 +1997,7 @@ class _UsageDock extends StatelessWidget {
 /// 一段读数：数字用 60% 墨、单位用 25% 墨。
 ///
 /// 用 [Text.rich] 而不是两个 `Text`：数字与单位必须共享同一条基线、
-/// 同一个行高，并排两个 Text 在 10.5px 上会差半像素，看着像抖动。
+/// 同一个行高，并排两个 Text 在 11px 上会差半像素，看着像抖动。
 class _Stat extends StatelessWidget {
   const _Stat({required this.value, this.unit = '', required this.skin});
 
@@ -2024,7 +2013,7 @@ class _Stat extends StatelessWidget {
           TextSpan(
             text: value,
             style: ondraText(
-              10.5,
+              11,
               weight: OndraWeight.control,
               color: skin.ink60,
               height: 1,
@@ -2033,7 +2022,7 @@ class _Stat extends StatelessWidget {
           if (unit.isNotEmpty)
             TextSpan(
               text: unit,
-              style: ondraText(10.5, color: skin.ink25, height: 1),
+              style: ondraText(11, color: skin.ink25, height: 1),
             ),
         ],
       ),

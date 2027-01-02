@@ -103,26 +103,26 @@ class _AndroidSettingsHomeState extends State<AndroidSettingsHome> {
                         contentPadding: const EdgeInsets.symmetric(
                           vertical: 10,
                         ),
-                        prefixIcon: Icon(
-                          Icons.search_rounded,
+                        prefixIcon: Glyph(
+                          Glyphs.search,
+                          size: 20,
                           color: skin.ink60,
-                          size: 21,
                         ),
                         suffixIcon: ValueListenableBuilder(
                           valueListenable: _query,
                           builder: (context, value, _) => value.text.isEmpty
                               ? const SizedBox.shrink()
-                              : IconButton(
+                              : GlyphButton(
+                                  glyph: Glyphs.close,
                                   tooltip: OndraI18nScope.translate(
                                     context,
                                     '清除搜索',
                                   ),
-                                  icon: Icon(
-                                    Icons.cancel,
-                                    color: skin.ink45,
-                                    size: 18,
-                                  ),
-                                  onPressed: _query.clear,
+                                  size: 28,
+                                  hitSize: 44,
+                                  glyphSize: 18,
+                                  color: skin.ink45,
+                                  onTap: _query.clear,
                                 ),
                         ),
                       ),

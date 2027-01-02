@@ -6,6 +6,7 @@
 library;
 
 import '../../../../app/i18n.dart';
+import '../../../../design/format.dart';
 
 /// 快照是**怎么来的**。
 ///
@@ -424,44 +425,17 @@ class BackupOpResult {
     : this(ok: false, message: message);
 }
 
-/// 字节的人类读法。
-///
-/// 用 1024 进制但写 KB 而不是 KiB：这个数字是给人看「占了多少」的，
-/// 不是给工具算的，和系统「存储空间」里看到的口径一致更重要。
-String backupBytes(int bytes) {
-  if (bytes < 0) return '0 B';
-  if (bytes < 1024) return '$bytes B';
-  final kb = bytes / 1024;
-  if (kb < 1024) return '${_trim(kb)} KB';
-  final mb = kb / 1024;
-  if (mb < 1024) return '${_trim(mb)} MB';
-  return '${_trim(mb / 1024)} GB';
-}
+/// 字节的人类读法。统一走 [ondraBytes]，不在备份页另起一套小数位口径。
+String backupBytes(int bytes) => ondraBytes(bytes);
 
-/// 一位小数，但整数不带 `.0`。
-String _trim(double v) {
-  final fixed = v.toStringAsFixed(1);
-  return fixed.endsWith('.0') ? fixed.substring(0, fixed.length - 2) : fixed;
-}
-
-/// 时间点的说法：今天 / 昨天 / 月日 / 年月日。
-///
-/// 备份列表里最常看的是「刚才那份」和「昨天那份」，所以近两天用相对说法，
-/// 再往前才退回日期——比满屏 `2026-11-17 21:03` 好扫。
+/// 时间点的说法：近两天用「今天 / 昨天 HH:mm」，更早统一 `yyyy-MM-dd  HH:mm`。
 String backupWhen(DateTime at, {DateTime? now}) {
   final ref = now ?? DateTime.now();
   final day = DateTime(at.year, at.month, at.day);
   final today = DateTime(ref.year, ref.month, ref.day);
   final diff = today.difference(day).inDays;
-  final hm = '${_two(at.hour)}:${_two(at.minute)}';
-
-  // 时刻是拼出来的，静态词条表盖不住，所以在这里过一次翻译：
-  // 中文原样返回，英文按 `i18n.dart` 里的数字模式拼。
-  final i18n = OndraI18n.instance;
-  if (diff == 0) return i18n.tr('今天 $hm');
-  if (diff == 1) return i18n.tr('昨天 $hm');
-  if (at.year == ref.year) return i18n.tr('${at.month} 月 ${at.day} 日 $hm');
-  return i18n.tr('${at.year} 年 ${at.month} 月 ${at.day} 日 $hm');
+  if (diff == 0 || diff == 1) return ondraWhen(at, now: ref);
+  return ondraTimestamp(at);
 }
 
 /// 只要日期，不带时分。时间轴分组的组头用它。
@@ -470,11 +444,7 @@ String backupDay(DateTime at, {DateTime? now}) {
   final day = DateTime(at.year, at.month, at.day);
   final today = DateTime(ref.year, ref.month, ref.day);
   final diff = today.difference(day).inDays;
-  final i18n = OndraI18n.instance;
-  if (diff == 0) return i18n.tr('今天');
-  if (diff == 1) return i18n.tr('昨天');
-  if (at.year == ref.year) return i18n.tr('${at.month} 月 ${at.day} 日');
-  return i18n.tr('${at.year} 年 ${at.month} 月 ${at.day} 日');
+  if (diff == 0) return t('今天');
+  if (diff == 1) return t('昨天');
+  return ondraDate(at);
 }
-
-String _two(int v) => v < 10 ? '0$v' : '$v';

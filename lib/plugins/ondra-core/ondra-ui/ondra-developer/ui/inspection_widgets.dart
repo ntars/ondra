@@ -26,13 +26,9 @@ void _revealOpening(BuildContext context) {
   });
 }
 
-String _time(DateTime value) => [
-  value.hour,
-  value.minute,
-  value.second,
-].map((v) => v.toString().padLeft(2, '0')).join(':');
+String _time(DateTime value) => ondraTime(value, seconds: true);
 
-String _stamp(DateTime value) => '${value.month}/${value.day} ${_time(value)}';
+String _stamp(DateTime value) => ondraTimestamp(value, seconds: true);
 
 String _duration(Duration? d) => d == null
     ? '未采集'

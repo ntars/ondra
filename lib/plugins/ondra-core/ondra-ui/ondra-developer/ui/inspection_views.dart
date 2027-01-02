@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Text;
 
 import '../../../../../app/kernel_status.dart';
 import '../../../../../app/version.dart';
+import '../../../../../design/format.dart';
 import '../../../../../design/form_factor.dart';
 import '../../../../../design/glyph.dart';
 import '../../../../../design/motion.dart';

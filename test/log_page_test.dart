@@ -78,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('fixture read failed'), findsOneWidget);
     expect(find.text('没有匹配的日志'), findsNothing);
-    await tester.tap(find.text('刷新'));
+    await tester.tap(find.text('刷新日志'));
     await tester.pump();
     requests.last.result.complete(const [
       LogEntry(time: '12:00:00', title: '普通记录'),
@@ -90,7 +90,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('普通记录'), findsNothing);
     expect(find.text('故障记录'), findsOneWidget);
-    await tester.tap(find.text('刷新'));
+    await tester.tap(find.text('刷新日志'));
     await tester.pump();
     expect(find.text('正在刷新…'), findsOneWidget);
     requests.last.result.completeError(StateError('retry failed'));
@@ -109,9 +109,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('新密度内容'), findsOneWidget);
     expect(find.text('旧密度内容'), findsNothing);
-    await tester.tap(find.text('刷新'));
+    await tester.tap(find.text('刷新日志'));
     await tester.pump();
-    await tester.tap(find.text('刷新'));
+    await tester.tap(find.text('刷新日志'));
     await tester.pump();
     requests[3].result.complete(const [LogEntry(time: '', title: '最新内容')]);
     await tester.pumpAndSettle();
@@ -119,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('最新内容'), findsOneWidget);
     expect(find.textContaining('过期异常'), findsNothing);
-    await tester.tap(find.text('刷新'));
+    await tester.tap(find.text('刷新日志'));
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
     requests.last.result.completeError(StateError('销毁后异常'));
@@ -161,6 +161,22 @@ void main() {
     expect(full.data, contains(detail));
     expect(full.data, contains('很长的标题' * 20));
     expect(full.maxLines, isNull);
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('整行可点：点标题也能打开全文，且全文改用设计对话框', (tester) async {
+    await show(tester);
+    requests.last.result.complete(const [
+      LogEntry(time: '12:00:00', title: '可点标题', detail: '细节'),
+    ]);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('可点标题'));
+    await tester.pumpAndSettle();
+    expect(find.text('日志全文'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(find.byType(SelectableText), findsNothing);
