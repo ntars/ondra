@@ -3102,7 +3102,7 @@ class _AvatarEditorState extends State<_AvatarEditor> {
       }
       return;
     }
-    final ok = await avatarStore.pick();
+    final ok = await avatarStore.pick(context);
     if (!ok) return;
     if (mounted) setState(() {});
   }

@@ -1,9 +1,13 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show MethodChannel, PlatformException;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ondra/app/home_dir.dart';
 import 'package:ondra/app/avatar.dart';
 import 'package:ondra/app/avatar_io.dart';
+import 'package:ondra/design/theme.dart';
 
 void main() {
   test('角色头像独立读取和重置，切换到无头像的角色不会保留旧图', () async {
@@ -89,4 +93,141 @@ void main() {
     expect(await convertWindowsAvatar('/tmp/a.heic', target: '/tmp/out.png'), isFalse);
     expect(started, isFalse);
   });
+
+  testWidgets('安卓收到非方形原图先取景，取消不写入，通道失败可重试', (t) async {
+    final home = Directory.systemTemp.createTempSync('avatar-android-');
+    final store = AvatarStore()..bindDesktop(home.path);
+    addTearDown(() {
+      store.dispose();
+      home.deleteSync(recursive: true);
+    });
+    final png = await t.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xff036248), BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(480, 240);
+      picture.dispose();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    var count = 0;
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(const MethodChannel('ondra/avatar'), (
+      call,
+    ) async {
+      expect(call.method, 'pickImage');
+      if (++count == 1) throw PlatformException(code: 'avatar');
+      return png;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel('ondra/avatar'),
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(theme: ondraTheme(Brightness.dark), home: const Scaffold()),
+    );
+    final context = t.element(find.byType(Scaffold));
+    expect(await store.pick(context), isFalse);
+    await t.pumpAndSettle();
+    expect(find.text('图片无法打开，请换一张图片。'), findsOneWidget);
+    await t.pump(const Duration(seconds: 4));
+    final picking = store.pick(context);
+    final frame = find.byKey(const ValueKey('avatar-viewfinder'));
+    for (var i = 0; i < 100 && frame.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(frame.hitTestable(), findsOneWidget);
+    await t.drag(frame, const Offset(-80, 0));
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(await picking, isFalse);
+    expect(store.bytes, isNull);
+    expect(count, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('安卓默认居中可拖动，确认后才写入 512 方图', (t) async {
+    final home = Directory.systemTemp.createTempSync('avatar-android-save-');
+    final store = AvatarStore()..bindDesktop(home.path);
+    addTearDown(() {
+      store.dispose();
+      home.deleteSync(recursive: true);
+    });
+    final png = await t.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(const Color(0xff036248), BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(480, 240);
+      picture.dispose();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    final messenger = t.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('ondra/avatar'),
+      (call) async => png,
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(
+        const MethodChannel('ondra/avatar'),
+        null,
+      ),
+    );
+    await t.pumpWidget(
+      MaterialApp(theme: ondraTheme(Brightness.dark), home: const Scaffold()),
+    );
+    final context = t.element(find.byType(Scaffold));
+    expect(store.bytes, isNull);
+    var finished = false;
+    var ok = false;
+    store.pick(context).then((value) {
+      finished = true;
+      ok = value;
+    });
+    final frame = find.byKey(const ValueKey('avatar-viewfinder'));
+    for (var i = 0; i < 200 && frame.evaluate().isEmpty; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(frame.hitTestable(), findsOneWidget);
+    // 确认前可调整：拖动取景区后确认仍然生效。
+    await t.drag(frame, const Offset(-120, 40));
+    await t.pumpAndSettle();
+    // 确认之前不写盘。
+    expect(store.bytes, isNull);
+    await t.tap(find.text('确定'));
+    for (var i = 0; i < 200 && !finished; i++) {
+      await t.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(finished, isTrue);
+    expect(ok, isTrue);
+    final saved = store.bytes;
+    expect(saved, isNotNull);
+    // PNG 落盘，且是 512 方图。
+    expect(saved!.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
+    final size = await t.runAsync(() async {
+      final codec = await ui.instantiateImageCodec(saved);
+      final decoded = await codec.getNextFrame();
+      final value = (decoded.image.width, decoded.image.height);
+      decoded.image.dispose();
+      codec.dispose();
+      return value;
+    });
+    expect(size, (512, 512));
+    expect(File(avatarTargetPath(home.path)).existsSync(), isTrue);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

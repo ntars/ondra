@@ -8,10 +8,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -26,14 +25,13 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.util.Locale
 
 /**
  * 原生能力通道全集。每个通道对应 Dart 侧一个 *_io.dart 的抽象：
  *
  * - ondra/native        内核运行时位置（libnode.so 的 nativeLibraryDir）
- * - ondra/avatar        换头像：系统选图 → 居中裁方 → 缩 512 → PNG 落盘
+ * - ondra/avatar        换头像：读取系统选中的图片，交给 Flutter 取景并确认
  * - ondra/notify        系统通知（API 33+ 需要 POST_NOTIFICATIONS 运行时授权）
  * - ondra/platform      应用信息、阻止空闲睡眠（FLAG_KEEP_SCREEN_ON）
  *
@@ -124,14 +122,13 @@ class MainActivity : FlutterActivity() {
         }
 
         // ── 头像通道 ────────────────────────────────────────────────────
-        // Dart 侧只读 `~/.ondra/avatar.png`；写入（裁切/缩放/编码）由原生
-        // 侧完成，与 macOS 壳的 NSOpenPanel 流程同一协议。
+        // 原生不写入头像，只在临时授权有效时读取所选内容。
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "ondra/avatar",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
-                "pick" -> pickAvatarImage(call.argument<String>("directory"), result)
+                "pickImage" -> pickAvatarImage(call.argument<String>("directory"), result)
                 else -> result.notImplemented()
             }
         }
@@ -339,35 +336,50 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        pendingAvatarResult?.error("avatar", "选图已中断，请重试", null)
+        pendingAvatarResult = null
         tts?.stop()
         tts?.shutdown()
         tts = null
         super.onDestroy()
     }
 
-    // ── 头像：选图 → 裁方 → 缩 512 → PNG ────────────────────────────────
-
-    private fun pickAvatarImage(directory: String?, result: MethodChannel.Result) {
-        val root = directory?.let { File(it).canonicalFile } ?: File(filesDir, ".ondra")
-        if (root.name != ".ondra" || !root.startsWith(dataDir.canonicalFile)) {
-            result.error("avatar", "无法确定头像目录", null)
-            return
-        }
-        pendingAvatarDirectory = root
-        // 保存回调，onActivityResult 里把结果送回 Dart。
-        pendingAvatarResult = result
-        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-            type = "image/*"
-            addCategory(Intent.CATEGORY_OPENABLE)
-        }
-        startActivityForResult(
-            Intent.createChooser(intent, "选择头像图片"),
-            REQUEST_PICK_AVATAR,
-        )
-    }
+    // ── 头像：只读系统授权的单张图片，不跨 Activity 恢复未确认的编辑 ────
 
     private var pendingAvatarResult: MethodChannel.Result? = null
-    private var pendingAvatarDirectory: File? = null
+    private var avatarRequest = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        avatarRequest = savedInstanceState?.getInt(AVATAR_REQUEST_KEY) ?: 0
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        // 仅辨识旧回调，不持久化 URI、图像或待写入的路径。
+        outState.putInt(AVATAR_REQUEST_KEY, avatarRequest)
+        super.onSaveInstanceState(outState)
+    }
+
+    private fun pickAvatarImage(directory: String?, result: MethodChannel.Result) {
+        if (pendingAvatarResult != null) {
+            result.error("avatar", "正在选择头像", null)
+            return
+        }
+        try {
+            val root = File(requireNotNull(directory)).canonicalFile
+            require(root.name == ".ondra" && root.startsWith(dataDir.canonicalFile))
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                type = "image/*"
+                addCategory(Intent.CATEGORY_OPENABLE)
+            }
+            pendingAvatarResult = result
+            avatarRequest = if (avatarRequest in 4100 until 8191) avatarRequest + 1 else 4100
+            startActivityForResult(Intent.createChooser(intent, "选择头像图片"), avatarRequest)
+        } catch (_: Exception) {
+            pendingAvatarResult = null
+            result.error("avatar", "无法打开选图，请重试", null)
+        }
+    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -375,44 +387,57 @@ class MainActivity : FlutterActivity() {
             documents.finish(resultCode, data)
             return
         }
-        if (requestCode != REQUEST_PICK_AVATAR) return
+        if (avatarRequest == 0 || requestCode != avatarRequest) return
         val result = pendingAvatarResult
-        val directory = pendingAvatarDirectory
-        pendingAvatarDirectory = null
-        pendingAvatarResult = null
-        if (result == null || directory == null) return
-        if (resultCode != RESULT_OK || data?.data == null) {
-            result.success(false) // 用户取消：不是失败，UI 不提示
+        if (result == null) {
+            if (resultCode == RESULT_OK) {
+                android.widget.Toast.makeText(this, "选图已中断，请重试", android.widget.Toast.LENGTH_SHORT).show()
+            }
             return
         }
-        try {
-            val uri = data.data!!
-            val raw = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-            val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size)
-                ?: throw IllegalStateException("图片解码失败")
-            // 居中裁方。
-            val side = minOf(bitmap.width, bitmap.height)
-            val square = Bitmap.createBitmap(
-                bitmap,
-                (bitmap.width - side) / 2,
-                (bitmap.height - side) / 2,
-                side,
-                side,
-            )
-            // 短边缩到 512 以内（放大不缩小的 bitmap 保持原样即可）。
-            val scaled = if (side > 512) {
-                Bitmap.createScaledBitmap(square, 512, 512, true)
-            } else {
-                square
-            }
-            // path_provider 的 documents 目录不一定是 filesDir。
-            val out = File(directory, "avatar.png")
-            out.parentFile?.mkdirs()
-            FileOutputStream(out).use { s -> scaled.compress(Bitmap.CompressFormat.PNG, 100, s) }
-            result.success(true)
-        } catch (e: Exception) {
-            result.error("avatar", "头像处理失败：${e.message}", null)
+        if (resultCode == RESULT_CANCELED) {
+            pendingAvatarResult = null
+            result.success(null)
+            return
         }
+        val uri = data?.data ?: data?.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+        if (resultCode != RESULT_OK || uri == null || uri.scheme != "content") {
+            pendingAvatarResult = null
+            result.error("avatar", "无法读取所选图片", null)
+            return
+        }
+        // 只在线程中读取压缩数据，不在 UI 线程展开整张相片或保留临时副本。
+        val resolver = applicationContext.contentResolver
+        Thread {
+            var tooLarge = false
+            val bytes = try {
+                resolver.openInputStream(uri)?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        tooLarge = output.size() + count > 16 * 1024 * 1024
+                        require(count > 0 && !tooLarge)
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (pendingAvatarResult !== result) return@runOnUiThread
+                pendingAvatarResult = null
+                if (tooLarge) {
+                    result.error("avatar_size", "图片超过 16 MB", null)
+                } else if (bytes == null || bytes.isEmpty()) {
+                    result.error("avatar", "无法读取所选图片", null)
+                } else {
+                    result.success(bytes)
+                }
+            }
+        }.start()
     }
 
     // ── 系统通知 ────────────────────────────────────────────────────────
@@ -502,7 +527,7 @@ class MainActivity : FlutterActivity() {
     }
 
     companion object {
-        private const val REQUEST_PICK_AVATAR = 4001
+        private const val AVATAR_REQUEST_KEY = "ondra.avatar.request"
         private const val REQUEST_NOTIFY_PERMISSION = 4002
         private const val CHANNEL_ID = "ondra_tasks"
     }

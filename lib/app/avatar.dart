@@ -1,9 +1,17 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:material_ui/material_ui.dart' hide Text;
 
+import '../design/avatar_crop.dart';
+import '../design/dialog.dart';
+import '../design/form_factor.dart';
 import '../design/skin.dart';
+import '../plugins/ondra-core/ondra-ui/ondra-settings/ondra-persona/ui/persona_client.dart';
 
+import 'home_dir.dart';
 import 'platform_capabilities.dart';
 import 'avatar_stub.dart' if (dart.library.io) 'avatar_io.dart' as platform;
 
@@ -21,6 +29,13 @@ import 'avatar_stub.dart' if (dart.library.io) 'avatar_io.dart' as platform;
 /// 而 AppKit 本来就要弹 NSOpenPanel，顺手用 CoreGraphics 画一张 512 的 PNG，
 /// 既不多一个依赖，也保证落盘的就是最终尺寸（不会每次启动读一张 8MB 的原图）。
 class AvatarStore extends ChangeNotifier {
+  AvatarStore({Future<ui.Image?> Function()? chooseImage})
+    : _chooseImage = chooseImage ?? platform.avatarImagePicker;
+
+  final Future<ui.Image?> Function()? _chooseImage;
+  bool _picking = false;
+  int _revision = 0;
+
   /// 默认头像：白底 + 黑笔迹，1024 正方形。
   static const String defaultAsset = 'assets/brand/avatar-default.png';
 
@@ -31,6 +46,7 @@ class AvatarStore extends ChangeNotifier {
 
   /// Never project one role's avatar while the next profile is being restored.
   void bindDesktop(String? directory) {
+    if (_directory != directory) _revision++;
     _directory = directory;
     reload();
   }
@@ -52,21 +68,90 @@ class AvatarStore extends ChangeNotifier {
   /// 返回 `false` 表示「没换」（取消 / 平台不支持），调用方不需要分辨原因。
   bool get pickerSupported => _ready && ondraCapabilities.avatarPicker;
 
-  Future<bool> pick() async {
-    if (!pickerSupported) return false;
-    final owner = _directory;
-    final changed = await platform.pickAvatar(owner);
-    if (!changed || owner != _directory) return false;
-    reload();
-    return true;
+  /// 选图和确认期间一次只受理一个请求。返回 false 时调用方无需更新界面。
+  Future<bool> pick(BuildContext context) async {
+    if (!pickerSupported || _picking) return false;
+    final android = ondraIsAndroid;
+    final owner = _directory ?? (android ? ondraUserDataRoot : null);
+    final revision = _revision;
+    // 安卓内置头像没有桌面目录绑定。切换再切回也要丢弃原来的请求。
+    final role = android
+        ? (personaClient.active.id, personaClient.chatPersona.id)
+        : null;
+    void checkRole() {
+      if (role != (personaClient.active.id, personaClient.chatPersona.id)) {
+        _revision++;
+      }
+    }
+
+    if (android) personaClient.addListener(checkRole);
+    bool current() =>
+        context.mounted &&
+        revision == _revision &&
+        (!android || ModalRoute.of(context)?.isCurrent != false);
+    _picking = true;
+    var error = '图片无法打开，请换一张图片。';
+    try {
+      final choose = _chooseImage;
+      if (choose == null) {
+        // 桌面与 macOS：原生侧裁切落盘，流程与原来一致。
+        if (!await platform.pickAvatar(owner) || revision != _revision) {
+          return false;
+        }
+      } else {
+        if (owner == null) return false;
+        final image = await choose();
+        if (image == null) return false;
+        try {
+          if (!context.mounted || !current()) return false;
+          error = '头像保存失败，原头像已保留。';
+          final png = await cropAvatar(context, image);
+          // 选图、取景和 PNG 编码都可能跨越角色切换。即使切回，也要重新确认。
+          if (png == null || !current()) return false;
+          platform.writeAvatar(owner, png);
+          if (android) {
+            final saved = platform.readAvatarBytes(owner);
+            if (!listEquals(saved, png)) {
+              error = '头像读取失败，请重试。';
+              throw const FormatException();
+            }
+            _bytes = saved;
+            notifyListeners();
+            return true;
+          }
+        } finally {
+          image.dispose();
+        }
+      }
+      reload();
+      return true;
+    } on Exception catch (e) {
+      if (android && e is PlatformException && e.code == 'avatar_size') {
+        error = '图片太大，请选择不超过 16 MB 的图片。';
+      }
+      if (context.mounted && current()) {
+        OndraToast.show(context, error, ok: false);
+      }
+      return false;
+    } finally {
+      if (android) personaClient.removeListener(checkRole);
+      _picking = false;
+    }
   }
 
   /// 恢复默认图。文件删掉，不是「把默认图复制成自定义图」——后者的语义是
   /// 「用户选了一张和默认一模一样的图」，之后换默认图它就跟不上了。
   void reset() {
     if (!_ready) return;
+    _revision++;
     platform.clearAvatar(_directory);
     reload();
+  }
+
+  @override
+  void dispose() {
+    _revision++;
+    super.dispose();
   }
 }
 
